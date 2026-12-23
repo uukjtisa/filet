@@ -52,6 +52,7 @@ internal object PinReconcile {
     ): Outcome {
         val waiting = ArrayList<Pending>()
         val arrived = ArrayList<ShortcutRecord>()
+        // which icons did they actually keep
         for (p in pending) {
             when {
                 p.record.id in pinned -> arrived += p.record.copy(unconfirmed = false)

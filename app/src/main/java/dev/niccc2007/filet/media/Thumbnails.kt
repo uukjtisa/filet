@@ -457,6 +457,7 @@ object Thumbnails {
         return cache.get(key)?.bitmap
     }
 
+    // just show the picture man
     fun get(context: Context, vfs: Vfs, path: VPath, size: Long, mtime: Long, px: Int, shape: Shape = Shape.SQUARE, far: android.net.Uri? = null): Bitmap? {
         val key = keyOf(path, size, mtime, px, shape)
         cache.get(key)?.let { if (it.bitmap != null || far == null) return it.bitmap }
@@ -647,6 +648,7 @@ object Thumbnails {
         }
     }
 
+    // check again soon. not too soon
     private const val GATE_LOOK_MS = 100L
 
     // ── audio ──

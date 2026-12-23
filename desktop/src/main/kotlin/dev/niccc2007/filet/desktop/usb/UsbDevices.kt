@@ -113,6 +113,7 @@ object UsbDevices {
         }
     }
 
+    // usb connects like five times. let it finish
     private const val SETTLE_MS = 400L
     private const val PRESENT = 0x2
     private const val ALL_CLASSES = 0x4

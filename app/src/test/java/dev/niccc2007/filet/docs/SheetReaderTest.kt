@@ -118,6 +118,7 @@ class SheetReaderTest {
         assertEquals(702, CellRef.column("AAA"))
         assertEquals(16383, CellRef.column("XFD"))
         assertEquals(-1, CellRef.column("A1"))
+        // A to XFD. excel goes that far. why
         for (c in listOf(0, 25, 26, 51, 52, 701, 702, 16383)) assertEquals(c, CellRef.column(CellRef.name(c)))
     }
 

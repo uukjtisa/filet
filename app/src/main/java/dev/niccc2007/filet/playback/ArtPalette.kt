@@ -331,6 +331,7 @@ object ArtPalette {
         val (h, s, l) = hsl(rgb shr 16 and 0xFF, rgb shr 8 and 0xFF, rgb and 0xFF)
         val t = phase * 2.0 * Math.PI
         val hue = ((h + DRIFT_DEG * sin(t)) % 360.0 + 360.0) % 360.0
+        // golden ratio. makes me look clever
         val light = (l * (1.0 + DRIFT_L * sin(t * 1.618))).coerceIn(0.06, 0.44)
         return fromHsl(hue, s, light)
     }
@@ -425,6 +426,7 @@ object ArtPalette {
             h < 300 -> Triple(x, 0.0, c)
             else -> Triple(c, 0.0, x)
         }
+        // squeeze it into a byte
         fun byte(v: Double) = ((v + m) * 255).toInt().coerceIn(0, 255)
         return (byte(r) shl 16) or (byte(g) shl 8) or byte(b)
     }

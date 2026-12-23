@@ -157,6 +157,7 @@ internal fun UnlockFields(vm: BrowserViewModel, onCancel: (() -> Unit)? = null) 
     val wait by produceState(vault.waitLeftMs(), tries) {
         value = vault.waitLeftMs()
         while (value > 0L) {
+            // line up with the second or the numbers hiccup
             delay((value % 1000L).let { if (it == 0L) 1000L else it })
             value = vault.waitLeftMs()
         }

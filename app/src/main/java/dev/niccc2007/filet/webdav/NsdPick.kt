@@ -20,6 +20,7 @@ object NsdPick {
     fun address(info: NsdServiceInfo): String? {
         val candidates = mutableListOf<java.net.InetAddress>()
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
+            // take every address it has. one might work
             runCatching { candidates.addAll(info.hostAddresses) }
         }
         @Suppress("DEPRECATION")

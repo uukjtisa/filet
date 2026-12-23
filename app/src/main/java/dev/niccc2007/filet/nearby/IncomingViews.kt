@@ -826,6 +826,7 @@ private fun CardHeading(offer: PushOffer, onClose: () -> Unit) {
                 .background(Brush.radialGradient(listOf(Color(0xFF9CC3D2), Color(0xFF4E7787)))),
             contentAlignment = Alignment.Center,
         ) {
+            // first letter of a phone. deep
             Text(IncomingRules.initial(offer.name), color = Color(0xFF0E1418), fontWeight = FontWeight.Bold, fontSize = 15.sp)
         }
         Spacer(Modifier.width(10.dp))
@@ -1013,6 +1014,7 @@ internal fun rememberThumbs(offer: PushOffer): Map<String, ImageBitmap> {
     // that did not get through are made again; a file the sender has no preview of is not.
     val state = produceState<Map<String, ImageBitmap>>(emptyMap(), offer.id) {
         var left = offer.files.filter { !it.dir && IncomingRules.hasThumb(it.name) }.map { it.name }.distinct().take(MAX_THUMBS)
+        // the thumbnail might come. it might not
         for (wait in THUMB_RETRY_MS) {
             if (left.isEmpty()) break
             delay(wait)

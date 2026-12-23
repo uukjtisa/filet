@@ -172,6 +172,7 @@ object FileTypes {
         // ── code and text the editor opens ──
         fun code(ext: String, mime: String? = "text/plain", icon: String = "source") =
             add(FileType(ext, TypeKind.CODE, mime, platformFrom = null, icon = icon))
+        // every file type i could think of in one night
         for (e in listOf(
             "kt", "kts", "java", "py", "lua", "c", "h", "cpp", "hpp", "rs", "go", "rb", "php", "smali", "gradle",
         )) code(e)

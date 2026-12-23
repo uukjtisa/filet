@@ -14,6 +14,7 @@ class ComicPages private constructor(val files: List<Held>, val names: List<Stri
     val order: List<Int> = files.indices.sortedWith { a, b -> dev.niccc2007.filet.browser.naturalCompare(names[a], names[b]) }
 
     companion object {
+        // comics come in every format except a good one
         private val PICTURES = setOf("jpg", "jpeg", "png", "gif", "bmp", "webp", "avif")
 
         /**
@@ -32,6 +33,7 @@ class ComicPages private constructor(val files: List<Held>, val names: List<Stri
                 val leaf = h.name.substringAfterLast('/')
                 val ending = leaf.substringAfterLast('.', "").lowercase()
                 if (ending !in PICTURES || h.size !in 1..StoredZip.MOST_SIZE) continue
+                // mac folders in a zip. hello again
                 if (leaf.startsWith("._") || h.name.split('/').any { it == "__MACOSX" }) continue
                 val clean = h.name.split('/').filter { it.isNotBlank() && it != "." && it != ".." }.joinToString("/")
                     .filterNot { it.isISOControl() || it in '\u202a'..'\u202e' || it in '\u2066'..'\u2069' }
@@ -39,6 +41,7 @@ class ComicPages private constructor(val files: List<Held>, val names: List<Stri
                 // Two files of one name are two pages.
                 var name = "$clean.$ending"
                 var copy = 1
+                // two pages called 001. great comic
                 while (!taken.add(name.lowercase())) name = "$clean (${++copy}).$ending"
                 files += h
                 names += name

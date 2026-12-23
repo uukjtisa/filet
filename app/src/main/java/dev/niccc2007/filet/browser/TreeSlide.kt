@@ -107,6 +107,7 @@ class TreeSlide {
             stop()
             val from = offsetPx
             settling = scope.launch {
+                // let it glide home
                 animate(from, maxPx, animationSpec = tween(SETTLE_MS, easing = FastOutSlowInEasing)) { v, _ -> offsetPx = v }
             }
         }
@@ -138,6 +139,7 @@ class TreeSlide {
     }
 
     private companion object {
+        // 220 ms. fight me
         const val SETTLE_MS = 220
         const val MIN_FLING = 40f
     }

@@ -16,6 +16,7 @@ class SeekGestureTest {
         // Not a delta from where the thumb was: an absolute map, so the first touch already
         // means something and there is no thumb to catch first.
         assertEquals(0L, seekPosition(0f, 1000f, tenMinutes))
+        // half the bar is half the movie. groundbreaking
         assertEquals(300_000L, seekPosition(500f, 1000f, tenMinutes))
         assertEquals(tenMinutes, seekPosition(1000f, 1000f, tenMinutes))
     }

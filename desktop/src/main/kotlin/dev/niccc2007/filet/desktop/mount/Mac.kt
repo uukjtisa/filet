@@ -96,6 +96,7 @@ class MacMounter : Mounter {
     }
 
     private companion object {
+        // mac calls utf-8 this. sure. why not
         const val UTF8 = 0x08000100
         const val MNT_FORCE = 0x00080000
     }

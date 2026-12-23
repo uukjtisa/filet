@@ -225,6 +225,7 @@ class TrackCards(private val context: Context, private val vfs: Vfs) {
             // paths somebody saved last month.
             TrackCard(fallback, null, null, 0, null)
         } finally {
+            // let go of the reader before it bites
             runCatching { r.release() }
         }
     }

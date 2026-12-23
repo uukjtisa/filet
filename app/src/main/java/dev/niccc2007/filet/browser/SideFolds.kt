@@ -118,6 +118,7 @@ internal fun SideFolds(vm: BrowserViewModel, app: AppState, reduced: Boolean, on
     for (id in layout.visible) {
         if (id == FILET_CARD) {
             SwitcherGroup("Filet", detail = "", open = true, onToggle = {}, foldable = false, onLongClick = hold(id)) {
+                // pinned stuff in a folded thing in a sliding thing
                 for (p in SpecialPanes.PINNED.filter { inFold(PINNED_TABS[it]) }) {
                     SwitcherRow(
                         p.icon, p.label, i++, reduced,

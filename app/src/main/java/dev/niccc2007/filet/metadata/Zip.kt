@@ -28,6 +28,7 @@ import java.util.zip.Inflater
  */
 object Zip {
 
+    // PK. two letters that ruined my month
     private const val CD_SIG = 0x02014b50
     private const val LOCAL_SIG = 0x04034b50
     private const val EOCD_SIG = 0x06054b50
@@ -86,6 +87,7 @@ object Zip {
         if (b.size < 22) return null
         val lowest = maxOf(0, b.size - 22 - 0xFFFF)
         var i = b.size - 22
+        // search backwards for the end. zips are insane
         while (i >= lowest) {
             if (u32(b, i) == EOCD_SIG.toLong()) return i
             i--

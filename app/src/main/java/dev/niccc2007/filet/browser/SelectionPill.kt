@@ -221,6 +221,7 @@ internal fun PillButtons(
     BoxWithConstraints {
         with(density) {
             val sidePx = (SQUEEZED_SIDE * 2).roundToPx()
+            // the longest label ruins it for everyone
             val widest = labels.maxOfOrNull { widthAt(it, LabelFit.BASE).roundToInt() } ?: 0
             val natural = maxOf(FOOT_BUTTON_MIN.roundToPx(), widest + (FOOT_BUTTON_SIDE * 2).roundToPx())
             val room = if (constraints.hasBoundedWidth) constraints.maxWidth else natural * labels.size * 2

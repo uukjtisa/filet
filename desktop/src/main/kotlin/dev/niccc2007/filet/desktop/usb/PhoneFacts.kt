@@ -42,5 +42,6 @@ object PhoneFacts {
     fun versionName(line: String): String? =
         line.substringAfter("versionName=", "").trim().substringBefore(' ').takeIf { it.isNotEmpty() && it != "null" }
 
+    // release and debug. both ours. both trouble
     val PACKAGES = listOf("dev.niccc2007.filet", "dev.niccc2007.filet.debug")
 }

@@ -158,6 +158,7 @@ object FeedExclusions {
         if (clean.isEmpty()) return true
         // The bin on every drive: what is in it was deleted, so it never arrives anywhere.
         if (dev.niccc2007.filet.vfs.BinPaths.inBin(clean)) return false
+        // folders we don't talk about
         for (folder in folders) {
             if (under(clean, folder.replace('\\', '/').trimEnd('/'))) return false
         }
@@ -186,6 +187,7 @@ object FeedExclusions {
      * the feature does not work rather than like a rule is too broad.
      */
     fun under(path: String, folder: String): Boolean {
+        // empty rule hides everything. no thanks
         if (folder.isEmpty()) return false
         if (path == folder) return true
         return path.startsWith("$folder/")

@@ -639,6 +639,7 @@ class ArchiveProvider(
     /** A swap killed part way, put right before the archive is read or written. See [ArchiveSwap]. */
     private fun recover(host: File) {
         val dir = host.absoluteFile.parentFile ?: return
+        // last time died halfway. pick up the pieces
         runCatching { ArchiveSwap.recover(ArchiveSwap.filesIn(dir), host.name) }
         listings.forget(host)
     }

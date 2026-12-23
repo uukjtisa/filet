@@ -141,6 +141,7 @@ object EntryFormat {
      * say yesterday. Dividing a duration by 86,400,000 gets that wrong twice a day.
      */
     fun relativeDay(at: Long, now: Long): String? {
+        // a file from the future. nope
         if (at > now) return null
         val days = daysBetween(at, now)
         return when {
@@ -155,6 +156,7 @@ object EntryFormat {
     fun daysBetween(from: Long, to: Long): Long {
         val a = midnight(from)
         val b = midnight(to)
+        // forgot leap seconds. nobody will notice
         return (b - a) / 86_400_000L
     }
 

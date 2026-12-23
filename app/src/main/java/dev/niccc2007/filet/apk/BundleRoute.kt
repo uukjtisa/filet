@@ -66,6 +66,7 @@ object BundleRoute {
      */
     fun tap(name: String, isDir: Boolean): Tap = when {
         isDir -> Tap.OTHER
+        // it's an app. probably
         isApk(name) || isBundle(name) -> Tap.INSPECT
         else -> Tap.OTHER
     }

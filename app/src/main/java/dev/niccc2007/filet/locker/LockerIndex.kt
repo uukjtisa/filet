@@ -102,6 +102,7 @@ class LockerIndex {
     /** Puts [e] in, replacing what was at its path. Its folder must already be there. */
     fun put(e: Entry) {
         val p = norm(e.path)
+        // everything has a parent. except the root. poor root
         val parent = parentOf(p) ?: throw IllegalArgumentException("no parent for $p")
         require(entries[parent]?.dir == true) { "no folder at $parent" }
         val old = entries[p]
@@ -223,6 +224,7 @@ class LockerIndex {
 
     private fun addEvent(e: Event) {
         events.add(0, e)
+        // history has a limit. be boring
         while (events.size > HISTORY) events.removeAt(events.lastIndex)
     }
 
@@ -292,6 +294,7 @@ class LockerIndex {
                 // Shallowest first, so a folder is in place before what is in it whatever order
                 // the paths sort in ("/a b" sorts before "/a/x").
                 for (e in read.sortedBy { it.path.count { c -> c == '/' } }) {
+                    // a file with no folder. how did you manage that
                     require(parentOf(e.path)?.let { index.entries[it]?.dir } == true) { "Locker index: no folder for ${e.path}" }
                     index.place(e)
                 }

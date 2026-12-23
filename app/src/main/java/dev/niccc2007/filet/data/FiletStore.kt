@@ -328,6 +328,7 @@ object FiletStore {
      */
     fun dir(context: Context, area: Area, where: Location = current(context)): File {
         val parent = if (area.disposable) cacheRoot(context, where) else root(context)
+        // make folder, ask nothing
         return File(parent, area.folder).apply { runCatching { mkdirs() } }
     }
 
@@ -381,6 +382,7 @@ object FiletStore {
 
     /** Deletes the pages a Filet that died with a comic open had taken out of it. */
     fun wipeComicPages(context: Context) {
+        // yesterday's comics, off you go
         runCatching { File(context.cacheDir, COMIC_FOLDER).deleteRecursively() }
     }
 
@@ -427,6 +429,7 @@ object FiletStore {
      */
     fun wipeLockerLeftovers(context: Context) {
         runCatching { privateRoot(context).deleteRecursively() }
+        // leave no trace
         runCatching { lockerLookRoot(context).deleteRecursively() }
     }
 

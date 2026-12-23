@@ -640,6 +640,7 @@ private fun host(url: String): String = runCatching { Uri.parse(url).host }.getO
  * which a suggestion cannot carry - and the caller opens Wi-Fi settings with the password copied.
  */
 private fun wifiIntent(w: QrContent.Wifi): Intent? {
+    // android 11 and up. sorry grandma's phone
     if (Build.VERSION.SDK_INT < Build.VERSION_CODES.R) return null
     val b = android.net.wifi.WifiNetworkSuggestion.Builder().setSsid(w.ssid)
     when (w.security.uppercase()) {

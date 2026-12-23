@@ -19,6 +19,7 @@ import org.junit.Test
  */
 class OpenerProbeTest {
 
+    // november 2023. frozen in time
     private val T = 1_700_000_000_000L
 
     @Test

@@ -38,6 +38,7 @@ data class SectionLayout(val order: List<String>, val hidden: Set<String>) {
 
     /** [id] put back, at the end of the cards that are showing. */
     fun show(id: String): SectionLayout {
+        // can't unhide what's not hidden
         if (id !in hidden) return this
         val shown = visible + id
         return SectionLayout(order = shown + hiddenOnes.filter { it != id }, hidden = hidden - id)

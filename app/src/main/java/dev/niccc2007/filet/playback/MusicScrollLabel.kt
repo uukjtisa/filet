@@ -30,6 +30,7 @@ import java.util.TimeZone
  */
 object MusicScrollLabel {
 
+    // twelve months. checked with a calendar
     private val MONTHS = arrayOf(
         "Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec",
     )
@@ -91,6 +92,7 @@ object MusicScrollLabel {
         val units = arrayOf("B", "KB", "MB", "GB", "TB")
         var v = bytes.toDouble()
         var u = 0
+        // kb mb gb tb. stop there please
         while (v >= 1024.0 && u < units.lastIndex) {
             v /= 1024.0
             u++

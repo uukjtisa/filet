@@ -32,6 +32,7 @@ internal object FeedCard {
      * the fold is a step, because a line cannot be half folded.
      */
     fun metrics(density: Float): Metrics {
+        // how squished do you want it
         val d = density.coerceIn(0f, 1f)
         fun lerp(a: Float, b: Float) = a + (b - a) * d
         return Metrics(

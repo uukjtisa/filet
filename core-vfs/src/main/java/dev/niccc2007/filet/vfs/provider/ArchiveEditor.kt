@@ -417,6 +417,7 @@ object ArchiveEditor {
         else -> raw
     }
 
+    // 64 kb. the number everyone uses because everyone uses it
     private const val BUFFER = 64 * 1024
 
     /**

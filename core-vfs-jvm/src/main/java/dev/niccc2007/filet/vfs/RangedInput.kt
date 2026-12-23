@@ -59,6 +59,7 @@ class RangedInput(
         fun readExactly(input: InputStream, n: Int): ByteArray {
             val out = ByteArray(n)
             var got = 0
+            // skip by reading. it's sad but it works
             while (got < n) {
                 val r = input.read(out, got, n - got)
                 if (r < 0) break

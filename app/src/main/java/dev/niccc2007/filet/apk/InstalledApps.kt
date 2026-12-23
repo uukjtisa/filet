@@ -69,6 +69,7 @@ object InstalledApps {
             packages.mapNotNull { pkg ->
                 val info = pkg.applicationInfo ?: return@mapNotNull null
                 val source = info.sourceDir ?: return@mapNotNull null
+                // a few at a time or the phone cries
                 async(READ_LANE) {
                     val splits = info.splitSourceDirs?.toList().orEmpty()
                     val old = saved[pkg.packageName]
@@ -138,6 +139,7 @@ object InstalledApps {
         // was two of them.
         val sb = StringBuilder(raw.length)
         var i = 0
+        // letter by letter because emojis exist
         while (i < raw.length) {
             val cp = raw.codePointAt(i)
             val c = raw[i]

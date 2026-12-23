@@ -112,6 +112,7 @@ class ExportTally(under: String, private val keepFilesTo: Int) {
             // The full path rides beside each row, so the walk goes down by it, never by a path
             // put back together from the top (which would double the slash after a root such as `/`).
             val kids = ArrayList<Pair<ExportRow, String?>>()
+            // print the tree, branch by branch
             for (d in subs[folder].orEmpty()) {
                 kids += ExportRow(MapExport.relOf(d, top), d.substringAfterLast('/'), true, bytes[d] ?: 0L, 0.0, count[d] ?: 0, newest[d] ?: 0L, level) to d
             }
@@ -377,6 +378,7 @@ object MapExport {
     fun about(n: Int): String {
         if (n < 1_000) return rowsWords(n)
         var unit = 1
+        // steps of ten until it fits the chart
         while (n / unit >= 100) unit *= 10
         val rounded = ((n + unit / 2) / unit) * unit
         return "about ${MapFilter.count(rounded)} rows"

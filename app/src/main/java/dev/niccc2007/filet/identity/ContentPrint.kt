@@ -16,6 +16,7 @@ import java.security.MessageDigest
  * with the length and modification time, called a renamed song a stranger.
  */
 object ContentPrint {
+    // read a bit of the start and call it a fingerprint
     const val SPAN = 64 * 1024
 
     /** The print of a file [size] bytes long whose first and last bytes are [head] and [tail]. */
@@ -44,6 +45,7 @@ object ContentPrint {
     private fun readAt(channel: FileChannel, from: Long, n: Int): ByteArray {
         val buf = ByteBuffer.allocate(n)
         var at = from
+        // fill the buffer. all of it. please
         while (buf.hasRemaining()) {
             val got = channel.read(buf, at)
             if (got < 0) break

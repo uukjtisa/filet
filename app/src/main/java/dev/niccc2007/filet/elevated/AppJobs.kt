@@ -96,6 +96,7 @@ class AppJobs(
 
     fun open(pkg: String) {
         val intent = app.packageManager.getLaunchIntentForPackage(pkg) ?: return
+        // other apps say no all the time
         runCatching { app.startActivity(intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
     }
 
@@ -163,6 +164,7 @@ class AppJobs(
         file: String,
         streamed: () -> Unit,
     ) {
+        // do you even live here
         val info = if (!readable) null else withContext(Dispatchers.IO) { runCatching { graph.apkTools.inspect(node.path) }.getOrNull() }
         val label = info?.label?.takeIf { it.isNotBlank() } ?: file
         val pkg = info?.packageName?.takeIf { Downgrade.safePackage(it) }

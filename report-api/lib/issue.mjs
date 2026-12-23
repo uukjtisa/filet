@@ -37,6 +37,7 @@ export function buildIssue(report, { images = [], dropped = [], receivedAt = new
 
   let body = parts.join("\n\n");
   if (report.log) {
+    // github cuts it off so we cut it first
     const room = C.ISSUE_BODY_MAX - body.length - 200;
     const log = room > 500 ? (report.log.length > room ? keepTailForIssue(report.log, room) : report.log) : null;
     if (log) body += `\n\n<details>\n<summary>Log</summary>\n\n${fence(log)}\n\n</details>`;

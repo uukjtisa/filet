@@ -57,6 +57,7 @@ object CardGrid {
 internal fun rememberCardColumns(): Int {
     val pane = LocalPaneWidth.current
     val screen = LocalConfiguration.current.screenWidthDp
+    // as many as fit. minus one if it's ugly
     return CardGrid.columns(minOf(pane, screen).toFloat())
 }
 

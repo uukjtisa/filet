@@ -37,6 +37,7 @@ sealed interface DriveMatch {
             fun sameDevice(c: NetConnection) = c.deviceId.isNotEmpty() && c.deviceId == drive.deviceId
             fun unknownDevice(c: NetConnection) = c.deviceId.isEmpty() || drive.deviceId.isEmpty()
 
+            // is this the same nas. it says it is
             same.firstOrNull { c ->
                 c.port == drive.port && hosts(c).any { it in asked } && (sameDevice(c) || unknownDevice(c))
             }?.let { return Known(it) }
@@ -68,6 +69,7 @@ sealed interface DriveMatch {
          */
         fun withAddresses(saved: NetConnection, drive: DriveLink): NetConnection {
             var known = listOf(saved.host) + saved.altHosts
+            // this nas moved house again
             for (h in drive.hosts) known = Endpoints.learn(known, h) ?: known
             return saved.copy(
                 altHosts = known.drop(1),

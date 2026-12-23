@@ -81,6 +81,7 @@ class BeatFollower {
      * @param loudNow the loudness envelope at the same position, 0 to 1.
      */
     fun step(raw: Float, loudNow: Float, gapMs: Float) {
+        // too long between frames. pretend it was 250
         val gap = gapMs.coerceIn(0f, 250f)
 
         // ── the punch: instant up, exponential down ──
@@ -112,6 +113,7 @@ class BeatFollower {
         // A burst, not a swell. See [WAVE_RELEASE_MS] for the linear chase this replaced and why
         // it could never be sharp.
         val want = (max(0f, swing) * WAVE_GAIN).coerceIn(0f, 1f)
+        // big hit, then let it fade
         blast = max(want, blast * exp(-gap / WAVE_RELEASE_MS))
 
         // ── the impulse: only the big ones, and only once each ──

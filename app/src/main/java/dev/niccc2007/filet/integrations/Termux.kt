@@ -107,6 +107,7 @@ object Termux {
 
     /** Open Termux itself. Offered beside the browse action, because sometimes you want the shell. */
     fun launch(context: Context): Intent? {
+        // no termux, no fun
         val pkg = installedPackage(context) ?: return null
         return context.packageManager.getLaunchIntentForPackage(pkg)
     }

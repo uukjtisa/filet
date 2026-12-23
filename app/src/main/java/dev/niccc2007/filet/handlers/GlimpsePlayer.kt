@@ -236,6 +236,7 @@ internal fun GlimpsePlayer(
                     val opened = withContext(Dispatchers.IO) { runCatching { mp.setSource(context, source, reads) }.getOrDefault(false) }
                     // Gone meanwhile, and released: nothing to start.
                     if (decks[index]?.mp !== mp) return@launch
+                    // clip refused to open. drop it
                     if (!opened || runCatching { mp.prepareAsync() }.isFailure) lose(index)
                 }
             } else {
@@ -367,4 +368,5 @@ internal fun GlimpseBar(progress: GlimpseProgress, modifier: Modifier = Modifier
     }
 }
 
+// poke it twenty times a second
 private const val TICK_MS = 50L

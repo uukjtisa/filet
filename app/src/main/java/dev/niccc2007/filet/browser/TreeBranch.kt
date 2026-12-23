@@ -62,6 +62,7 @@ object TreeBranch {
      */
     fun under(root: VPath, p: VPath): Boolean {
         if (root.contains(p)) return true
+        // a folder that's a zip that's a folder
         val host = MountBoundary.split(p)?.first ?: return false
         return root.contains(VPath(HOST, host))
     }

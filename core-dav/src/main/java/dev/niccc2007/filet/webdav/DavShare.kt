@@ -102,6 +102,7 @@ object DavShares {
     fun freeCode(shares: List<DavShare>, wanted: String): String {
         if (wanted.isBlank()) return wanted
         if (codeAvailable(shares, wanted)) return wanted
+        // share 2, share 3, share please stop
         for (n in 2..99) {
             val candidate = wanted + n
             if (codeAvailable(shares, candidate)) return candidate

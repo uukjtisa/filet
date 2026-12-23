@@ -59,6 +59,7 @@ fun ManifestEditorScreen(vm: BrowserViewModel, node: VNode) {
     val code = remember(node.path) { ManifestCodeHandle() }
 
     LaunchedEffect(node.path) {
+        // binary xml. because text was too easy
         runCatching { vm.apkWorks.openManifest(node) }
             .onSuccess { state = ManifestFormState(it.text); strings = it.strings }
             .onFailure { failed = "The manifest couldn't be read: " + (it.message ?: it.toString()) }
@@ -71,6 +72,7 @@ fun ManifestEditorScreen(vm: BrowserViewModel, node: VNode) {
     LaunchedEffect(s?.text) {
         val t = s?.text ?: return@LaunchedEffect
         if (!s.dirty) { refused = null; return@LaunchedEffect }
+        // let them finish typing man
         delay(450)
         refused = vm.apkWorks.checkManifest(node, t)
     }

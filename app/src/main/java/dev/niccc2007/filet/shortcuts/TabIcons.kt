@@ -69,6 +69,7 @@ fun tabOfPane(kind: PaneKind, category: MediaCategory?): TabTarget? =
  */
 @Composable
 fun TabArt(art: String, size: Dp, modifier: Modifier = Modifier) {
+    // which drawing for which colour
     val res = artDrawable(art, dev.niccc2007.filet.ui.theme.LocalPaletteSpec.current.artKey) ?: return
     Box(modifier.size(size).clipToBounds(), contentAlignment = Alignment.Center) {
         Image(painterResource(res), contentDescription = null, modifier = Modifier.requiredSize(size * (108f / 60f)))

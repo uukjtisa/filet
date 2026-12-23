@@ -318,6 +318,7 @@ object MountModel {
      */
     data class Health(val answering: Boolean?, val misses: Int = 0, val note: String? = null)
 
+    // one miss is wifi. two misses is dead
     const val MISSES_TO_CONDEMN = 2
 
     fun nextHealth(prev: Health?, r: ProbeResult): Health = when (r) {

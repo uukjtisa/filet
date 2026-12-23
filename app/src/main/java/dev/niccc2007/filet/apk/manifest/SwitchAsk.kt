@@ -30,6 +30,7 @@ internal fun SwitchAsk(toForm: Boolean, changes: Int, onCancel: () -> Unit, onDr
             onClose = onCancel,
         )
         DlgFooter {
+            // chicken button
             DlgBtn("Cancel", onClick = onCancel)
             DlgBtn("Don't save", kind = BtnKind.DANGER, onClick = onDrop)
             DlgBtn(if (toForm) "Save and open form" else "Save and open code", kind = BtnKind.PRIMARY, onClick = onSave)

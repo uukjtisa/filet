@@ -19,6 +19,7 @@ internal object Defaults {
      * file manager installed later brings its chooser back.
      */
     fun set(args: List<String>): String {
+        // which user. phones have users. yes really
         val user = args[0].toInt()
         val type = args[2]
         val chosen = ComponentName.unflattenFromString(args[3]) ?: error("no such component")

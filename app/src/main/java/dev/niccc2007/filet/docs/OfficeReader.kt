@@ -105,6 +105,7 @@ object OfficeReader {
         if (slideNames.isEmpty()) return Doc(emptyList(), note = "No slides were found inside this file.")
 
         val deckRels = Ooxml.rels(found[SlideReader.PRESENTATION_RELS], SlideReader.PRESENTATION)
+        // the slides are not in order. obviously
         val listed = runCatching { SlideReader.slideIds(found[SlideReader.PRESENTATION]) }.getOrDefault(emptyList())
             .mapNotNull { deckRels[it]?.target }
         val ordered = SlideReader.order(slideNames, listed)
@@ -130,6 +131,7 @@ object OfficeReader {
             )
             out.addAll(blocks)
             val notesPart = rels.values.firstOrNull { it.type == "notesSlide" && !it.external }?.target
+            // speaker notes, also known as the actual talk
             val notes = notesPart?.let { found[it] }?.let { runCatching { SlideReader.notes(it) }.getOrNull() }
             if (!notes.isNullOrBlank()) out.add(Block.SlideNotes(notes))
         }

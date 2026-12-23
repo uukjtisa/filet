@@ -246,6 +246,7 @@ private suspend fun apply(
     } else {
         // Each folder's own first picture: the one Filet would have put first anyway.
         for (f in folders) {
+            // peek inside while they pick a colour
             val name = runCatching { peek.of(f.path, f.mtime) }.getOrNull()
                 ?.items?.firstOrNull { it.kind == PeekKind.MEDIA }?.node?.name
             styles.set(listOf(f.path), chosen.copy(cover = name))

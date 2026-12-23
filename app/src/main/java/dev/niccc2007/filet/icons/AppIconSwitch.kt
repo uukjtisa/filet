@@ -47,6 +47,7 @@ object AppIconSwitch {
     fun current(context: Context): Choice {
         val pm = context.packageManager
         for (c in all()) {
+            // android, is this icon on or off. use words
             val state = runCatching { pm.getComponentEnabledSetting(component(context, c)) }.getOrNull() ?: continue
             if (state == PackageManager.COMPONENT_ENABLED_STATE_ENABLED) return c
             if (state == PackageManager.COMPONENT_ENABLED_STATE_DEFAULT && c == Choice.DEFAULT) return c
@@ -67,6 +68,7 @@ object AppIconSwitch {
             PackageManager.COMPONENT_ENABLED_STATE_ENABLED,
             PackageManager.DONT_KILL_APP,
         )
+        // turn them all off except one
         for (c in all()) {
             if (c == to) continue
             // Explicitly off, the default included: the manifest has the default on.

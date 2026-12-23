@@ -39,6 +39,7 @@ internal class DocListings(
     suspend fun of(path: VPath, waitMs: Long, landed: () -> Unit): Answer {
         val run = synchronized(runs) {
             val held = runs[path]
+            // asked a second ago. same answer
             if (held != null && (held.endedAt == 0L || now() - held.endedAt < KEEP_MS)) held
             else start(path).also { runs[path] = it }
         }
@@ -55,6 +56,7 @@ internal class DocListings(
     private fun start(path: VPath): Run {
         val run = Run()
         scope.launch {
+            // here it is, or here's why not
             val answer = runCatching { Answer.Here(read(path)) }.getOrElse { Answer.Failed(words(it)) }
             run.endedAt = now()
             run.job.complete(answer)

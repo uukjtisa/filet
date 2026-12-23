@@ -175,6 +175,7 @@ fun AmbientVeil(
  * milliseconds is a worse trade than a beat nobody notices.
  */
 private const val VEIL_PART = 0.34f
+// dark enough to read, light enough to show off
 private const val VEIL_FLOOR = 0.62f
 
 /**

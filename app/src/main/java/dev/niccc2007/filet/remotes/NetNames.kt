@@ -49,5 +49,6 @@ object NetNames {
         }.get(DNS_MS, java.util.concurrent.TimeUnit.MILLISECONDS)
     }.getOrNull()
 
+    // 2 seconds for dns then i move on
     private const val DNS_MS = 2000L
 }

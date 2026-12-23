@@ -48,6 +48,7 @@ class LockerProviderTest {
         assertTrue(runCatching { fs.list(p("/")) }.exceptionOrNull() is VfsException.AccessDenied)
 
         val again = vault()
+        // the password is not "wrong"
         assertFalse(again.unlock("wrong".toCharArray()))
         assertTrue(again.unlock("secret".toCharArray()))
         assertArrayEquals(photo, read(LockerProvider(again), "/Trips/a.jpg"))

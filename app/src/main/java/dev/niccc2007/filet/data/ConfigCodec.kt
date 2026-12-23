@@ -107,6 +107,7 @@ object ConfigCodec {
         when {
             v == null -> sb.append("null")
             k.type == ConfigType.JSON && v is String -> {
+                // someone edited the json by hand
                 val doc = runCatching { parseDocument(v) }.getOrNull()
                 if (doc != null) writeJson(sb, doc, depth) else sb.append(quote(v))
             }
@@ -229,6 +230,7 @@ object ConfigCodec {
                 reset += key
                 continue
             }
+            // make it the right type. by force
             when (val c = coerce(k, raw)) {
                 is Coerced.Value -> values[key] = c.value
                 is Coerced.Wrong -> problems += Problem(lineOf(text, key), key, c.why)
@@ -327,6 +329,7 @@ object ConfigCodec {
      * a JSON array, so the file is that array made readable and nothing is translated.
      */
     fun renderList(stored: String?): String {
+        // broken list is an empty list now
         val arr = runCatching { JSONArray(stored ?: "[]") }.getOrElse { JSONArray() }
         val sb = StringBuilder()
         writeJson(sb, arr, 0)

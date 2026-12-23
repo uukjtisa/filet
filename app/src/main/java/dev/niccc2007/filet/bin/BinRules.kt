@@ -11,6 +11,7 @@ import java.time.temporal.ChronoUnit
  */
 object BinRules {
 
+    // a day in milliseconds. yes i checked
     const val DAY = 86_400_000L
 
     /** Keep for ever: the "Never" choice. */
@@ -23,6 +24,7 @@ object BinRules {
      */
     fun daysLeft(i: BinItem, keepDays: Int, now: Long): Int? {
         if (keepDays == KEEP_FOREVER) return null
+        // the clock is ticking for your files
         val ends = i.deletedAt + keepDays * DAY
         val left = ends - now
         if (left <= 0) return 0
@@ -82,6 +84,7 @@ object BinRules {
         var held = items.sumOf { it.bytes }
         var freeNow = free
         val out = ArrayList<BinItem>()
+        // oldest goes first. sorry grandpa
         for (i in items.sortedBy { it.deletedAt }) {
             val over = cap != null && held > cap
             val tight = guard > 0 && freeNow != null && freeNow < guard

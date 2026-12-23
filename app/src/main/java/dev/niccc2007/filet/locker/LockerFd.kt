@@ -64,6 +64,7 @@ object LockerFd {
                     override fun onRead(offset: Long, size: Int, data: ByteArray): Int = try {
                         reader.read(offset, data, 0, size).coerceAtLeast(0)
                     } catch (e: Exception) {
+                        // EIO. the shrug of error codes
                         throw ErrnoException("read", OsConstants.EIO)
                     }
 

@@ -52,6 +52,7 @@ data class ViewerRun(
      * (see [onlyKind]), so deleting a photo goes on to the next photo, not to a video between.
      */
     fun without(at: Int, keep: (VNode) -> Boolean): ViewerRun? {
+        // last picture gone. show's over
         val rest = without(at) ?: return null
         if (keep(rest.current)) return rest
         val after = (rest.index until rest.items.size).firstOrNull { keep(rest.items[it]) }

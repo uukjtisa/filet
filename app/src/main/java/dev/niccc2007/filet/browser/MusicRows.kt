@@ -31,6 +31,7 @@ data class MusicRows(val playlist: String, val queue: String, val beatMaps: Stri
          */
         fun of(shape: SelectionShape, mapped: Int?): MusicRows? {
             if (shape.audio <= 0) return null
+            // count what the gallery missed
             val unmapped = if (mapped == null) shape.audio else (shape.audio - mapped).coerceAtLeast(0)
             return MusicRows(
                 playlist = partOf("Add to playlist", shape.playable, shape.count),

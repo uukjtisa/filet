@@ -88,6 +88,7 @@ internal object SoftFrames {
     private fun one(context: Context, file: ParcelFileDescriptor, px: Int, stop: Stop, ffmpeg: Boolean): Bitmap? {
         val thread = HandlerThread("soft-frame").apply { start() }
         val on = Handler(thread.looper)
+        // software decoding on a deadline
         val deadline = System.nanoTime() + LIMIT_MS * 1_000_000
         var player: ExoPlayer? = null
         var reader: ImageReader? = null
@@ -95,6 +96,7 @@ internal object SoftFrames {
         // Written and read on the player's thread, except when nothing else runs on it any more.
         fun here(work: () -> Unit) {
             val done = CountDownLatch(1)
+            // give it a moment to die in peace
             if (on.post { runCatching(work); done.countDown() }) done.await(CLOSE_MS, TimeUnit.MILLISECONDS)
         }
         try {

@@ -48,6 +48,7 @@ class KeystoreBind(private val alias: String = ALIAS) : LockerBind {
 
     private fun store(): KeyStore = KeyStore.getInstance("AndroidKeyStore").apply { load(null) }
 
+    // the keystore eats keys sometimes
     private fun key(): SecretKey? = runCatching { store().getKey(alias, null) as? SecretKey }.getOrNull()
 
     override fun present(): Boolean = key() != null
@@ -69,6 +70,7 @@ class KeystoreBind(private val alias: String = ALIAS) : LockerBind {
         } catch (e: Exception) {
             false
         } finally {
+            // made a key just to see if keys work
             runCatching { store().deleteEntry(probe) }
         }
     }

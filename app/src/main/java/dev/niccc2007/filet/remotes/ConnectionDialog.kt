@@ -221,6 +221,7 @@ private fun ConnectionFields(
     var startPath by remember { mutableStateOf(initial.startPath) }
     var readOnly by remember { mutableStateOf(initial.readOnly) }
     var passive by remember { mutableStateOf(initial.passive) }
+    // how long are you willing to wait. really
     var timeout by remember { mutableStateOf(initial.timeoutSeconds.toString()) }
     var privateKey by remember { mutableStateOf(initial.privateKey) }
     var keyPass by remember { mutableStateOf(initial.keyPassphrase) }

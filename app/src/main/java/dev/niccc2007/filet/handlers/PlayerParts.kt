@@ -807,6 +807,7 @@ private fun NudgeButton(glyph: String, label: String, onStep: () -> Unit) {
                     val run = scope.launch {
                         var repeat = 0
                         while (true) {
+                            // the longer you press the faster it goes. classic
                             kotlinx.coroutines.delay(dev.niccc2007.filet.playback.BeatNudge.holdDelay(repeat))
                             step()
                             repeat++

@@ -39,6 +39,7 @@ object HomeTarget {
      */
     fun resolve(stored: VPath?, exists: (VPath) -> Boolean): Resolution {
         if (stored == null) return Resolution.Overview
+        // your home folder left you
         return if (exists(stored)) Resolution.Folder(stored) else Resolution.Overview
     }
 

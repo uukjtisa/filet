@@ -404,6 +404,7 @@ class WebDavProvider(private val connections: NetConnections) : FileSystemProvid
     private fun dropPart(c: NetConnection, remote: String, key: String, path: VPath) {
         val http = open(c, partOf(remote, key), "DELETE", path, quick = false)
         try {
+            // quick knock. 5 seconds. no answer no love
             http.connectTimeout = 5_000
             http.readTimeout = 10_000
             http.responseCode

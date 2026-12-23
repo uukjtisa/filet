@@ -29,6 +29,7 @@ class ClosedOnCancelTest {
                 ended = true
             }
             delay(500)
+            // if this takes 3 seconds we have a problem
             withTimeout(3_000) { job.cancel(); job.join() }
             assertTrue(ended)
         }

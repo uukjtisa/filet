@@ -39,6 +39,7 @@ private val tagPaint by lazy {
     android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply {
         color = android.graphics.Color.WHITE
         textAlign = android.graphics.Paint.Align.CENTER
+        // bold. always bold on tiny paper
         typeface = Typeface.create(Typeface.SANS_SERIF, Typeface.BOLD)
         letterSpacing = 0.025f
     }

@@ -189,6 +189,7 @@ private fun WorkbookView(book: Workbook, node: VNode, onElsewhere: () -> Unit) {
     LaunchedEffect(book, index) {
         sheet = null
         val name = book.sheets[index].name
+        // the whole sheet. in one go. good luck phone
         sheet = runCatching { withContext(Dispatchers.IO) { book.sheet(index) } }.getOrElse { e ->
             Sheet(name, emptyList(), 0, note = "This sheet could not be read: " + (e.message ?: e::class.java.simpleName))
         }
@@ -594,6 +595,7 @@ private fun SheetGrid(sheet: Sheet, zoom: Float, place: SheetPlace, part: Int, o
                         var moved = false
                         var upAt = down.uptimeMillis
                         try {
+                            // watch both fingers
                             while (true) {
                                 val event = awaitPointerEvent(PointerEventPass.Initial)
                                 if (event.changes.count { it.pressed } >= 2) {

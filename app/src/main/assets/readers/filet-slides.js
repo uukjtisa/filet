@@ -80,6 +80,7 @@ page(async options => {
     if (g.d && d) { const to = clamp(g.z * d / g.d, 1, MOST), k = to / g.z, a = g.mx - stage.clientWidth / 2, b = g.my - stage.clientHeight / 2; z = to; x = a - (a - g.x) * k + dx; y = b - (b - g.y) * k + dy; hold(); set(now); settle() }
     else if (z > 1.01) { x = g.x + dx; y = g.y + dy; hold(); set(now) }
     else set(now, i + (dx < 0 ? 1 : -1) < 0 || i + (dx < 0 ? 1 : -1) >= p.slideCount ? dx / 3 : dx) }
+  // finger up. finally
   stage.onpointerup = stage.onpointercancel = e => { clearTimeout(holding); if (!down.delete(e.pointerId) || !g) return; const last = g, r = stage.getBoundingClientRect(), px = e.clientX - r.left, py = e.clientY - r.top; if (down.size) return begin(); g = null
     if (last.moved) { if (z <= 1.01) { const dx = px - last.mx, k = dx < 0 ? 1 : -1; if (e.type === 'pointerup' && !last.many && Math.abs(dx) > 45 && i + k >= 0 && i + k < p.slideCount) show(i + k, k); else { z = 1; x = y = 0; set(now) } } if (sel) settle(); return }
     if (e.type !== 'pointerup') return; if (sel) return drop()

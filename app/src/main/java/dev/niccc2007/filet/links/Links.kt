@@ -109,6 +109,7 @@ class Links(private val vfs: Vfs, private val index: FileIndex) {
     /** The target found again by its index id, and the link rewritten to it. */
     private suspend fun mended(file: VPath, folder: VPath, link: FiletLink): LinkView.Ok? {
         val id = link.id ?: return null
+        // the number remembers. the path doesn't
         val p = runCatching { index.pathFor(id) }.getOrNull() ?: return null
         return pointAt(file, folder, link, p)
     }

@@ -31,6 +31,7 @@ object FiletHello {
 
     /** What [target] asks for: this answer, a 404 for another well-known name, or null for neither. */
     fun route(target: String): Route? {
+        // chop the question mark and all after it
         val path = target.substringBefore('?').substringBefore('#')
         if (path == PATH || path == "$PATH/") return Route.HELLO
         if (path == ReachBack.PATH) return Route.REACH

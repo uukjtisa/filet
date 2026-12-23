@@ -352,6 +352,7 @@ internal class Unlocker(val b: Bytes) {
 
     fun readXrefs() {
         if (trailer != null) return
+        // it's in the last 2 kb or it's nowhere
         val ok = runCatching {
             val tail = b.slice(maxOf(0, b.size - 2048), minOf(2048, b.size).toInt())
             val text = String(tail, Charsets.ISO_8859_1)
@@ -387,6 +388,7 @@ internal class Unlocker(val b: Bytes) {
             }
             val t = p.obj() as? PDict ?: error("bad trailer")
             if (trailer == null) trailer = t
+            // the table has a table
             t.num("XRefStm")?.let { runCatching { stream(it) } }
             return t.num("Prev")
         }
@@ -448,6 +450,7 @@ internal class Unlocker(val b: Bytes) {
                 p++
             }
         }
+        // start from the end. pdf logic
         if (lastTrailer >= 0) trailer = runCatching { Parser(b, lastTrailer + 7).obj() as? PDict }.getOrNull()
         if (trailer == null) {
             // A file indexed by xref streams has no trailer keyword; the last of them is it.

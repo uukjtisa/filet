@@ -236,6 +236,7 @@ page(async options => {
   // One change of sizes at a time; whatever was asked for meanwhile is in the state by the time the next one starts.
   let wanted = 0; const refit = (keep, before) => { const mine = ++wanted; return job = job.then(async () => {
     if (shut || mine !== wanted && !before) return; const from = keep && A ? spot(...keep) : null; await before?.()
+    // if it's slow at least say it's slow
     const slow = setTimeout(() => say('count', { all: false }), 350); try { [C, R] = fit(s.z); lay(); if (from) back(from); hold(); const other = s.tab !== drawn; await doc.size(s.tab, C, R); if (shut) return; drawn = s.tab; await map.renew(s.z, s.x, s.y, other); if (shut) return; map.place(s.z, s.x, s.y); paint(); tell(); if (sel) showPick() } finally { clearTimeout(slow); say('count', { all: !late }) }
   }).catch(failed) }
   const open = async (tab, where) => { stop(); s.cell = null; if (sel) { sel = null; unpicked() } await refit(null, async () => { s.tab = tab; m = await doc.read(tab); measure(); if (!(s.touched && s.z)) s.z = opening(); s.x = s.y = 0; [C, R] = fit(s.z); lay(); if (where) { s.x = A.pos(where[1]) - A.pos(m.pinC); s.y = B.pos(where[0]) - B.pos(m.pinR) + B.size(where[0]) * (where[2] ?? 0) } }) }

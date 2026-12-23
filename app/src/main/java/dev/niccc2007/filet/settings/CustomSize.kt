@@ -35,6 +35,7 @@ object CustomSize {
         if (n.isNaN() || n <= 0.0) return null
         val bytes = n * (if (gb) GB else MB)
         if (bytes > MAX) return null
+        // at least one byte. come on
         return bytes.toLong().coerceAtLeast(1L)
     }
 

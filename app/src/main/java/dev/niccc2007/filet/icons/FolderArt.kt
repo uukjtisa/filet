@@ -99,6 +99,7 @@ data class FolderDraw(
  * a hidden emblem is still in [look].
  */
 fun folderDraw(place: FolderDrawing, look: FolderLook): FolderDraw {
+    // just the outline. artists
     if (place == FolderDrawing.OUTLINE) {
         return FolderDraw(legacy = true, outline = true, emblem = null, whole = false, cover = null)
     }
@@ -169,6 +170,7 @@ private class WholeInks(a: Accent) {
     val front: Ink = Ink.Ramp(arrayOf(0f to mix(a.light, Color.White, 0.45f), 0.35f to a.light, 0.7f to mix(a.light, a.mid, 0.5f), 1f to a.mid))
 }
 
+// drawing a folder by hand. it's harder than it looks
 private fun DrawScope.folderBody(inside: Inside, look: FolderLook, ground: Boolean, tinted: Boolean) {
     val w = if (tinted) WholeInks(accent(look.colour)) else null
     if (ground) ground(54f, 88.5f, 31f, 3.6f)

@@ -110,6 +110,7 @@ fun Modifier.stripRadiance(
         // to be coming from is the thing this file exists to stop.
         for (i in 0 until 2) {
             val t = clock.phase(i) * 2f * Math.PI.toFloat()
+            // drift about. look expensive
             val x = size.width * (0.3f + 0.4f * i + 0.22f * cos(t))
             val sway = 1f + 0.18f * sin(t * 1.3f)
             lamp(

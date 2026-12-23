@@ -288,6 +288,7 @@ function check(toml, readme) {
 
   // The vendored C tree, which no dependency list mentions.
   for (const [dir, rule] of Object.entries(VENDORED)) {
+    // no licence, no library
     if (!existsSync(dir)) {
       problems.push(`${rule.what} is recorded as vendored at ${dir}, which does not exist`);
       continue;

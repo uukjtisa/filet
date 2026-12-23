@@ -70,6 +70,7 @@ class Window private constructor(
         if (at < start) return null
         var bytes = start
         var i = 0
+        // bytes and letters are never the same number
         while (i < text.length && bytes < at) {
             bytes += lens[i]
             i++

@@ -907,6 +907,7 @@ private fun VideoPlayer(
     /** Returns once the last seek has landed, or after [SEEK_WAIT_MS]. A held step's pace. */
     suspend fun settled() {
         val asked = handle.seekAskedAt
+        // seek and wait. and wait
         withTimeoutOrNull(SEEK_WAIT_MS) { while (handle.seekDoneAt < asked) delay(8) }
     }
 
@@ -921,6 +922,7 @@ private fun VideoPlayer(
      */
     suspend fun reportStep(view: android.view.SurfaceView, before: IntArray, from: Long, to: Long, askedAt: Long) {
         val took = withTimeoutOrNull(1_500L) {
+            // eight ms naps until the frame shows up
             while (handle.seekDoneAt < askedAt) delay(8)
             handle.seekDoneAt - askedAt
         }

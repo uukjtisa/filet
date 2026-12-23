@@ -253,6 +253,7 @@ fun rememberBeatSignal(
                     "at=${readAt}ms raw=%.2f ".format(raw) + follower.describe(),
                 )
             }
+            // don't draw it faster than the screen can show
             delay(1000L / fps)
         } } finally {
             ticking.close()
@@ -464,6 +465,7 @@ const val MEAN_MS = 8000f
  * mean already is.
  */
 const val FLOOR_FALL_MS = 250f
+// six seconds to forget a loud bit
 const val FLOOR_RISE_MS = 6000f
 
 /** And the ceiling, the other way round: quick to acknowledge a hard hit, slow to forget one. */

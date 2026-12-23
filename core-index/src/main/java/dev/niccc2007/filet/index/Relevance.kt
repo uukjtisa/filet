@@ -86,6 +86,7 @@ object Relevance {
             return Hit(Kind.EXACT, if (aligned) listOf(0 until stem.length) else emptyList())
         }
 
+        // is it in there at all
         val at = fold.indexOf(q)
         if (at >= 0) {
             val kind = when {

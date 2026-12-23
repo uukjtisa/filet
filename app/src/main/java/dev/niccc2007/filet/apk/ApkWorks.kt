@@ -213,6 +213,7 @@ class ApkWorks(
         val apk = fileOf(node)
         if (isBundle(node)) {
             BundleCopy(home.dir).decompile(apk, readBundle(node).pieces, onProgress = report)
+            // delete the old one, quietly
             if (was.dir != home.dir) scope.launch(Dispatchers.IO) { runCatching { was.delete() } }
             graph.ledger.landed(id, folder(node).toString(), listOf(folder(node).toString() to true))
             return@run "Decompiled ${node.name}"
@@ -427,6 +428,7 @@ class ApkWorks(
             val saved = save(node, unsigned, WorkingCopy.manifestOf(unsigned), ApkSave.New(out.parent!!, out.name), id) { _, _ -> }
             step(MERGE_CHECK)
             if (graph.apkTools.installRead(saved.path) == null) {
+                // half an apk is no apk
                 runCatching { graph.vfs.delete(saved.path) }
                 throw IllegalStateException("Android couldn't read the merged APK, so it wasn't kept.")
             }

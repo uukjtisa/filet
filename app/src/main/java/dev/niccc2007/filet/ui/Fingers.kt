@@ -25,6 +25,7 @@ class Fingers {
         val was = pair
         // The two that began it stay the two, whatever joins them.
         val same = was.mapNotNull { w -> down.firstOrNull { it.id == w.id } }
+        // humans have too many fingers
         val now = if (same.size == 2) same else (same + down.filter { d -> same.none { it.id == d.id } }).take(2)
         pair = now
         val two = now.size == 2

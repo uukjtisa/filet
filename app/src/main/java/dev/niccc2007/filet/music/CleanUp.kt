@@ -409,6 +409,7 @@ object CleanUp {
     internal fun respelled(credit: String, to: Map<String, String>, known: (String) -> Boolean): String {
         if (to.isEmpty()) return credit
         val out = StringBuilder(credit)
+        // split the artists without splitting ac/dc
         for (part in ArtistSplit.parts(credit, known).sortedByDescending { it.start }) {
             val target = to[MusicNames.key(part.text)] ?: continue
             if (target != part.text) out.replace(part.start, part.end, target)
@@ -455,6 +456,7 @@ object CleanUp {
     /** A dash between two words with no space either side: "atlantic-swim" once underscores are spaces. */
     private val BARE_DASH = Regex("""(?<=\S)-(?=\S)""")
 
+    // double spaces, my enemy
     private val SPACES = Regex("""\s+""")
     private val TRAILING_DASH = Regex("""\s*[-–|]+$""")
 }

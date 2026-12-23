@@ -61,6 +61,7 @@ data class PickSentence(
                     },
                     hint = "Open the folder you want, then confirm",
                     confirm = if (verb.isNotBlank()) {
+                        // big first letter. we have standards
                         verb.replaceFirstChar { it.uppercase() } + " into this"
                     } else {
                         "Use this folder"

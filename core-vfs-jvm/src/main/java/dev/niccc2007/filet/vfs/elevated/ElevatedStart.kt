@@ -27,6 +27,7 @@ object ElevatedStart {
     fun command(apkPath: String, pkg: String, source: Source): String {
         require(apkPath.startsWith("/") && !apkPath.contains('\'')) { "bad apk path" }
         require(pkg.matches(Regex("[A-Za-z0-9_.]+"))) { "bad package" }
+        // huawei kills it so we start it again. all day
         return "rm -f $LOG; (CLASSPATH='$apkPath' nohup /system/bin/app_process /system/bin --nice-name=filet_elevated " +
             "$SERVER_CLASS '$pkg' '${source.word}' </dev/null >$LOG 2>&1 &) ; " +
             "i=0; while [ \$i -lt 100 ] && ! grep -qE '$STARTED|Exception|Error' $LOG 2>/dev/null; do sleep 0.1; i=\$((i+1)); done; " +

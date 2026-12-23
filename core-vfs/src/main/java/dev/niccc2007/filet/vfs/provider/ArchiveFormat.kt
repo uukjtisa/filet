@@ -130,6 +130,7 @@ object Archives {
         val lower = name.lowercase()
         var best: ArchiveFormat? = null
         var bestLength = 0
+        // double endings first or .tar.gz becomes .gz
         for (format in ALL) {
             for (ext in format.extensions) {
                 if (ext.length > bestLength && lower.endsWith(".$ext")) {

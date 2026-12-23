@@ -134,6 +134,7 @@ object Autostart {
                     else if (Advapi32Util.registryValueExists(WinReg.HKEY_CURRENT_USER, RUN_KEY, NAME))
                         Advapi32Util.registryDeleteValue(WinReg.HKEY_CURRENT_USER, RUN_KEY, NAME)
                 Platform.LINUX, Platform.MAC -> {
+                    // the startup file. hope it's there
                     val f = File(path(platform) ?: return@runCatching)
                     if (on) { f.parentFile.mkdirs(); f.writeText(entryContent(platform, exe)!!) } else f.delete()
                 }

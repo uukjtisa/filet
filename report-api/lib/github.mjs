@@ -20,6 +20,7 @@ export async function createIssue({ fetchImpl = fetch, api, repo, token, issue }
       body: JSON.stringify(payload),
     });
 
+  // github please take this bug
   let res = await post(issue);
   // A 422 is most often the label: the token can file issues but the label is missing or cannot
   // be applied. Losing the label is better than losing the report, so it is filed once more bare.

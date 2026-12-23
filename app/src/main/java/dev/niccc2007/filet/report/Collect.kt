@@ -123,6 +123,7 @@ object Collect {
      */
     internal fun folder(cache: File): File = File(cache, FOLDER)
 
+    // make the folder, dump the logs in it
     private fun folder(context: Context): File = folder(context.cacheDir).apply { runCatching { mkdirs() } }
 
     /** Where picture [index], made at [now], is written. The name is what [owns] recognises. */
@@ -137,6 +138,7 @@ object Collect {
      * not anything a `..` reaches.
      */
     internal fun owns(folder: File?, f: File): Boolean {
+        // make sure we only read our own stuff
         val home = folder?.let { runCatching { it.canonicalFile }.getOrNull() } ?: return false
         val real = runCatching { f.canonicalFile }.getOrNull() ?: return false
         return real.name.startsWith(PREFIX) && real.name.endsWith(".jpg") && real.parentFile == home

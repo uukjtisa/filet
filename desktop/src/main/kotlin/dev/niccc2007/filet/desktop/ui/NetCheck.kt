@@ -76,6 +76,7 @@ object NetCheck {
         Thread({
             while (true) {
                 val r = runCatching(wait).getOrDefault(-1)
+                // windows didn't tell us. take a nap
                 if (r == 0) out.trySend(Unit) else Thread.sleep(60_000)
             }
         }, name).apply { isDaemon = true; priority = Thread.MIN_PRIORITY }.start()

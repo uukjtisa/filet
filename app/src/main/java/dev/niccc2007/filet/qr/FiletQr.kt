@@ -50,6 +50,7 @@ fun FiletQr(text: String, modifier: Modifier = Modifier, badge: Boolean = true) 
         Canvas(Modifier.fillMaxSize()) {
             if (matrix.isEmpty()) return@Canvas
             val cell = size.minDimension / matrix.size
+            // draw the little squares
             for (y in matrix.indices) {
                 val row = matrix[y]
                 for (x in row.indices) {

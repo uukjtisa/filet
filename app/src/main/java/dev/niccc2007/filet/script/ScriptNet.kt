@@ -27,6 +27,7 @@ internal object ScriptNet {
     /** A download is capped too, so a link to an endless stream cannot fill the phone. */
     const val DOWNLOAD_CAP = 2L * 1024 * 1024 * 1024
 
+    // 10 seconds to connect or it's over
     private const val CONNECT_MS = 10_000
     private const val READ_MS = 20_000
 
@@ -38,6 +39,7 @@ internal object ScriptNet {
 
     /** The URL, if it is one a script may reach: http or https, with a host. */
     fun checked(raw: String): URL {
+        // is this even a url
         val uri = runCatching { URI(raw.trim()) }.getOrNull()
         val scheme = uri?.scheme?.lowercase()
         require(uri != null && (scheme == "http" || scheme == "https") && !uri.host.isNullOrEmpty()) {

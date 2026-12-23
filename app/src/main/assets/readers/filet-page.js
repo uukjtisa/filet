@@ -27,6 +27,7 @@ export const saySoon = (is, fields, every = 150) => {
   if (was) { was.fields = fields; return }
   const now = { fields: null }
   last.set(is, now); say(is, fields)
+  // don't spam the poor app
   setTimeout(() => { last.delete(is); if (now.fields) saySoon(is, now.fields, every) }, every)
 }
 

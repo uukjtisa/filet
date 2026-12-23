@@ -8,6 +8,7 @@ import org.junit.Test
 class SheetFitTest {
     @Test fun `the page's note of its sizes is read, and held to what the sliders reach`() {
         assertEquals(SheetFit(0.83f, 0f, -0.5f, false), SheetFit.read("0.83|0|-0.5|0"))
+        // zoom level 99. calm down
         assertEquals(SheetFit(2.5f, 1f, -1f, true), SheetFit.read("99|7|-7|1"))
     }
 

@@ -71,6 +71,7 @@ class KeystoreHoldSeal(private val alias: String = ALIAS) : HoldSeal {
     }.getOrNull()
 
     override fun clear() {
+        // used once, burned
         runCatching { store().deleteEntry(alias) }
     }
 }

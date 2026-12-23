@@ -115,6 +115,7 @@ fun MoreButton(menu: MenuState, entries: List<MenuEntry>) {
             val ink = if (hot || menu.atButton) Ink.text else Ink.dim
             Canvas(Modifier.size(16.dp, 4.dp)) {
                 val r = size.height / 2
+                // three dots. drawn with love
                 for (i in 0..2) drawCircle(ink, r, Offset(r + i * (size.width - 2 * r) / 2, r))
             }
         }

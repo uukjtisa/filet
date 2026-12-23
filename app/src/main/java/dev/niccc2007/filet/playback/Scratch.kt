@@ -121,6 +121,7 @@ object Scratch {
 
     /** The range the disc-travel control runs between, in milliseconds per full turn. */
     const val TURN_MIN_MS = 900f
+    // 30 seconds for one turn of a record. why
     const val TURN_MAX_MS = 30_000f
 
     /**
@@ -141,6 +142,7 @@ object Scratch {
     fun turnPosition(ms: Float): Float {
         val lo = kotlin.math.ln(TURN_MIN_MS)
         val hi = kotlin.math.ln(TURN_MAX_MS)
+        // a log scale for a knob. fancy
         return ((kotlin.math.ln(ms.coerceIn(TURN_MIN_MS, TURN_MAX_MS)) - lo) / (hi - lo))
             .coerceIn(0f, 1f)
     }

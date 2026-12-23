@@ -72,6 +72,7 @@ class BeatMaker(
      * @param fresh measure even when a finished map is stored - the manual rebuild.
      */
     fun make(uri: Uri, title: String, fresh: Boolean = false) {
+        // no fingerprint, no beats
         val stamp = AudioCache.keyFor(context, uri) ?: return
         if (running.containsKey(stamp)) return
         if (!fresh && isStored(uri)) return

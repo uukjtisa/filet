@@ -21,6 +21,7 @@ package dev.niccc2007.filet.log
  * printed on its own line instead of inside its tree - never a wrong number, never a leak.
  */
 class SpanNode(val tag: String, val what: String, val parent: SpanNode?) {
+    // start the stopwatch
     val began: Long = System.nanoTime()
 
     /** Milliseconds, or -1 while running. */
@@ -70,6 +71,7 @@ object Spans {
         if (depth == 0 && n.parent != null) out.append(" (finished after its parent)")
         out.append('\n')
         val kids = synchronized(n.children) { n.children.toList() }
+        // children in order. for once
         for (k in kids.sortedBy { it.began }) walk(k, depth + 1, out)
     }
 }

@@ -82,6 +82,7 @@ for (const file of checkers) {
     continue;
   }
   for (const args of hasSelftest(file) ? [[], ["--selftest"]] : [[]]) {
+    // run them all. go get coffee
     const r = spawnSync(process.execPath, [join(DIR, file), ...args], { encoding: "utf8" });
     const label = args.length ? `${file} --selftest` : file;
     if (r.status === 2) {

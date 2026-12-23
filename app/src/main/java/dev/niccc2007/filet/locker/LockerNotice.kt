@@ -76,6 +76,7 @@ object LockerNotice {
             .setContentIntent(open)
             .addAction(Notification.Action.Builder(null as android.graphics.drawable.Icon?, "Lock now", lock).build())
             .build()
+        // say it's open so nobody forgets
         runCatching { manager.notify(ID, n) }
     }
 

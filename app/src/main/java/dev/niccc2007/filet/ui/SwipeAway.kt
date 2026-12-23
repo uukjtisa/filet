@@ -102,6 +102,7 @@ fun Modifier.swipeAway(edge: SwipeEdge, onGone: () -> Unit): Modifier = composed
             Orientation.Horizontal,
             onDragStopped = { velocity ->
                 if (SwipeAway.gone(dx, width, velocity, flingPx)) {
+                    // bye. slide off like you meant it
                     animate(dx, SwipeAway.out(dx, width), animationSpec = tween(160)) { v, _ -> dx = v }
                     gone()
                 } else {

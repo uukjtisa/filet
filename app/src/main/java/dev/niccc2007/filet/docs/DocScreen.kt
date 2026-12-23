@@ -819,6 +819,7 @@ private fun pictureRefusal(block: Block.Image): String {
     return "$what is not shown - $format pictures cannot be drawn here."
 }
 
+// decode it or draw nothing
 private fun decodePicture(data: ByteArray): ImageBitmap? = runCatching {
     val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
     BitmapFactory.decodeByteArray(data, 0, data.size, bounds)

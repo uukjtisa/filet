@@ -321,6 +321,7 @@ object QrParse {
     private fun transfer(t: String): QrContent? {
         // A bare + in a query decodes to a space; base64 meant the +.
         val data = query(t.substringAfter('?', ""))["data"]?.replace(' ', '+') ?: return null
+        // base64 but with the wrong letters
         val bytes = runCatching { java.util.Base64.getDecoder().decode(data.replace('-', '+').replace('_', '/')) }.getOrNull() ?: return null
         var i = 0
         fun varint(): Long? {
@@ -434,6 +435,7 @@ object QrParse {
      * Null for an invoice that leaves the amount to the payer.
      */
     fun invoiceAmount(invoice: String): String? {
+        // lightning invoice. crypto people everywhere
         val m = Regex("""^ln(?:bc|tb|bcrt)(\d+)([munp]?)1""", RegexOption.IGNORE_CASE).find(invoice) ?: return null
         val shift = when (m.groupValues[2].lowercase()) { "m" -> 3; "u" -> 6; "n" -> 9; "p" -> 12; else -> 0 }
         return java.math.BigDecimal(m.groupValues[1]).movePointLeft(shift).stripTrailingZeros().toPlainString()

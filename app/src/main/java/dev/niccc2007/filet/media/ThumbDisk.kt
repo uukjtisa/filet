@@ -33,6 +33,7 @@ internal object ThumbDisk {
 
     private const val QUALITY = 88
 
+    // touch it once an hour so it lives
     private const val TOUCH_EVERY_MS = 60L * 60 * 1000
 
     private val writer = Executors.newSingleThreadExecutor { r -> Thread(r, "filet-thumb-disk").apply { isDaemon = true; priority = Thread.MIN_PRIORITY } }
@@ -116,6 +117,7 @@ internal object ThumbDisk {
     private fun trim(context: Context) {
         val files = root(context).listFiles()?.flatMap { it.listFiles()?.toList().orEmpty() }.orEmpty()
         val gone = ThumbTrim.drop(files.map { ThumbTrim.Kept(it.path, it.length(), it.lastModified()) }, LIMIT_BYTES)
+        // die, old thumbnails
         for (p in gone) runCatching { File(p).delete() }
         root(context).listFiles()?.forEach { dir -> if (dir.isDirectory && dir.list().isNullOrEmpty()) dir.delete() }
     }

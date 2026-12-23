@@ -32,6 +32,7 @@ internal fun DrawScope.drawTurn(turn: PageTurner.Turn, over: Float, backwards: B
 /** A straight-sided shape, its corners given as x and y in turn. */
 private fun shape(vararg at: Float): Path = Path().apply { for (i in at.indices step 2) if (i == 0) moveTo(at[0], at[1]) else lineTo(at[i], at[i + 1]); close() }
 
+// two days on a fake piece of paper
 private fun DrawScope.curl(turn: PageTurner.Turn, over: Float, flip: Boolean, paper: Color) {
     val w = size.width
     val h = size.height
@@ -40,6 +41,7 @@ private fun DrawScope.curl(turn: PageTurner.Turn, over: Float, flip: Boolean, pa
     val c = TurnRule.curl(lying, w, density)
     val x = { v: Float -> if (flip) w - v else v }
     val f = c.fold
+    // math from here on. good luck
     val k = c.lean
     val front = if (on) shape(x(0f), 0f, x(f + k), 0f, x(f - k), h, x(0f), h) else shape(x(f + k), 0f, x(w), 0f, x(w), h, x(f - k), h)
     clipPath(front) { drawImage(turn.shot) }

@@ -613,6 +613,7 @@ private class AndroidSoundPort(context: Context) : SoundPort {
     override fun outputDb(): Float? {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.P) return null
         val am = audio ?: return null
+        // speaker, cable or that bluetooth thing
         val types = runCatching { am.getDevices(AudioManager.GET_DEVICES_OUTPUTS).map { it.type } }.getOrNull() ?: return null
         val output = outputOf(types)
         if (!SoundMaths.creditsVolume(Build.VERSION.SDK_INT, output)) return null
@@ -657,6 +658,7 @@ private class AndroidSoundPort(context: Context) : SoundPort {
     override val reverb: SoundMaths.Reverb get() = insertReverb ?: SoundMaths.Reverb.PRESET
 
     override fun openEq(session: Int): EqEffect? {
+        // older than android 9? no nice eq for you
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.P) return null
         return openDynamicsEq(session)
     }

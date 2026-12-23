@@ -64,6 +64,7 @@ class Drives(
                 // a moment later. Two reads: one now, one once it has settled.
                 read()
                 _changed.tryEmit(Unit)
+                // sd card in, sd card out, stop it
                 delay(SETTLE_MS)
                 read()
                 _changed.tryEmit(Unit)

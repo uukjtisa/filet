@@ -106,6 +106,7 @@ object NoteImages {
     }
 
     private suspend fun download(url: String, target: File): Boolean {
+        // a picture with a broken url. skip it
         val parsed = runCatching { URL(url) }.getOrNull() ?: return false
         if (parsed.protocol !in setOf("http", "https")) return false
 
@@ -114,6 +115,7 @@ object NoteImages {
         var ok = false
         try {
             val conn = (parsed.openConnection() as HttpURLConnection).apply {
+                // 12 seconds for one picture in the changelog
                 connectTimeout = 12_000
                 readTimeout = 20_000
                 instanceFollowRedirects = true

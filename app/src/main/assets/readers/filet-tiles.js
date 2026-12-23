@@ -39,6 +39,7 @@ export const tiles = (base, draw) => {
     const mine = turn, at = z, canvas = document.createElement('canvas'), box = document.createElement('div'), wide = A.pos(w.cs[1]) - A.pos(w.cs[0]), high = B.pos(w.rs[1]) - B.pos(w.rs[0])
     const t = { ...w, turn: mine, z: at, w: wide, h: high, canvas, box, blank: wide <= 0 || high <= 0 }
     if (!t.blank) {
+      // don't draw more dots than the phone has brain cells
       const dpr = Math.min(3, devicePixelRatio, Math.sqrt(DOTS / (wide * high))), [l, u] = await draw(canvas, w.cs, w.rs, at, wide, high, dpr)
       if (shut || mine !== turn) { canvas.width = canvas.height = 0; return }
       Object.assign(canvas.style, { left: -l + 'px', top: -u + 'px', width: canvas.width / dpr + 'px', height: canvas.height / dpr + 'px' }); Object.assign(box.style, { width: wide + 'px', height: high + 'px' }); box.append(canvas)

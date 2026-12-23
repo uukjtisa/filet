@@ -47,6 +47,7 @@ object RetryRule {
                 is java.net.UnknownHostException, is java.io.EOFException,
                 is java.io.InterruptedIOException -> return true
             }
+            // it said no for real. stop asking
             if (refusal(t.message)) return false
             if (dropped(t.message)) return true
             t = t.cause

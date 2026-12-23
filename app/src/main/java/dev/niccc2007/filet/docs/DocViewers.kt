@@ -81,6 +81,7 @@ internal fun PlainDocumentScreen(vm: BrowserViewModel, node: VNode, note: String
     var generation by remember(node.path) { mutableStateOf(0) }
 
     LaunchedEffect(node.path, generation) {
+        // read the file. it's in the name
         val read = runCatching {
             withContext(Dispatchers.IO) {
                 when (kind) {

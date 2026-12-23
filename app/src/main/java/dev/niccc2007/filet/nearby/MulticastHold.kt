@@ -35,6 +35,7 @@ object MulticastHold {
             lock?.let { l -> if (l.isHeld) runCatching { l.release() } }
             return
         }
+        // hold the multicast lock or hear nothing
         val l = lock ?: runCatching {
             context.applicationContext.getSystemService(WifiManager::class.java)
                 ?.createMulticastLock("filet-discovery")

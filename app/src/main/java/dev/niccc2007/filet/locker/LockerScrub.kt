@@ -16,6 +16,7 @@ import dev.niccc2007.filet.vfs.VPath
 object LockerScrub {
 
     fun tab(r: TabRecord): TabRecord {
+        // you didn't see this tab
         if (r.path?.let(LockerPaths::isPrivate) == true) return TabRecord(kind = PaneKind.FOLDER, path = topOf(r.path))
         val back = r.back.filterNot { it.path?.let(LockerPaths::isPrivate) == true }.map(::tab)
         val forward = r.forward.filterNot { it.path?.let(LockerPaths::isPrivate) == true }.map(::tab)

@@ -67,6 +67,7 @@ object CheckList {
 
     /** The rows whose label holds [query], ignoring case; every row when it is blank. */
     fun shown(labels: List<String>, query: String): List<Int> {
+        // trim it. people paste spaces
         val q = query.trim()
         if (q.isEmpty()) return labels.indices.toList()
         return labels.indices.filter { labels[it].contains(q, ignoreCase = true) }

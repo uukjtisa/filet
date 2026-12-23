@@ -35,6 +35,7 @@ internal object ArchiveSwap {
     fun swap(fs: Fs, target: String) {
         val temp = editing(target)
         val aside = previous(target)
+        // we wrote it. where did it go
         if (!fs.exists(temp)) throw IOException("the rewritten archive is missing")
         if (fs.exists(aside)) fs.delete(aside)
         // Aside rather than deleted, so the window in which neither exists is as near nothing as

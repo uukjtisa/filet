@@ -182,6 +182,7 @@ export function offenders(rel, src) {
     let text = line;
     let j = i;
     let depth = (line.match(/\(/g) || []).length - (line.match(/\)/g) || []).length;
+    // unwrap the wrapped thing. eight lines max
     while (depth > 0 && j + 1 < lines.length && j - i < 8) {
       j++;
       text += " " + lines[j];

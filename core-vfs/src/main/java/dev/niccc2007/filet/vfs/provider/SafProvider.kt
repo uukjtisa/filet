@@ -299,6 +299,7 @@ class SafProvider(private val context: Context) : FileSystemProvider {
     override suspend fun rename(path: VPath, newName: String): VNode = withContext(Dispatchers.IO) {
         val (tree, docId) = resolveOrThrow(path)
         val uri = DocumentsContract.buildDocumentUriUsingTree(tree, docId)
+        // saf rename. fifty fifty
         val attempt = runCatching { DocumentsContract.renameDocument(context.contentResolver, uri, newName) }
         val renamed = attempt.getOrNull()
         if (renamed != null) {

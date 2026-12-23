@@ -70,6 +70,7 @@ fun rememberGrantedPermissions(answers: Int = 0): Set<String> {
  * offering "Grant all files" to somebody who already had it.
  */
 fun grantedNow(context: Context): Set<String> {
+    // which android ruined it this time
     val sdk = Build.VERSION.SDK_INT
     return Perms.shownOn(sdk, makerGatesHere()).filter { entry ->
         when (entry.id) {

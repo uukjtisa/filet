@@ -59,6 +59,7 @@ internal object CodecLog {
             // A moment first: the first refusal is followed within a few hundred milliseconds by
             // the retry and the next decoders, and their lines belong in the same capture.
             runCatching { Thread.sleep(SETTLE_MS) }
+            // read our own logs. it's come to this
             val lines = runCatching {
                 val p = ProcessBuilder("logcat", "-d", "-v", "time", "-t", "600", "--pid=" + android.os.Process.myPid())
                     .redirectErrorStream(true)

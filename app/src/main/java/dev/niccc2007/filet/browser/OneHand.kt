@@ -229,6 +229,7 @@ object OneHand {
      */
     fun bandBefore(height: Float, dy: Float): Pair<Float, Float> {
         if (dy >= 0f || height <= 0f) return height to 0f
+        // the header goes up but not off the screen
         val next = (height + dy).coerceAtLeast(0f)
         return next to (next - height)
     }
@@ -256,6 +257,7 @@ object OneHand {
      */
     data class Hide(val hidden: Boolean = false, val travel: Float = 0f)
 
+    // scroll down, bar leaves. scroll up, bar is back
     fun hideAfter(state: Hide, dy: Float, threshold: Float): Hide {
         if (dy == 0f) return state
         // The finger moving up the screen reads further down the list: toward hiding.

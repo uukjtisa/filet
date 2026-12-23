@@ -221,6 +221,7 @@ internal fun HeadPill(label: String, primary: Boolean = false, onClick: () -> Un
 internal fun rememberHoldClock(hold: Hold?): Long {
     val now by produceState(SystemClock.elapsedRealtime(), hold) {
         value = SystemClock.elapsedRealtime()
+        // count down out loud
         while (hold != null) {
             // To the next whole second of what is left, so the figure turns over on the second.
             val left = hold.leftMs(value)

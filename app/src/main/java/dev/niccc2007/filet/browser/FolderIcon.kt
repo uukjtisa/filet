@@ -75,6 +75,7 @@ fun FolderIcon(
     val context = LocalContext.current
     val inspecting = LocalInspectionMode.current
     val graph = remember(context) { if (inspecting) null else runCatching { FiletApp.graphOf(context) }.getOrNull() }
+    // folder with a makeover
     val styles = remember(graph) { graph?.let { runCatching { FolderStyles.of(context) }.getOrNull() } }
     val chosen by (styles?.byPath ?: NO_STYLES).collectAsState()
     val shown = look ?: lookFor(chosen, node.path)

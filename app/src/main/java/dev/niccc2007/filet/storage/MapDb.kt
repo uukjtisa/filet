@@ -136,6 +136,7 @@ class MapDb(private val path: File) : MapHistory {
                 val dir = d.compileStatement("INSERT OR IGNORE INTO dirs (root, path) VALUES (?, ?)")
                 val idOf = d.compileStatement("SELECT id FROM dirs WHERE path = ?")
                 val file = d.compileStatement("INSERT INTO files (dir, name, bytes, mtime, kind, ext) VALUES (?, ?, ?, ?, ?, ?)")
+                // save the pile in one go
                 for ((folder, fs) in pending) {
                     dir.bindString(1, root); dir.bindString(2, folder); dir.executeInsert()
                     idOf.bindString(1, folder)
@@ -323,6 +324,7 @@ class MapDb(private val path: File) : MapHistory {
         val q = d.compileStatement("SELECT bytes FROM walk_dirs WHERE walk = ? AND path = ?")
         for (p in paths) {
             q.bindLong(1, id); q.bindString(2, SizeMap.norm(p))
+            // ask the db how big. it knows
             runCatching { q.simpleQueryForLong() }.onSuccess { out[p] = it }
         }
         out

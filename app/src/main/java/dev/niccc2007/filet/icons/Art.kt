@@ -206,6 +206,7 @@ internal inline fun DrawScope.onGrid(
  * @param edge a thin rim on the filled parts that are not light, or none.
  */
 internal fun DrawScope.glyph(parts: List<GlyphPart>, fill: Ink, stroke: Color, light: Color, edge: Color? = null) {
+    // paint it piece by piece
     for (p in parts) {
         if (p.stroke > 0f) {
             line(p.d, if (p.light) light else stroke, p.stroke, alpha = p.alpha)

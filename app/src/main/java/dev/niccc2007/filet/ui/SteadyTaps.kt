@@ -63,6 +63,7 @@ suspend fun PointerInputScope.detectSteadyTaps(
     awaitEachGesture {
         val firstDown = awaitFirstDown()
         val first = awaitSteadyUp(firstDown, slop, longPressMs) ?: return@awaitEachGesture
+        // was that one tap or half of two
         val secondDown = withTimeoutOrNull(maxGapMs) { awaitFirstDown() }
         if (secondDown == null) {
             onTap?.invoke(first.position)
@@ -95,6 +96,7 @@ private suspend fun AwaitPointerEventScope.awaitSteadyUp(
 ): PointerInputChange? {
     var farthest = 0f
     var spoiled = false
+    // wait for the finger to leave. any finger
     while (true) {
         val event = awaitPointerEvent()
         if (event.changes.count { it.pressed } > 1) spoiled = true

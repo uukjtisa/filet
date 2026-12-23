@@ -15,6 +15,7 @@ class SingleInstanceTest {
 
     @Test
     fun `the door file and a knock read back, and a wrong token is refused`() {
+        // knock knock. who's there. port
         assertEquals(51234 to "abc", door.read(door.write(51234, "abc")))
         assertNull(door.read(null))
         assertNull(door.read("x abc"))

@@ -187,6 +187,7 @@ private fun Ask(text: String, color: Color = Ink.warn, action: @Composable () ->
 @Composable
 private fun CopyButton(text: String, name: String = "Copy") {
     var done by remember { mutableStateOf(0) }
+    // green flash. gone in a blink
     LaunchedEffect(done) { if (done > 0) { kotlinx.coroutines.delay(900); done = 0 } }
     GlyphButton(if (done > 0) Glyph.DONE else Glyph.COPY, name) { copy(text); done++ }
 }

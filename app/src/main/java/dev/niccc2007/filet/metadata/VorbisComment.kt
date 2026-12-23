@@ -474,6 +474,7 @@ object VorbisComment {
         oggTag(b).fields.firstOrNull { it.first.equals(PICTURE_FIELD, ignoreCase = true) }
             ?.let { decodePictureField(it.second) }
 
+    // base64 of a picture in a comment. sick
     private fun decodePictureField(value: String): Cover? = runCatching {
         parsePictureBlock(java.util.Base64.getMimeDecoder().decode(value))
     }.getOrNull()
@@ -571,6 +572,7 @@ object VorbisComment {
         val body = ByteArrayOutputStream()
         for (p in packets) {
             var n = p.size
+            // 255 255 255 and then the rest. ogg logic
             while (n >= 255) {
                 lacing.add(255)
                 n -= 255

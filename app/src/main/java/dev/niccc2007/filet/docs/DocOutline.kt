@@ -15,6 +15,7 @@ package dev.niccc2007.filet.docs
 internal object DocOutline {
 
     fun slug(text: String): String = buildString {
+        // github rules for headings. i just work here
         for (ch in text.lowercase()) {
             when {
                 ch == ' ' -> append('-')
@@ -33,6 +34,7 @@ internal object DocOutline {
         fun next(text: String): String {
             val base = slug(text)
             var out = base
+            // two headings with the same name. add a number
             while (out in seen) {
                 val n = (seen[base] ?: 0) + 1
                 seen[base] = n
@@ -53,6 +55,7 @@ internal object DocOutline {
     fun find(anchors: Map<String, Int>, fragment: String): Int? {
         val raw = fragment.removePrefix("#")
         if (raw.isEmpty()) return null
+        // percent signs everywhere
         val decoded = runCatching { java.net.URLDecoder.decode(raw.replace("+", "%2B"), "UTF-8") }.getOrDefault(raw)
         for (c in listOf(raw, raw.lowercase(), decoded, decoded.lowercase())) {
             anchors[c]?.let { return it }

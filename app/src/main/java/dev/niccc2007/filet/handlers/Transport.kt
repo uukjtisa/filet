@@ -98,6 +98,7 @@ fun ScrubBar(
     // than being re-derived from where the finger is.
     var scrubMs by remember { mutableStateOf<Double?>(null) }
     var pullDp by remember { mutableFloatStateOf(0f) }
+    // pull down to go slow. nobody knows this exists
     val mode = Scrub.modeFor(pullDp)
 
     // Read live: the block is keyed on `enabled` and `durationMs`, but `onScrubEnd` closes

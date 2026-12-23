@@ -90,6 +90,7 @@ class LoadQueue(
     suspend fun ahead(key: String, body: () -> Unit): Boolean = submit(key, body, urgentTier = false)
 
     private suspend fun submit(key: String, body: () -> Unit, urgentTier: Boolean): Boolean {
+        // somebody already asked for this one. maybe
         val task = synchronized(gate) {
             val held = known[key]
             if (held != null) {
@@ -120,6 +121,7 @@ class LoadQueue(
 
     /** Drops from the oldest end - furthest from the viewport under LIFO. */
     private fun trim(queue: ArrayList<Task>, cap: Int) {
+        // too many thumbnails wanted. forget the oldest
         while (queue.size > cap) {
             val dropped = queue.removeAt(0)
             known.remove(dropped.key)
@@ -130,6 +132,7 @@ class LoadQueue(
     }
 
     private fun pump() {
+        // workers loop here till the app dies
         while (true) {
             val next = synchronized(gate) {
                 if (running >= workers) return

@@ -28,6 +28,7 @@ class VideoResumeTest {
 
     @Test
     fun `nothing saved and nothing playing takes over at the start`() {
+        // nothing saved, nothing live. start over
         assertEquals(0L, VideoResume.takeOverAt(liveMs = 0L, savedMs = null, savedDurationMs = 0L))
     }
 }

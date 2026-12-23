@@ -61,6 +61,7 @@ enum class Unshown {
 /** Over a reader that isn't showing yet: the wait, the password, or what is wrong. Draws nothing once it shows. */
 @Composable
 fun ReaderNotes(vm: BrowserViewModel, node: VNode, state: ReaderState, plain: Boolean) {
+    // broken, locked, or just ugly
     when (Unshown.of(state.failed, plain)) {
         null -> if (!state.shown) Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { CircularProgressIndicator(strokeWidth = 2.dp) }
         Unshown.ASK -> Locked(node.name, wrong = state.failed == DocReport.Why.WRONG_PASSWORD) { state.retry(it) }

@@ -187,6 +187,7 @@ private fun LauncherPopup(entries: List<HoldMenu.Entry>) {
     val context = LocalContext.current
     val app = remember(context) {
         val pm = context.packageManager
+        // borrow the app icon. blow it up
         val icon = runCatching { pm.getApplicationIcon(context.applicationInfo).toBitmap(144, 144).asImageBitmap() }.getOrNull()
         icon to context.applicationInfo.loadLabel(pm).toString()
     }

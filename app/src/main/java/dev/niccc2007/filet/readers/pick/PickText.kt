@@ -16,6 +16,7 @@ internal object PickText {
             DocReport.Picked.Kind.ROWS -> if (c.top == c.bottom) "Row ${c.top + 1}" else "${c.top + 1}:${c.bottom + 1}"
             DocReport.Picked.Kind.CELLS -> {
                 val from = CellRef.name(c.left) + (c.top + 1)
+                // A1 to whatever, like the big boys
                 val to = CellRef.name(c.right) + (c.bottom + 1)
                 if (from == to) from else "$from:$to"
             }

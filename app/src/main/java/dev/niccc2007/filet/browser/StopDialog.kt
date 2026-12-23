@@ -88,6 +88,7 @@ internal fun StopDialog(
                 RunningWork.confirmLabel(items),
                 kind = if (cuts.isNotEmpty()) BtnKind.DANGER else BtnKind.PRIMARY,
             ) {
+                // tick it and never see me again
                 onAskAgain(!dontAsk)
                 onStop()
             }

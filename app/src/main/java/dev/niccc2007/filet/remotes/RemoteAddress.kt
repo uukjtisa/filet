@@ -59,6 +59,7 @@ object RemoteAddress {
      */
     fun parse(raw: String, bareName: Boolean = false): ParsedAddress? {
         val text = raw.trim()
+        // you typed nothing
         if (text.isEmpty()) return null
 
         // The UNC form first, because it is the one Windows hands out and it is not a URL.
@@ -71,6 +72,7 @@ object RemoteAddress {
         val schemeEnd = rest.indexOf("://")
         if (schemeEnd > 0) {
             val scheme = rest.substring(0, schemeEnd).lowercase()
+            // smb, ftp, dav, sftp. alphabet soup
             protocol = when (scheme) {
                 "smb", "cifs" -> NetProtocol.SMB
                 "sftp", "ssh" -> NetProtocol.SFTP
@@ -97,6 +99,7 @@ object RemoteAddress {
         val hostPort = if (slash < 0) rest else rest.substring(0, slash)
         val path = if (slash < 0) "" else rest.substring(slash + 1)
 
+        // colon or no colon. the ipv6 people want both
         val (host, port) = splitHostPort(hostPort) ?: return null
         if (!plausibleHost(host)) return null
 

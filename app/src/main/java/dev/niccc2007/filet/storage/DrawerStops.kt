@@ -28,6 +28,7 @@ object DrawerStops {
     /** The half stop: no taller than this, so the list keeps the room it needs below. */
     const val HALF_MAX_DP = 250f
 
+    // half open drawers are a lifestyle
     fun half(full: Float): Float = min(HALF_MAX_DP, full * 0.5f)
 
     /**
@@ -65,6 +66,7 @@ object DrawerStops {
     fun release(height: Float, velocity: Float, full: Float, caught: Boolean): Float {
         if (caught) return full
         val stops = listOf(0f, half(full), full)
+        // flicked it. go all the way
         if (abs(velocity) > FLICK_DP_PER_MS) {
             return if (velocity > 0) stops.firstOrNull { it > height + 8f } ?: full
             else stops.lastOrNull { it < height - 8f } ?: 0f

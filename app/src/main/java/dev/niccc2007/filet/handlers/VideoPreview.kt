@@ -292,6 +292,7 @@ private fun frameAt(
     } catch (e: RuntimeException) {
         null
     } finally {
+        // bye retriever, thanks for the memory leaks
         runCatching { r.release() }
         dev.niccc2007.filet.log.FiletLog.i("video") { "preview still read in ${android.os.SystemClock.uptimeMillis() - began} ms" }
     }

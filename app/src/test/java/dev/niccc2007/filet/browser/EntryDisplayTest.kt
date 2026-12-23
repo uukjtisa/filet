@@ -60,6 +60,7 @@ class EntryDisplayTest {
         // Two lines to say one number. The column is the better place for it - it lines up down
         // the list and can be compared at a glance - so the line carries the date alone.
         val d = EntryDisplay(relative = false)
+        // christmas shopping day 2020. random date
         val sub = EntryFormat.subtitle(isDir = false, size = 36, at = at(2020, 12, 23), d = d)
         assertFalse(sub, sub.contains("36 B"))
         assertTrue(sub, sub.contains("2020"))

@@ -213,6 +213,7 @@ class IndexCoordinator(
         if (running?.isActive == true) return
         if (path.scheme != "local") return
         running = scope.launch {
+            // crawl this folder and be quick about it
             runCatching { index.crawl(listOf(path), budgetMs = FOLDER_BUDGET_MS) { _, _ -> } }
         }
     }
@@ -544,6 +545,7 @@ class IndexCoordinator(
          */
         const val SHARE_BUDGET_MS = 8L * 60 * 1000
         const val JOB_MEDIA_CHANGE = 4101
+        // six hours old. smells fine
         private const val STALE_AFTER_MS = 6L * 60 * 60 * 1000
 
         /**
@@ -581,6 +583,7 @@ class IndexWorker(context: Context, params: WorkerParameters) : CoroutineWorker(
         // Not even opted-in shares any more: those are ShareIndexWorker's, on Wi-Fi.
         val roots = Indexable.volumes(all)
         if (roots.isEmpty()) return Result.success()
+        // two minutes to read the whole phone. go
         runCatching { graph.index.crawl(roots, budgetMs = 120_000) }
         return Result.success()
     }

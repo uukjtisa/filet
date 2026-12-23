@@ -9,6 +9,7 @@ class LockerAttemptsTest {
 
     @Test fun `five tries are free, then the waits grow and stop at an hour`() {
         for (n in 0 until LockerAttempts.FREE) assertEquals(0L, LockerAttempts.waitAfter(n))
+        // five wrong passwords. go sit down
         assertEquals(30_000L, LockerAttempts.waitAfter(5))
         assertEquals(60_000L, LockerAttempts.waitAfter(6))
         assertEquals(300_000L, LockerAttempts.waitAfter(7))

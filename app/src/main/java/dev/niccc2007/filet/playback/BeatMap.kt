@@ -203,6 +203,7 @@ class BeatMap(
             // Nothing measured at all: there is no bucket to clamp to.
             if (coveredMs <= 0L) return null
             if (earMs < coveredMs) return earMs
+            // we haven't listened that far yet
             if (earMs - coveredMs > STALE_GRACE_MS) return null
             // The nominal bucket is right here. This steps back ONE bucket from the
             // measured edge rather than indexing into the array, so the truncation that
@@ -293,6 +294,7 @@ class BeatMap(
              */
             onProgress: ((done: Int, total: Int) -> Unit)? = null,
         ): BeatMap {
+            // chop the song into little buckets
             val hop = (pcm.rate * BUCKET_MS / 1000).toInt().coerceAtLeast(1)
             val frames = (pcm.samples.size - WINDOW) / hop
             if (frames < WARM_UP * 2) {

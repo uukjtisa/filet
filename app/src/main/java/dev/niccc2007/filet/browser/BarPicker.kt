@@ -189,6 +189,7 @@ private fun PreviewEntry(
     val start = rememberUpdatedState(onDragStart)
     val drag = rememberUpdatedState(onDrag)
     val end = rememberUpdatedState(onDragEnd)
+    // make it slide. people like slide
     val shift by animateFloatAsState(offsetX, animationSpec = tween(if (settle) 160 else 0), label = "bar-shift")
     val travel = if (settle) shift else offsetX
     Box(
@@ -377,6 +378,7 @@ internal fun GripRow(
             Text(label, fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurface, maxLines = 1)
             if (!sub.isNullOrEmpty()) Text(sub, fontSize = 10.sp, color = colors.fg3, maxLines = 1)
         }
+        // someone always removes home
         if (onRemove != null) {
             Icon(
                 FiletIcons.Close, removeLabel,

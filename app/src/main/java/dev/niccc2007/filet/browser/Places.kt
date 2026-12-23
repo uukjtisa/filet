@@ -63,6 +63,7 @@ fun BookmarksBody(vm: BrowserViewModel, pane: PaneController) {
     val all by vm.bookmarks.items.collectAsState()
     // Narrowed by the pane's search box: name or where it is.
     val query = dev.niccc2007.filet.ui.LocalPaneQuery.current
+    // search in a list of six things
     val items = remember(all, query) { all.filter { dev.niccc2007.filet.ui.TextMatch.matches(query, it.label, it.path.path) } }
     var menuFor by remember { mutableStateOf<Bookmark?>(null) }
     menuFor?.let { b -> BookmarkMenu(vm, b) { menuFor = null } }

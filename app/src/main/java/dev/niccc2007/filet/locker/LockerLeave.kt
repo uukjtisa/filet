@@ -81,6 +81,7 @@ object LockerLeave {
         val one = count == 1
         val them = if (one) "it" else "them"
         val they = if (one) "It" else "They"
+        // share it, open it or copy it. all risky
         return when (way) {
             Way.SEND -> Ask(
                 way, "Send out of the Locker?", "$what, to another app",

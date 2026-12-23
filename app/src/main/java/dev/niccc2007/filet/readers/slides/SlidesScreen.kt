@@ -75,6 +75,7 @@ fun SlidesScreen(vm: BrowserViewModel, node: VNode) {
         OfficeEditScreen(vm, node, presentation = true, startAt = at) { editing = false; generation++ }
         return
     }
+    // start over after an edit. it's easier
     key(node.path, generation) {
         val state = rememberReader(node, changed = generation > 0)
         if (Unshown.of(state.failed, plain = DocEngines.Draw.SLIDES.plainly) == Unshown.PLAIN) {
@@ -107,6 +108,7 @@ private fun Deck(vm: BrowserViewModel, node: VNode, state: ReaderState, first: I
     val full = if (tablet) asked else sideways
     val activity = context as? Activity
     DisposableEffect(Unit) { onDispose { activity?.requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED } }
+    // one slide at a time. like god intended
     fun fill(on: Boolean) {
         asked = on
         bars = false

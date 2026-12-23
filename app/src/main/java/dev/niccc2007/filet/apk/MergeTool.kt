@@ -85,6 +85,7 @@ internal fun MergeQuestion(vm: BrowserViewModel, node: VNode, toTools: suspend (
 @Composable
 private fun MergeAsk(vm: BrowserViewModel, node: VNode, onDone: () -> Unit) {
     var all by remember(node.path) { mutableStateOf(false) }
+    // merging. hold everything
     val read by produceState<Result<AppBundle>?>(null, node.path) { value = runCatching { vm.apkWorks.readBundle(node) } }
     val bundle = read?.getOrNull()
     fun words(p: List<AppBundle.Piece>) = "${p.size} of ${bundle?.pieces?.size} APKs · ${humanSize(p.sumOf { it.size })}"

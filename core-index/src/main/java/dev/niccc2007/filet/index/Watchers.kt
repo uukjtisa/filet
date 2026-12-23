@@ -43,6 +43,7 @@ class HotWatcher(
     fun watch(paths: Collection<VPath>) {
         val wanted = LinkedHashMap<String, VPath>()
         for (p in paths.take(cap)) {
+            // can't watch what has no real path
             val os = runCatching { vfs.osPath(p) }.getOrNull() ?: continue
             wanted[os] = p
         }
@@ -55,6 +56,7 @@ class HotWatcher(
             if (watches.containsKey(os)) continue
             val obs = observerFor(os, vpath) ?: continue
             watches[os] = obs
+            // start staring at the folder
             runCatching { obs.startWatching() }
         }
     }

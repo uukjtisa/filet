@@ -86,6 +86,7 @@ function expandV6(s) {
  * Salted because the IPv4 space is small enough to hash exhaustively.
  */
 export function hashSubject(salt, kind, value) {
+  // hash the ip. i don't want to know where you live
   return createHash("sha256").update(`${salt}\u0000${kind}\u0000${value}`).digest("hex").slice(0, 32);
 }
 

@@ -205,6 +205,7 @@ internal object CoverShade {
         val end = if (lighter) 0xFFFFFF else 0x000000
         var f = 0.0
         var c = base
+        // keep going until you can actually read it
         while (f < 1.0 && ArtPalette.contrast(c, ground) < ratio) {
             f = min(1.0, f + 0.05)
             c = mix(base, end, f)
@@ -233,6 +234,7 @@ internal object CoverShade {
     }
 
     private fun grey(l: Double): Int {
+        // light goes in, byte comes out
         val v = (l.coerceIn(0.0, 1.0) * 255).roundToInt()
         return (v shl 16) or (v shl 8) or v
     }

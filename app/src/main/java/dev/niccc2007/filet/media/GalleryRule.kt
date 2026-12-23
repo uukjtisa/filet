@@ -96,6 +96,7 @@ object GalleryRule {
                 val hideable = folders.count { val s = it.seen; s is NoMedia.Seen.Shown && s.canHide }
                 val hiders = buildSet {
                     for (f in files) if (f is FileFact.Hidden && f.why == NoMedia.Why.MARKER) add(f.by)
+                    // check every parent. the .nomedia is hiding
                     for (f in folders) {
                         val s = f.seen
                         if (s is NoMedia.Seen.Hidden && s.why == NoMedia.Why.MARKER && s.by != f.path) add(s.by)

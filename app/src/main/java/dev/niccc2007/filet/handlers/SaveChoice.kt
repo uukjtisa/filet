@@ -56,6 +56,7 @@ internal fun SaveChoice(
     }
     Box {
         ViewerAction(FiletIcons.Save, label, enabled = enabled, quiet = quiet) {
+            // save over it, save beside it, or bother them
             when (SavePlan.of(way, canReplace = replaceDetail != null)) {
                 SavePlan.Step.MENU -> {
                     keep = false

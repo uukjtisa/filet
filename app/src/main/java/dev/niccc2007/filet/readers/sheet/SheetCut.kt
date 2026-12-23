@@ -27,6 +27,7 @@ object SheetCut {
     private const val MOST = 12 * 1024 * 1024
 
     private const val WORDS = "xl/sharedStrings.xml"
+    // which file in the zip is the real sheet
     private val SHEET = Regex("""xl/worksheets/[^/]+\.xml""")
 
     /** Marks worked out over a range, whose colours need rows that aren't in the copy. */
@@ -134,6 +135,7 @@ object SheetCut {
             var a = 0
             var b = 0
             var seen = 0
+            // 300 rows is plenty. nobody reads row 19000
             while (more() && !full) {
                 val start = at
                 while (at < n) {
@@ -155,6 +157,7 @@ object SheetCut {
             var a = 0
             var b = 0
             var seen = 0
+            // the rest of the file, unread and unloved
             while (more()) while (at < n) {
                 if (a + b == 0) { at = tag(); if (at == n) break }
                 val c = buf[at++].toInt().toChar()

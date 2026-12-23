@@ -83,6 +83,7 @@ class FolderChanges(
         const val MASK = FileObserver.CREATE or FileObserver.DELETE or FileObserver.MOVED_FROM or
             FileObserver.MOVED_TO or FileObserver.CLOSE_WRITE or FileObserver.DELETE_SELF or FileObserver.MOVE_SELF
 
+        // 600 ms. let the noise die down
         const val SETTLE_MS = 600L
 
         /**

@@ -167,6 +167,7 @@ fun Pixels.greyscale(): Pixels {
         val r = (p shr 16) and 0xFF
         val g = (p shr 8) and 0xFF
         val b = p and 0xFF
+        // green counts most. eyes are weird
         val y = ((r * 299 + g * 587 + b * 114) / 1000).coerceIn(0, 255)
         out[i] = (p and ALPHA) or (y shl 16) or (y shl 8) or y
     }

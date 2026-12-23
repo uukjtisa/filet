@@ -106,6 +106,7 @@ fun BoxScope.PickDock(vm: BrowserViewModel, pane: PaneController, onHeight: (Int
     }
     val s by pane.state.collectAsState()
 
+    // dropping it here? really here?
     val folder = if (want.isPlace) {
         live?.spec?.folderOf(s.cwd, s.active) ?: s.target
     } else {

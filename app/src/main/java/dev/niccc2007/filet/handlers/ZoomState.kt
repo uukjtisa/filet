@@ -89,6 +89,7 @@ data class ZoomView(
         boxW: Float,
         boxH: Float,
     ): ZoomView {
+        // zoom until you see atoms
         val next = (scale * zoom).coerceIn(MIN, MAX)
         val z = if (scale <= 0f) 1f else next / scale
         val cx = boxW / 2f
@@ -120,6 +121,7 @@ data class ZoomView(
      * thing under the finger rather than the middle of the picture.
      */
     fun doubleTapped(atX: Float, atY: Float, boxW: Float, boxH: Float): ZoomView {
+        // double tap again to undo your curiosity
         if (zoomed) return NONE
         val next = STEP
         return ZoomView(

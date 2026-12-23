@@ -41,6 +41,7 @@ object QuickAccess {
         val byHand = bookmarked.filter { it.addedAt > 0 }.sortedBy { it.addedAt }
         val rest = bookmarked.filter { it.addedAt <= 0 }
             .sortedWith(compareByDescending<Entry> { it.visits }.thenByDescending { it.lastAt })
+        // yours first, mine after
         return byHand + rest.take((limit - byHand.size).coerceAtLeast(0))
     }
 
@@ -59,5 +60,6 @@ object QuickAccess {
      */
     fun workedIn(folder: VPath): VPath? = folder.takeUnless { it.scheme in TRANSIENT }
 
+    // nobody pins a zip
     private val TRANSIENT = setOf("zip", "apk")
 }

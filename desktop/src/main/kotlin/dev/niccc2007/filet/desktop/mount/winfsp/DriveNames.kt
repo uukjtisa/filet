@@ -9,6 +9,7 @@ package dev.niccc2007.filet.desktop.mount.winfsp
  * to the share. Every other name is untouched.
  */
 internal object DriveNames {
+    // windows can't have : in a name so we cheat
     private const val BASE = 0xF000
     private const val BAD = "\"*:<>?|\\"
 

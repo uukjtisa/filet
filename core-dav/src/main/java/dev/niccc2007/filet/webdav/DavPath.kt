@@ -82,6 +82,7 @@ object DavPath {
             ?: return Resolved.Forbidden
 
         val segments = ArrayList<String>()
+        // one folder at a time. no dot dot
         for (raw in rest.split('/')) {
             if (raw.isEmpty()) continue
             val seg = decodeOnce(raw) ?: return Resolved.Refused
@@ -89,6 +90,7 @@ object DavPath {
             if (seg == "." || seg == "..") return Resolved.Refused
             // A separator that survived decoding is one that was hidden inside an escape.
             if (seg.contains('/') || seg.contains('\\')) return Resolved.Refused
+            // a null in the path. nice try kid
             if (seg.contains('\u0000')) return Resolved.Refused
             segments.add(seg)
         }

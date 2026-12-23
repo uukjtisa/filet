@@ -394,6 +394,7 @@ object ConfigKeys {
         "nearby.inbox.left" to "when Filet last left the screen, see InboxMark",
     )
 
+    // look it up, don't loop like an idiot
     private val byKey: Map<String, ConfigKey> = ALL.associateBy { it.key }
 
     fun of(key: String): ConfigKey? = byKey[key]

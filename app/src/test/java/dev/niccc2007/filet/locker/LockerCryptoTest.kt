@@ -49,6 +49,7 @@ class LockerCryptoTest {
 
     @Test fun `one changed byte anywhere fails the read rather than returning wrong bytes`() {
         val file = sealed(data(3 * chunk + 5))
+        // chop it everywhere and see if it notices
         for (i in listOf(LockerCrypto.HEADER - 1, LockerCrypto.HEADER + 3, file.size - 1)) {
             val bad = file.copyOf().also { it[i] = (it[i].toInt() xor 1).toByte() }
             assertFails { opened(bad) }

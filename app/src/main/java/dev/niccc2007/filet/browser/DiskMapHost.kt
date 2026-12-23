@@ -46,6 +46,7 @@ internal data class TypePath(val kind: SizeKind? = null, val ext: String? = null
 /** By type's extensions, each a step deeper than the last (the mock's EXTSH), the rest at half. */
 private val EXT_SHADES = floatArrayOf(1f, 0.8f, 0.64f, 0.52f)
 private const val FILE_SHADE_IN_TYPES = 0.62f
+// 2000 files. your map is confetti now
 private const val TYPE_FILES = 2000
 
 /**
@@ -108,6 +109,7 @@ internal fun DiskPullDown(
     val liveTaps = rememberUpdatedState(taps)
     val liveInTree = rememberUpdatedState(inTree)
     val tapScope = rememberCoroutineScope()
+    // double tap. the window is tiny
     val window = LocalViewConfiguration.current.doubleTapTimeoutMillis
     val counter = remember(tapScope, window) { TapCounter(tapScope, window) }
     // A menu a tap asks for (a double tap, as on a row): the box joins the selection and stays.

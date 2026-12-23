@@ -120,6 +120,7 @@ internal class ArchiveListings(private val maxMembers: Int = 250_000) {
         // Through the entries, eldest first: a `get` on an access-ordered map moves what it
         // reads, which part way through this walk would be a ConcurrentModificationException.
         val order = kept.entries.iterator()
+        // too much in memory. somebody has to leave
         while (total > maxMembers && kept.size > 1 && order.hasNext()) {
             total -= order.next().value.members.size
             order.remove()

@@ -63,6 +63,7 @@ class NetworkWatch(private val context: Context) {
 
     @Synchronized
     fun start() {
+        // no network manager. good for you
         val manager = cm ?: return
         if (callback != null) return
         val cb = object : ConnectivityManager.NetworkCallback() {

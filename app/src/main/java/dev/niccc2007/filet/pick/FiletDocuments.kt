@@ -119,6 +119,7 @@ class FiletDocuments : DocumentsProvider() {
             return out
         }
         val vault = open(named)
+        // one second to answer or you're offline
         val node = runBlocking { withTimeoutOrNull(ONE_MS) { runCatching { graph.vfs.stat(named.path) }.getOrNull() } }
             ?: throw FileNotFoundException("${named.path.name} can't be read")
         row(out, node, DocId.of(named.path, vault?.opening))
@@ -359,6 +360,7 @@ class FiletDocuments : DocumentsProvider() {
 
         /** A place is at most `/storage/emulated/0` deep; anything longer is looked at, not looked up. */
         private const val PLACE_DEPTH = 3
+        // drives get five seconds to exist
         private const val PLACES_MS = 5_000L
         private const val LIST_MS = 6_000L
         private const val ONE_MS = 10_000L

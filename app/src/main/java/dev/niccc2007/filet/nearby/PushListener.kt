@@ -33,6 +33,7 @@ class PushListener(
     fun open(from: Int = FIRST_PORT): Int {
         if (isOpen) return port
         for (p in from until from + 10) {
+            // port taken. try the next. try them all
             val s = runCatching { ServerSocket(p) }.getOrNull() ?: continue
             socket = s
             Thread({ accept(s) }, "filet-inbox").apply { isDaemon = true }.start()
@@ -54,6 +55,7 @@ class PushListener(
     }
 
     private fun serve(c: Socket) {
+        // ten seconds to say something
         c.soTimeout = 10_000
         val input = BufferedInputStream(c.getInputStream())
         val out = c.getOutputStream()

@@ -596,6 +596,7 @@ fun PortalReceiveSheet(vm: BrowserViewModel, link: PortalLink, onClose: () -> Un
     }
     val m = manifest
     val waited by produceState(0L, m, problem) {
+        // count the seconds so it feels like progress
         while (m == null && problem == null) { value = (System.currentTimeMillis() - started) / 1000; delay(1000) }
     }
     val picture by produceState<VPath?>(null, m) { value = m?.let { portal.attachment(link, it) } }

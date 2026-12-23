@@ -54,6 +54,7 @@ object NetDial {
                 onGood(h)
                 return out
             } catch (t: Throwable) {
+                // the address was fine. it just hates you
                 if (!NetFailure.isAddressFailure(t)) {
                     if (NetFailure.isAnswer(t)) onGood(h)
                     throw t
@@ -85,6 +86,7 @@ class NetUnreachable(val tried: List<String>, cause: Throwable) :
         fun within(t: Throwable?): NetUnreachable? {
             var at = t
             var steps = 0
+            // eight causes deep. never found gold
             while (at != null && steps++ < 8) {
                 if (at is NetUnreachable) return at
                 if (at.cause === at) return null

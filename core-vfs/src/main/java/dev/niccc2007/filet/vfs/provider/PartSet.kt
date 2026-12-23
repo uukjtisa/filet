@@ -97,6 +97,7 @@ object PartSets {
     const val TAIL = -1
 
     private val RAR_PART = Regex("""^(.*)\.part(\d+)\.rar$""", RegexOption.IGNORE_CASE)
+    // .r00 .r01 .r02. rar was something else
     private val RAR_OLD = Regex("""^(.*)\.r(\d{2})$""", RegexOption.IGNORE_CASE)
     private val ZIP_VOL = Regex("""^(.*)\.z(\d{2})$""", RegexOption.IGNORE_CASE)
     private val NUMBERED = Regex("""^(.*)\.(\d{3,})$""")

@@ -18,6 +18,7 @@ import java.util.concurrent.Executors
 internal class LetGo(private val reads: FrameReads, private val apart: Executor = POOL) {
     fun later(stop: () -> Unit, release: () -> Unit) {
         val going = reads.begin()
+        // stop it. if it argues, ignore it
         runCatching(stop)
         try {
             apart.execute { going.use { runCatching(release) } }

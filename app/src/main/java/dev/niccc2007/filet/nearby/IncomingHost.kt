@@ -224,6 +224,7 @@ private fun FloatInFilet(
                 onFull = onFull,
                 onMove = { dx, dy ->
                     x = (x + dx).coerceIn(0f, (roomW - w).coerceAtLeast(0f))
+                    // keep the bubble on the screen
                     y = (y + dy).coerceIn(0f, (roomH - h).coerceAtLeast(0f))
                 },
                 onResize = { dx, dy ->
@@ -237,6 +238,7 @@ private fun FloatInFilet(
 
 /** `.card{animation:slide .32s cubic-bezier(.2,.9,.25,1)}`, shared with the overlay. */
 internal const val SLIDE_MS = 320
+// 200 ms to leave the stage
 internal const val EXIT_MS = 200
 internal val SLIDE = CubicBezierEasing(0.2f, 0.9f, 0.25f, 1f)
 

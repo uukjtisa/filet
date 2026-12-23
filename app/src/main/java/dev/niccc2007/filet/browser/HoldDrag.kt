@@ -76,6 +76,7 @@ internal class HoldDrag(
             lift(pressed)
             return
         }
+        // is it a drag or a sleepy finger
         when (pressAction) {
             LongPressAction.EXTEND -> pane.extendSelectionTo(pressed)
             // Select picks it up; Menu selects it for the menu that opens when the finger stays.

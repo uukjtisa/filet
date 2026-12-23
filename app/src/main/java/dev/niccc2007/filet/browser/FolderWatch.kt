@@ -28,6 +28,7 @@ internal fun WatchFolder(vm: BrowserViewModel, pane: PaneController, cwd: VPath?
         val observer = LifecycleEventObserver { _, event ->
             when (event) {
                 Lifecycle.Event.ON_START -> if (watch == null) {
+                    // watching a folder breathe
                     watch = runCatching { FolderChanges(os, vm.appContext) { vm.relistFromOutside(pane, cwd) } }.getOrNull()
                 }
                 Lifecycle.Event.ON_STOP -> {
@@ -39,6 +40,7 @@ internal fun WatchFolder(vm: BrowserViewModel, pane: PaneController, cwd: VPath?
         }
         lifecycle.addObserver(observer)
         onDispose {
+            // stop staring
             lifecycle.removeObserver(observer)
             watch?.close()
             watch = null

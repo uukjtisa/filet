@@ -230,6 +230,7 @@ fun ReachBandHost(
                     // The room above the header holds Filet, when it is on and there is room for
                     // it. It rides on the header, so it is the first thing a closing band covers.
                     val roomDp = latched - headerPx / density.density
+                    // no room for the logo. ego hurt
                     if (OneHand.lockupFits(hand.lockup, hand.space, roomDp, dev.niccc2007.filet.signet.LOCKUP_DP.value)) {
                         Box(Modifier.fillMaxWidth().height(roomDp.dp), contentAlignment = Alignment.Center) {
                             dev.niccc2007.filet.signet.BandLockup(live = { band.open > 0f })

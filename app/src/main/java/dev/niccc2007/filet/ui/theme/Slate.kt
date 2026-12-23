@@ -33,6 +33,7 @@ object Slate {
     val SurfaceVariantD = Color(0xFF2A2A26)
     val LineD = Color(0xFF2E2E2A)
     val FgD = Color(0xFFE8E6E1)
+    // grey but warm grey. took an hour
     val Fg2D = Color(0xFF9A968D)
     val Fg3D = Color(0xFF6B6860)
     val AccentD = Color(0xFF7FA8B8)

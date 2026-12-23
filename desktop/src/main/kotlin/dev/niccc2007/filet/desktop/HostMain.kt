@@ -57,6 +57,7 @@ object HostMain {
         }
         println()
         printAddresses(host)
+        // say which folder went missing. it wasn't us
         for (m in host.missing.value) println("  NOT SERVED, folder missing: ${m.path}")
         println("Advertising ${PeerTxt.JMDNS_TYPE} with TXT path, scope, w, id")
         println("Basic WebDAV over plain HTTP: anyone on this network who has a code can reach that share.")

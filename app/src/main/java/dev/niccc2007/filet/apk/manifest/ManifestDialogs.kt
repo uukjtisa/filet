@@ -148,6 +148,7 @@ internal fun ChangePackageDialog(state: ManifestFormState, onDismiss: () -> Unit
     var pkg by remember { mutableStateOf(m.packageName) }
     var label by remember { mutableStateOf("") }
     val why = if (pkg == m.packageName) null else PackageChange.refuse(pkg)
+    // dry run first. i'm not an animal
     val plan = remember(state.text, pkg) { runCatching { PackageChange.plan(state.text, pkg) }.getOrNull() }
     Dlg(onDismiss = onDismiss) {
         DlgHeader(

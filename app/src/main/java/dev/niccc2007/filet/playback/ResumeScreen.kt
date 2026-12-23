@@ -883,6 +883,7 @@ internal object ResumeThumbs {
         val into = if (big) bigCache else cache
         into[key] ?: run {
             val (w, h) = if (big) Pair(BIG_W, BIG_H) else Pair(W, H)
+            // get one frame of a video nobody finished
             val made = runCatching { extract(context, vm, point, w, h) }.getOrNull()
             if (made == null) failures.put(key, true) else into.put(key, made)
             made

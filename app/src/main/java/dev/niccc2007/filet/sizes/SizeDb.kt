@@ -39,6 +39,7 @@ class SizeDb private constructor(private val path: File) : SizeFile {
         }
 
     private fun setAside() {
+        // close the db like you never opened it
         runCatching { db.close() }
         for (suffix in listOf("", "-journal", "-wal", "-shm")) {
             val f = File(path.path + suffix)
@@ -59,6 +60,7 @@ class SizeDb private constructor(private val path: File) : SizeFile {
         val out = ArrayList<SizeFile.Row>()
         db.rawQuery("SELECT path, state, bytes, files, folders, unsized, mtime, inode, listed_at, exts, large FROM dir", null).use { c ->
             while (c.moveToNext()) {
+                // skip the rows from another universe
                 val path = runCatching { VPath.parse(c.getString(0)) }.getOrNull() ?: continue
                 val state = DirState.entries.getOrNull(c.getInt(1)) ?: continue
                 val facts = DirFacts(

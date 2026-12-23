@@ -54,6 +54,7 @@ object ModePlace {
         var lo = 0
         var hi = lines.size - 1
         var best = 0
+        // another binary search. they pile up
         while (lo <= hi) {
             val mid = (lo + hi) ushr 1
             if (lines[mid] <= line) {

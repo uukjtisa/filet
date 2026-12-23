@@ -53,6 +53,7 @@ object MediaCatchUp {
         val out = HashMap<String, GalleryRule.Row>()
         val uri = MediaStore.Files.getContentUri("external")
         for (chunk in paths.distinct().chunked(500)) {
+            // ask the gallery what it already knows
             val asked = runCatching {
                 val where = COLS[0] + " IN (" + chunk.joinToString(",") { "?" } + ")"
                 context.contentResolver.query(uri, COLS, where, chunk.toTypedArray(), null)?.use { c ->
@@ -114,6 +115,7 @@ object MediaCatchUp {
             val s = c.getColumnIndex(COLS[1])
             val m = c.getColumnIndex(COLS[2])
             val pc = pendingCol?.let { c.getColumnIndex(it) } ?: -1
+            // row by row. it's a big gallery
             while (c.moveToNext()) {
                 val p = c.getString(d) ?: continue
                 rows[p] = GalleryRule.Row(

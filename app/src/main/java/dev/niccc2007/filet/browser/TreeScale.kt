@@ -94,6 +94,7 @@ object TreeScale {
      * @param offset where the tree is now, and [max] how far it can go, both in pixels.
      */
     fun claim(dx: Float, dy: Float, slop: Float, offset: Float, max: Float, held: Boolean, fingers: Int): Claim {
+        // two fingers? not my problem
         if (held || fingers > 1) return Claim.LEAVE
         val across = abs(dx)
         val down = abs(dy)
@@ -101,6 +102,7 @@ object TreeScale {
         if (across < slop || across <= down) return Claim.UNDECIDED
         // A finger moving left shows what is to the right, so the offset grows.
         val canMove = if (dx < 0f) offset < max - EDGE_PX else offset > EDGE_PX
+        // it slides or it doesn't
         return if (canMove) Claim.SLIDE else Claim.LEAVE
     }
 

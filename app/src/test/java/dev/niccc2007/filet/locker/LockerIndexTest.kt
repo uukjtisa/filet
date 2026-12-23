@@ -51,6 +51,7 @@ class LockerIndexTest {
         val i = sample()
         assertTrue(runCatching { i.move("/Trips", "/Trips/Day 2/Trips") }.isFailure)
         assertTrue(runCatching { i.move("/note.pdf", "/made here.txt") }.isFailure)
+        // a file in a folder that never was
         assertTrue(runCatching { i.put(LockerIndex.Entry("/Nowhere/x", dir = false)) }.isFailure)
     }
 

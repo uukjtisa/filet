@@ -28,6 +28,7 @@ enum class ShareGate {
          * @param keyOk the request carried a fast share's key that opens this file.
          */
         fun of(entry: SharedEntry?, now: Long, lockOk: Boolean = false, keyOk: Boolean = false): ShareGate = when {
+            // no entry, no lock. come on in
             entry == null -> OPEN
             entry.isExpired(now) -> GONE
             entry.paused -> PAUSED

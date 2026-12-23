@@ -114,6 +114,7 @@ internal class RarReader(private val file: File) : ArchiveReader {
             ok = true
             return stream
         } finally {
+            // unrar gave up. so throw it away
             if (!ok) scratch.delete()
         }
     }

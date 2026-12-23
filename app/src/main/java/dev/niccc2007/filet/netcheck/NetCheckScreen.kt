@@ -97,6 +97,7 @@ fun NetCheckScreen(vm: BrowserViewModel) {
     }
     // A moment for the announcements to arrive before the first check reads what was heard.
     LaunchedEffect(Unit) {
+        // give it a second before complaining
         delay(LISTEN_FIRST_MS)
         check.check()
     }

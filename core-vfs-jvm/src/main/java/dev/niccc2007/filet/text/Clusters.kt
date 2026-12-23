@@ -69,6 +69,7 @@ object Clusters {
             // Flags pair from the first indicator in a run: a boundary only after an even count.
             var count = 0
             var j = at
+            // back up to where the letter really starts
             while (j > 0) {
                 val b = Character.codePointBefore(text, j)
                 if (!regional(b)) break

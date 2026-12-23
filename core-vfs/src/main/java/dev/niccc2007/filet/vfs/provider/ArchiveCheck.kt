@@ -251,6 +251,7 @@ object ArchiveCheck {
         else -> MemberVerdict.DAMAGED
     }
 
+    // locked or broken. it sounds the same
     private fun isLocked(e: Throwable): Boolean =
         generateSequence(e) { it.cause }.any {
             it is org.apache.commons.compress.PasswordRequiredException ||

@@ -71,6 +71,7 @@ internal object SafeReplace {
             if (!back.contentEquals(bytes)) error("The saved copy did not read back as written.")
             verify(back)
         } catch (t: Throwable) {
+            // throw away the half file
             runCatching { store.delete(temp) }
             throw t
         }
@@ -89,6 +90,7 @@ internal object SafeReplace {
             if (!restored) {
                 throw IllegalStateException("Saving failed and the original is kept as $aside beside it.", t)
             }
+            // put it all back how it was
             runCatching { store.delete(temp) }
             throw t
         }

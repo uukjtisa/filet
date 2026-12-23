@@ -71,6 +71,7 @@ object ExternalApps {
         val withUri = runCatching {
             queryAll(pm, Intent(Intent.ACTION_VIEW).setDataAndType(SAMPLE, mime))
         }.getOrDefault(emptyList())
+        // ask the phone who opens this. it lies a bit
         val typeOnly = runCatching {
             queryAll(pm, Intent(Intent.ACTION_VIEW).setType(mime))
         }.getOrDefault(emptyList())
@@ -138,6 +139,7 @@ object ExternalApps {
         val pm = context.packageManager
         val out = HashMap<String, MutableList<String>>()
         for ((label, mime) in PROBE) {
+            // any app that isn't us
             val hits = runCatching {
                 queryAll(pm, Intent(Intent.ACTION_VIEW).setType(mime))
             }.getOrDefault(emptyList())

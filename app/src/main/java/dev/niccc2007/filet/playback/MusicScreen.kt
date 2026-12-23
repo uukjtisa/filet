@@ -504,6 +504,7 @@ private fun PlaylistSearch(
     // A song that arrives while the box is open is found too (see KeepMusicCurrent).
     val generation by dev.niccc2007.filet.music.LibraryCache.generation.collectAsState()
     LaunchedEffect(dirs, minMs, maxMs, generation) {
+        // read it if you can. shrug if you can't
         val got = runCatching {
             dev.niccc2007.filet.home.CategoryQuery.readAudio(
                 ctx, MusicSortKey.NAME.name, descending = false, folders = dirs, minMs = minMs, maxMs = maxMs,
@@ -1403,6 +1404,7 @@ private fun PlaylistDetail(
         // Straight there: animated, it drew every row between, hundreds in a long list.
         listState.scrollToItem(above + i)
         vm.playPlaylistTrack(list.id, t.path)
+        // flash at them a little longer
         kotlinx.coroutines.delay(dev.niccc2007.filet.ui.PULSE_MS.toLong())
         onTargetDone()
     }
@@ -2443,6 +2445,7 @@ private fun AllMusicDetail(
         // Straight there: animated, it drew every row between, hundreds in a long list.
         listState.scrollToItem(1 + i)
         playFrom(i, maximise = false)
+        // same flash, different list
         kotlinx.coroutines.delay(dev.niccc2007.filet.ui.PULSE_MS.toLong())
         onTargetDone()
     }

@@ -59,6 +59,7 @@ internal object SvgPicture {
     fun readCapped(input: InputStream): ByteArray? {
         val out = ByteArrayOutputStream()
         val buf = ByteArray(64 * 1024)
+        // read it in bites. svgs get huge
         while (true) {
             val n = input.read(buf)
             if (n < 0) return out.toByteArray()
@@ -136,6 +137,7 @@ internal object SvgPicture {
 
         companion object {
             fun of(bytes: ByteArray): Drawing? {
+                // an svg from the internet. good luck little parser
                 val svg = runCatching { SVG.getFromInputStream(ByteArrayInputStream(bytes)) }.getOrNull() ?: return null
                 val box = svg.documentViewBox
                 val size = drawingSize(

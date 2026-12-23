@@ -27,6 +27,7 @@ object Downgrade {
 
     enum class Way { KEEP_DATA_DEBUGGABLE, KEEP_DATA_SHELL, KEEP_DATA_ROOT, LOSE_DATA }
 
+    // the docs said no. the phone said yes
     fun way(installedDebuggable: Boolean, root: Boolean, sdk: Int): Way = when {
         installedDebuggable -> Way.KEEP_DATA_DEBUGGABLE
         root -> Way.KEEP_DATA_ROOT
@@ -47,6 +48,7 @@ object Downgrade {
         if (downgrade) add("-d")
     }
 
+    // don't let anyone put a semicolon in here
     private val PACKAGE = Regex("[A-Za-z0-9_]+(\\.[A-Za-z0-9_]+)+")
 
     fun safePackage(pkg: String): Boolean = PACKAGE.matches(pkg)

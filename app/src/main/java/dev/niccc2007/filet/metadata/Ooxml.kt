@@ -84,6 +84,7 @@ object Ooxml {
      */
     private fun openingOf(xml: String, tag: String): Int? {
         var from = 0
+        // xml tags with the wrong names on purpose
         while (true) {
             val at = xml.indexOf("<$tag", from)
             if (at < 0) return null

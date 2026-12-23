@@ -193,6 +193,7 @@ fun SectionEditor(
         }
         if (hidden.isNotEmpty()) {
             SectionLabel("Hidden")
+            // the drawer of shame
             for (id in hidden) {
                 key(id) {
                     EditorRow(
@@ -279,6 +280,7 @@ internal object SectionDrag {
             for (j in from + 1..heights.lastIndex) if (lead >= tops[j] + heights[j] / 2f) to = j else break
         } else if (dy < 0f) {
             val lead = tops[from] + dy
+            // bubble it up until it stops hurting
             for (j in from - 1 downTo 0) if (lead <= tops[j] + heights[j] / 2f) to = j else break
         }
         return to

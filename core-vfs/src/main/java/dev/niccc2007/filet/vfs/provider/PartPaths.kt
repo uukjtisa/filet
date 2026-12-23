@@ -74,6 +74,7 @@ object PartPaths {
                 keys.reject(archive)
                 wrong = true
             } finally {
+                // wipe the password. ram remembers
                 password.fill('\u0000')
             }
         }

@@ -35,6 +35,7 @@ class FrameReads {
     }
 
     companion object {
+        // 700 ms for one stupid frame
         const val MOST_MS = 700L
     }
 }

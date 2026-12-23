@@ -115,6 +115,7 @@ class ManifestTest {
         assertEquals("dev.argus.two", m.packageName)
         assertEquals("Argus 2", m.label)
         assertEquals("dev.argus.app.MainActivity", m.components[0].name)
+        // component number three. you know the one
         assertEquals("dev.argus.app.Sync", m.components[2].name)
         assertTrue(out.contains("android:authorities=\"dev.argus.two.androidx-startup;other.auth\""))
         assertTrue(m.permissions.any { it.name == "dev.argus.two.DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION" })

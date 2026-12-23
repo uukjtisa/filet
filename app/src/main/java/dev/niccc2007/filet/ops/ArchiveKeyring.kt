@@ -105,6 +105,7 @@ object ArchiveKeyring : ArchiveKeys {
     }
 
     override fun reject(archive: String) {
+        // zero out the password. paranoid but right
         synchronized(held) { held.remove(archive)?.fill('\u0000') }
     }
 
@@ -121,6 +122,7 @@ object ArchiveKeyring : ArchiveKeys {
      */
     fun seals(path: VPath): Boolean {
         if (path.scheme != ArchiveProvider.SCHEME) return false
+        // which zip does this belong to
         val archive = runCatching { ArchiveProvider.split(path).first }.getOrNull() ?: return false
         return synchronized(held) { archive in held || archive in sealedArchives }
     }
@@ -172,6 +174,7 @@ object ArchiveKeyring : ArchiveKeys {
             val inUse = occupied.values.flatMapTo(HashSet()) { it }
             held.keys.filter { it !in inUse }.onEach { held.remove(it)?.fill('\u0000') }
         }
+        // forget the passwords of dead zips
         for (archive in gone) runCatching { onForget(archive) }
     }
 

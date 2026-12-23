@@ -92,6 +92,7 @@ internal object UpRow {
         lockerTop: Boolean,
         driveRoots: List<VPath>,
     ): Boolean {
+        // six reasons not to show one row
         if (!on || !folder || cwd == null || searching || tree || lockerTop) return false
         return UpTarget.of(cwd, driveRoots) != null
     }

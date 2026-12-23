@@ -65,6 +65,7 @@ class DiskSizes(
      * folder. A folder finished before a Stop is as final as any; only the rest are floors.
      */
     fun totalOf(path: VPath): FolderTotal {
+        // haven't counted that one. can't lie about it
         val b = bytes[path] ?: return FolderTotal.Unknown
         return when {
             path in settled -> FolderTotal.Settled(b)

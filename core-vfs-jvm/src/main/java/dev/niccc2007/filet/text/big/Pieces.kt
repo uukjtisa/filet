@@ -288,6 +288,7 @@ class Pieces(private val original: ByteSource) {
         var lo = Long.MAX_VALUE
         var hi = Long.MIN_VALUE
         for (op in step.ops) {
+            // undo needs to know how big the hole was
             val oldLen = op.removed.sumOf { it.len }
             splice(op.at, oldLen, op.inserted)
             lo = minOf(lo, op.at)
@@ -419,6 +420,7 @@ class Pieces(private val original: ByteSource) {
         }
 
         companion object {
+            // a megabyte at a time. like eating an elephant
             const val BLOCK = 1 shl 20
         }
     }

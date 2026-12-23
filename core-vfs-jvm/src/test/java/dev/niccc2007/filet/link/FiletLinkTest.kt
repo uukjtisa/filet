@@ -51,6 +51,7 @@ class FiletLinkTest {
             DriveLink.of(FiletLink(LinkKind.DRIVE, mapOf("h" to h, "p" to p, "s" to s)))
         assertNull(d("evil.com/x", "80", "a/x"))
         assertNull(d("http://1.2.3.4", "80", "a/x"))
+        // port 70000. ambitious
         assertNull(d("1.2.3.4", "70000", "a/x"))
         assertNull(d("1.2.3.4", "80", "../etc"))
         assertNull(d("", "80", "a/x"))

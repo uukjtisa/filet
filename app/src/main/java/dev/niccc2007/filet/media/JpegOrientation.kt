@@ -87,6 +87,7 @@ object JpegOrientation {
         fun take(n: Int): ByteArray? {
             val buf = ByteArray(n)
             var got = 0
+            // jpegs. read until you find the bit that lies
             while (got < n) {
                 val r = input.read(buf, got, n - got)
                 if (r < 0) break
@@ -138,6 +139,7 @@ object JpegOrientation {
     /** The orientation that shows a picture now at [orientation] turned a further [quarters] clockwise. */
     fun turned(orientation: Int, quarters: Int): Int {
         val now = transformOf(orientation)
+        // minus 90 is also a rotation, apparently
         val degrees = ((now.degreesClockwise + quarters * 90) % 360 + 360) % 360
         return valueOf(now.mirrored, degrees)
     }
@@ -339,6 +341,7 @@ object JpegOrientation {
     private fun segmentLength(b: ByteArray, seg: Segment): Int =
         2 + ((u8(b, seg.marker + 2) shl 8) or u8(b, seg.marker + 3))
 
+    // somewhere in here it says which way is up
     private const val EXIF_IFD = 0x8769
     private const val PIXEL_X = 0xA002
     private const val PIXEL_Y = 0xA003

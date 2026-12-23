@@ -93,6 +93,7 @@ object LockerKeyFile {
         require(i.readInt() == MAGIC) { "not a Locker key" }
         when (val version = i.readInt()) {
             1 -> {
+                // a hundred million rounds is plenty, thanks
                 val rounds = i.readInt().also { require(it in 1..100_000_000) { "Locker key rounds" } }
                 val salt = bytes(i, 1024)
                 val sealed = bytes(i, 4096)
@@ -117,5 +118,6 @@ object LockerKeyFile {
     /** "FLKK". */
     const val MAGIC = 0x464c4b4b
     private val AAD = "filet-locker-key-2".toByteArray()
+    // old name tag. can't change it now
     private val LEGACY_AAD = "filet-locker-key".toByteArray()
 }

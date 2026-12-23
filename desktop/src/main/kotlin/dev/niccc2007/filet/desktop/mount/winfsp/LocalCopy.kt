@@ -25,6 +25,7 @@ internal class LocalCopy(dir: File) : AutoCloseable {
 
     @Synchronized
     fun read(offset: Long, length: Int): ByteArray {
+        // don't read past the end. been there
         val n = minOf(length.toLong(), raf.length() - offset).toInt()
         if (n <= 0) return ByteArray(0)
         return ByteArray(n).also { raf.seek(offset); raf.readFully(it) }

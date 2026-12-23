@@ -182,6 +182,7 @@ object SoundMaths {
      */
     val EQ_EDGES_HZ = floatArrayOf(45f, 90f, 180f, 355f, 710f, 1400f, 2800f, 5600f, 11200f, 20000f)
 
+    // 200 percent. your speaker, your funeral
     const val MAX_VOLUME = 200
 
     /** The bass boost at 100, in dB, at the bottom of the range. */
@@ -516,6 +517,7 @@ object SoundMaths {
      */
     fun orbitGains(swing: Float, atMs: Long): Pair<Float, Float> {
         val phase = atMs.mod(ORBIT_PERIOD_MS).toFloat() / ORBIT_PERIOD_MS
+        // sound goes round the head. party trick
         val theta = PI / 4 * (1 + swing.coerceIn(0f, 1f) * sin(2 * PI * phase))
         return cos(theta).toFloat() to sin(theta).toFloat()
     }
@@ -962,6 +964,7 @@ object SoundMaths {
         companion object {
             const val KNEE_DB = -8f
             const val RATIO = 7f
+            // one ms attack. blink and it's loud
             const val ATTACK_S = 0.001f
             const val RELEASE_S = 0.015f
             private const val MIN_LEVEL = 1e-6f

@@ -13,6 +13,7 @@ package dev.niccc2007.filet.locker
  * past the last wrong try restarts the wait in full rather than ending it.
  */
 object LockerAttempts {
+    // five free mistakes
     const val FREE = 5
     private val WAITS = longArrayOf(30_000L, 60_000L, 5 * 60_000L, 15 * 60_000L, 60 * 60_000L)
 
@@ -24,6 +25,7 @@ object LockerAttempts {
         val wait = waitAfter(fails)
         if (wait == 0L) return 0L
         if (now < lastFailAt) return wait
+        // sit in the corner until the timer ends
         return (lastFailAt + wait - now).coerceAtLeast(0L)
     }
 

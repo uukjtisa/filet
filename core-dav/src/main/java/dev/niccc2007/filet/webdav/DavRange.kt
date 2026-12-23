@@ -50,6 +50,7 @@ object DavRange {
             val n = toText.toLongOrNull() ?: return null
             if (n <= 0) return Spec(0, 0, satisfiable = false)
             if (total == 0L) return Spec(0, 0, satisfiable = false)
+            // the last n bytes, somebody asked backwards
             val start = (total - n).coerceAtLeast(0)
             return Spec(start, total - 1, satisfiable = true)
         }

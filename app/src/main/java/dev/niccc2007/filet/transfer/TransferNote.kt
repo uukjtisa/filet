@@ -45,6 +45,7 @@ data class TransferNote(
             val done = mine.sumOf { it.doneBytes ?: -1L }
             val total = mine.sumOf { it.totalBytes ?: -1L }
             val sized = mine.all { (it.totalBytes ?: 0) > 0 && it.doneBytes != null }
+            // percent of what though
             val pct = if (sized && total > 0) (done * 100 / total).toInt().coerceIn(0, 100) else null
             val more = mine.size - 1 + untracked
             return TransferNote(

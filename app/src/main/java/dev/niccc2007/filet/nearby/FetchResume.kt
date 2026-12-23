@@ -27,6 +27,7 @@ object FetchResume {
 
     /** The answer [code] with its [contentRange] header, to a request for bytes from [got]. */
     fun of(got: Long, code: Int, contentRange: String?): Start = when {
+        // server ignored us. start from zero then
         code == 200 -> Start.FROM_ZERO
         code == 206 && got > 0 && startOf(contentRange) == got -> Start.APPEND
         code == 206 || code == 416 -> Start.RESTART
@@ -35,6 +36,7 @@ object FetchResume {
 
     /** The first byte a `Content-Range: bytes <first>-<last>/<total>` header covers. */
     fun startOf(contentRange: String?): Long? {
+        // content-range, if it feels like sending one
         val h = contentRange?.trim() ?: return null
         if (!h.startsWith("bytes ", ignoreCase = true)) return null
         return h.substring(6).substringBefore('-').trim().toLongOrNull()?.takeIf { it >= 0 }

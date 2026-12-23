@@ -109,6 +109,7 @@ internal fun MusicEditCards(
                 OptRow("Show as") { Seg(listOf(true to "Grid", false to "List"), { it == grid }) { v -> touch { prefs.setPlaylistsGrid(v) } } }
             },
             MusicSections.ALBUMS to {
+                // sort albums by whatever hurts least
                 OptRow("Order", top = true) { Seg(ALBUM_ORDERS, { it == albumSort }) { v -> touch { prefs.setAlbumSort(v.name) } } }
                 Hint("Albums with one song stay out.")
             },

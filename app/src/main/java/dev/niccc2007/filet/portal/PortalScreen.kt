@@ -419,6 +419,7 @@ private fun SendMenu(
         PortalPlace.Nowhere -> Unit
     }
     if (!s.running && s.link.isNotEmpty() && s.failed.isNotEmpty() && shelf != PortalShelf.EXPIRED) {
+        // send the whole thing again, sure
         rest += menuAction("again", "Send again", FiletIcons.Redo) { portal.resend(s) }
     }
     if (!s.running && (shelf == PortalShelf.EXPIRED || s.link.isEmpty())) {
@@ -537,6 +538,7 @@ private fun HostsCard(portal: Portal, toast: (String) -> Unit) {
     val now by produceState(System.currentTimeMillis(), testing.isEmpty()) {
         while (true) {
             value = System.currentTimeMillis()
+            // look every 30 seconds. faster when it's on fire
             delay(if (testing.isEmpty()) 30_000 else 1_000)
         }
     }

@@ -117,6 +117,7 @@ private fun OneCard(q: ClashQuestion, elevated: Boolean, seeAll: () -> Unit) {
             }
         }
         DlgFooter {
+            // keep both. it's always keep both
             for (c in ANSWERS) {
                 DlgBtn(collisionLabel(c), kind = if (c == CollisionChoice.KEEP_BOTH) BtnKind.PRIMARY else BtnKind.PLAIN) {
                     ClashGate.answer(ClashReply.One(c, all))
@@ -134,6 +135,7 @@ private fun Side(n: VNode, name: String, label: String, where: String, newer: Bo
     val shape = RoundedCornerShape(11.dp)
     val edge = if (newer) colors.accent.copy(alpha = 0.55f) else fg.copy(alpha = 0.17f)
     Column(modifier.clip(shape).background(colors.sunken).border(1.dp, edge, shape).padding(8.dp)) {
+        // shouting labels
         Text(label.uppercase(), fontSize = 9.5.sp, fontWeight = FontWeight.Bold, color = colors.fg3, letterSpacing = 0.6.sp, modifier = Modifier.padding(start = 2.dp, bottom = 6.dp))
         Box(Modifier.fillMaxWidth().height(92.dp).clip(RoundedCornerShape(8.dp)).background(colors.high), contentAlignment = Alignment.Center) {
             FileThumb(n, 92.dp, colors.fg3)

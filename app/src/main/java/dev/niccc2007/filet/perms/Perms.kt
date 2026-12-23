@@ -86,6 +86,7 @@ object Perms {
         val optional: Boolean = true,
     )
 
+    // the big scary one
     const val ALL_FILES = "android.permission.MANAGE_EXTERNAL_STORAGE"
     const val NOTIFICATIONS = "android.permission.POST_NOTIFICATIONS"
     const val CAMERA = "android.permission.CAMERA"
@@ -298,6 +299,7 @@ object Perms {
     fun requestQueue(sdk: Int, makerGates: Boolean, granted: Set<String>): List<Entry> {
         // Elevated access is a walk of its own (Set up), not a page to visit in a queue.
         val outstanding = shownOn(sdk, makerGates).filter { it.kind != Kind.INSTALL && it.kind != Kind.ELEVATED && it.id !in granted }
+        // ask for the easy ones first
         return outstanding.sortedBy { if (it.kind == Kind.RUNTIME) 0 else 1 }
     }
 

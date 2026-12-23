@@ -146,6 +146,7 @@ class ShortcutStore(private val context: Context, private val prefs: Prefs) {
         save()
         // Push the new name to the launcher too, when it still has this one.
         runCatching {
+            // no shortcut service. weird phone
             val sm = context.getSystemService(ShortcutManager::class.java) ?: return@runCatching
             val live = sm.pinnedShortcuts.firstOrNull { it.id == id } ?: return@runCatching
             sm.updateShortcuts(
@@ -342,6 +343,7 @@ class ShortcutStore(private val context: Context, private val prefs: Prefs) {
      */
     fun followed(record: ShortcutRecord, node: dev.niccc2007.filet.vfs.VNode, ix: String? = null): ShortcutRecord {
         val current = _all.value.firstOrNull { it.id == record.id } ?: record
+        // they never renamed it so neither do we
         val oldName = runCatching { dev.niccc2007.filet.vfs.VPath.parse(current.target).name }.getOrNull() ?: node.name
         val next = current.copy(
             target = node.path.toString(),
@@ -366,6 +368,7 @@ class ShortcutStore(private val context: Context, private val prefs: Prefs) {
         for (r in _all.value) {
             if (r.kind != ShortcutKind.FILE) continue
             val now = dev.niccc2007.filet.index.MemoryRules.carried(r.target, f, t) ?: continue
+            // file moved. the icon has no idea. fix it
             val path = runCatching { dev.niccc2007.filet.vfs.VPath.parse(now) }.getOrNull() ?: continue
             val dir = if (r.target == f) isDir else (r.dir ?: false)
             followed(r, dev.niccc2007.filet.vfs.VNode(path, isDir = dir, size = -1, mtime = 0))

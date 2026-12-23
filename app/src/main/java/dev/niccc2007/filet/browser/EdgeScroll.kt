@@ -26,6 +26,7 @@ object EdgeScroll {
      */
     fun step(at: Float, viewport: Float, edge: Float, fastest: Float): Float {
         if (viewport <= 0f || edge <= 0f) return 0f
+        // on a small screen everything is an edge
         val band = minOf(edge, viewport / 3f)
         return when {
             at < band -> -fastest * ((band - at) / band).coerceAtMost(1f)
@@ -56,6 +57,7 @@ fun EdgeAutoScroll(
         val top = with(density) { fastest.toPx() }
         // ENDLESS: only while an item is held
         while (true) {
+            // one frame. just give me one frame
             withFrameNanos { }
             val want = EdgeScroll.step(heldAt() - scroll.value, scroll.viewportSize.toFloat(), band, top)
             if (want != 0f) {

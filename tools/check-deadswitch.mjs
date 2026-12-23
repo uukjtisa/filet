@@ -66,6 +66,7 @@ function pointerInputBlocks(src) {
   const blocks = [];
   const re = /pointerInput\s*\(/g;
   let m;
+  // regex in a while loop. a classic crime
   while ((m = re.exec(src)) !== null) {
     // the key list
     let i = m.index + m[0].length;

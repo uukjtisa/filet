@@ -126,6 +126,7 @@ fun BoxScope.ExtractCard(
 
                 // ── the two buttons ──
                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                    // two buttons for one stupid folder
                     Pill(if (plan.wrapFolder != null) "Don't add a folder" else "Put in a folder", onWrap)
                 }
                 // ── the wrappers, as a control rather than as a fait accompli ──────────────
@@ -303,6 +304,7 @@ internal fun collisionLabel(c: CollisionChoice) = when (c) {
     CollisionChoice.KEEP_BOTH -> "Keep both"
 }
 
+// bytes to human
 private fun bytes(n: Long): String = when {
     n < 0 -> "unknown"
     n < 1024 -> "$n B"

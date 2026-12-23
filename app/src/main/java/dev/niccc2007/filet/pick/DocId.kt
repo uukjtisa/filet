@@ -48,6 +48,7 @@ object DocId {
     fun within(parent: String, child: String): Boolean {
         val p = read(parent)?.path ?: return false
         val c = read(child)?.path ?: return false
+        // locker stuff never leaves. not even its name
         if (p.scheme == LockerPaths.SCHEME || c.scheme == LockerPaths.SCHEME) return false
         return p == c || (p.scheme == c.scheme && p.contains(c))
     }

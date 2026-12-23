@@ -103,6 +103,7 @@ class ArchiveCapabilityTest {
         // A saved preference can outlive a change to the range, and a crash on opening the
         // compress dialog is a worse outcome than a value quietly moving to the edge.
         val s = cap("zip").strength!!
+        // minus five is not a level
         assertEquals(s.min, s.coerce(-5))
         assertEquals(s.max, s.coerce(99))
         assertEquals(4, s.coerce(4))

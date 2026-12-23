@@ -100,6 +100,7 @@ fun rememberPermissionAsker(say: (String) -> Unit, onAnswered: (String) -> Unit 
             Perms.Way.DIALOGUE -> {
                 before[0] = activity?.let { ActivityCompat.shouldShowRequestPermissionRationale(it, entry.id) } ?: false
                 asker.asking = entry.id
+                // begging for permission, attempt one
                 if (runCatching { dialogue.launch(entry.id) }.isFailure) done(entry.id)
             }
             Perms.Way.PAGE -> {
@@ -121,6 +122,7 @@ fun rememberPermissionAsker(say: (String) -> Unit, onAnswered: (String) -> Unit 
     asker.settings = {
         val intent = appSettingsIntent(context)
         if (activity == null) intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        // no such settings screen on this phone. of course
         if (runCatching { (activity ?: context).startActivity(intent) }.isFailure) {
             sayNow("This phone has no settings page for that.")
         }

@@ -37,6 +37,7 @@ object QrDecode {
         var sample = 1
         while (maxOf(bounds.outWidth, bounds.outHeight) / (sample * 2) >= MIN_LOADED_SIDE) sample *= 2
         val opts = BitmapFactory.Options().apply { inSampleSize = sample }
+        // maybe there's a qr in this photo. maybe it's a cat
         val bitmap = runCatching { open().use { BitmapFactory.decodeStream(it, null, opts) } }.getOrNull() ?: return null
         // zxing-cpp first (QrNative): it reads tilted, inverted and washed-out codes the Java
         // ladder misses. The ladder still runs after it, so nothing it used to read is lost.
@@ -59,6 +60,7 @@ object QrDecode {
         val out = ByteArray(w * h)
         val band = IntArray(w * minOf(BAND, h))
         var top = 0
+        // slice the photo until something beeps
         while (top < h) {
             val rows = minOf(BAND, h - top)
             bitmap.getPixels(band, 0, w, 0, top, w, rows)

@@ -53,6 +53,7 @@ class Counter internal constructor(val name: String) {
 
     private fun raise(slot: AtomicLong, v: Long) {
         var cur = slot.get()
+        // two threads, one max. let them fight
         while (v > cur && !slot.compareAndSet(cur, v)) cur = slot.get()
     }
 }
@@ -82,6 +83,7 @@ object Counters {
      * otherwise grow the map without limit; past the cap everything shares [OVERFLOW].
      */
     const val MAX = 256
+    // everything after the limit goes in this bucket
     const val OVERFLOW = "(other counters)"
 
     private val map = ConcurrentHashMap<String, Counter>()

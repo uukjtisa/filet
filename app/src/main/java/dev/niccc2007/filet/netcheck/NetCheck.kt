@@ -250,6 +250,7 @@ class NetCheck(
         runCatching {
             ReachBack.Listener().use { l ->
                 coroutineScope {
+                    // call me back. i'll wait
                     val arrived = async(Dispatchers.IO) { l.await(REACH_WAIT_MS) }
                     val code = when (d.kind) {
                         Kind.NEARBY -> post(
@@ -323,6 +324,7 @@ class NetCheck(
 
     private fun hello(host: String, port: Int): JSONObject? {
         val (code, body) = get("http://${NetHost.authority(host, port)}${FiletHello.PATH}")
+        // anything but 200 is a no
         return if (code == 200) runCatching { JSONObject(body) }.getOrNull() else null
     }
 

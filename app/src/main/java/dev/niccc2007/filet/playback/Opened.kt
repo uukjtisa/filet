@@ -48,6 +48,7 @@ data class Opened(
  * 0:00, and the continue card still offers its place (see MediaResume.forTrack).
  */
 object ResumeRule {
+    // start where you left off, unless you didn't mean to
     fun startsAtRemembered(by: OpenedBy, resumeOn: Boolean): Boolean = resumeOn && when (by) {
         OpenedBy.OPEN, OpenedBy.RETURN -> true
         // A Carry on row and a hand-over bring their own start; the queue moving on starts at 0:00.

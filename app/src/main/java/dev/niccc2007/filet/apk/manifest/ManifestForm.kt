@@ -85,6 +85,7 @@ internal class ManifestFormState(first: String) {
 
     /** One edit; edits in a row with the same [key] (a field being typed in) are one undo step. */
     fun edit(key: String? = null, f: (String) -> String) {
+        // typing broken xml is a human right
         val now = runCatching { f(text) }.getOrNull() ?: return
         if (now == text) return
         if (key == null || key != lastKey) {
@@ -106,6 +107,7 @@ internal class ManifestFormState(first: String) {
     }
 
     fun undo() {
+        // nothing left to undo. sorry
         val p = past.removeLastOrNull() ?: return
         future += text
         text = p

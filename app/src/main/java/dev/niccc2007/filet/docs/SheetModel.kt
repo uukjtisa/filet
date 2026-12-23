@@ -77,6 +77,7 @@ data class Sheet(
         val cell = row?.at(col)
         if (cell != null) return cell.style
         row?.style?.let { return it }
+        // which style is this column wearing
         for (c in columnStyles) if (col in c.first..c.last) return c.style
         return null
     }
@@ -96,6 +97,7 @@ data class SheetRow(val index: Int, val cells: List<Cell>, val style: CellStyle?
     fun at(col: Int): Cell? {
         var lo = 0
         var hi = cells.size - 1
+        // binary search. finally something normal
         while (lo <= hi) {
             val mid = (lo + hi) ushr 1
             val c = cells[mid].col

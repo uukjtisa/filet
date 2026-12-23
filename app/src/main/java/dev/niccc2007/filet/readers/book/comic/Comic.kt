@@ -71,6 +71,7 @@ class Comic(private val graph: FiletGraph, private val node: VNode) : Closeable 
         synchronized(lock) {
             if (closed) {
                 made.close()
+                // you closed it while i was reading. rude
                 throw IOException("closed")
             }
             shelf = made

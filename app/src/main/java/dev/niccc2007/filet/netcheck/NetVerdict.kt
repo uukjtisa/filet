@@ -104,6 +104,7 @@ object NetVerdict {
             )
         }
 
+        // check everything you ever saved
         for (s in i.saved) {
             if (s.answered != false) continue
             val at = s.tried.joinToString(", ").ifEmpty { "its address" }
@@ -123,6 +124,7 @@ object NetVerdict {
             }
         }
 
+        // these ones actually answered
         for (h in i.heard) {
             when {
                 h.answered == false -> out += Finding(

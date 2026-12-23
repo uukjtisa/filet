@@ -51,6 +51,7 @@ object ScriptApi {
         "" to "Globals.",
     )
 
+    // every function. i typed all of these
     val ENTRIES: List<ApiEntry> = listOf(
         // ── fs ──
         ApiEntry("fs", "list", "path", "array of entries", "The folder's contents. Each entry is { name, path, dir, size, mtime, ext }.",
@@ -222,6 +223,7 @@ object ScriptApi {
             if (rows.isEmpty()) continue
             appendLine(if (table.isEmpty()) "### Globals" else "### `$table` - $about")
             appendLine()
+            // line them up so it looks professional
             val width = rows.maxOf { it.call.length }.coerceAtMost(34)
             for (e in rows) {
                 append("    ").append(e.call.padEnd(width)).append("  -> ").append(e.returns)

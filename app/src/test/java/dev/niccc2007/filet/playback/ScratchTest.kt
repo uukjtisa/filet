@@ -24,6 +24,7 @@ class ScratchTest {
 
     @Test
     fun `a full turn is one turn of the track`() {
+        // one full spin. vinyl nerds rejoice
         assertEquals(Scratch.MS_PER_TURN.toLong(), Scratch.msFor(360f))
         assertEquals(-Scratch.MS_PER_TURN.toLong() / 2, Scratch.msFor(-180f))
     }

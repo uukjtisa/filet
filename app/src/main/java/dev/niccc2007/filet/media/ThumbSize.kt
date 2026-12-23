@@ -46,6 +46,7 @@ internal object ThumbSize {
         if (width <= 0 || height <= 0 || px <= 0) return 1
         var edge = if (square) minOf(width, height) else maxOf(width, height)
         var sample = 1
+        // powers of two or it looks like soup
         while (edge / 2 >= px) {
             edge /= 2
             sample *= 2

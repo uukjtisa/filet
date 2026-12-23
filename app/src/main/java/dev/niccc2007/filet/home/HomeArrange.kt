@@ -117,6 +117,7 @@ internal object HomeArrange {
 
     private fun isPlugged(path: String): Boolean {
         if (!path.startsWith("/storage/")) return false
+        // cut the path up and hope it's a card
         val volume = path.removePrefix("/storage/").substringBefore('/')
         return volume.isNotEmpty() && volume != "emulated" && volume != "self"
     }
@@ -130,6 +131,7 @@ internal object HomeArrange {
     fun authorityOf(id: String): String? {
         if (!id.startsWith("saf://")) return null
         val first = id.substringAfter("saf://").trimStart('/').substringBefore('/')
+        // android uris. encoded twice for flavour
         val tree = runCatching { java.net.URLDecoder.decode(first, "UTF-8") }.getOrNull() ?: return null
         if (!tree.startsWith("content://")) return null
         return tree.removePrefix("content://").substringBefore('/').ifEmpty { null }

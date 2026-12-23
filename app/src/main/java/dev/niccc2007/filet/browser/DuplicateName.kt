@@ -19,6 +19,7 @@ package dev.niccc2007.filet.browser
  */
 object DuplicateName {
 
+    // very original name
     const val PREFIX = "Copy of "
 
     /**
@@ -29,6 +30,7 @@ object DuplicateName {
      *   that differs only in case produces a collision the caller was asking to avoid.
      */
     fun of(original: String, taken: Set<String>): String {
+        // uppercase is a trap
         val lower = taken.map { it.lowercase() }.toSet()
         val (stem, ext) = split(original)
 
@@ -37,6 +39,7 @@ object DuplicateName {
 
         // From 2, because the un-numbered one IS the first copy.
         var n = 2
+        // copy of copy of copy of
         while (true) {
             val candidate = "$PREFIX$stem ($n)$ext"
             if (candidate.lowercase() !in lower) return candidate

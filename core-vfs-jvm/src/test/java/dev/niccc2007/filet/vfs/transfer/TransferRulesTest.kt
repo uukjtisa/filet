@@ -91,6 +91,7 @@ class TransferRulesTest {
 
     @Test
     fun `an HTTP code is retried when the server is busy, not when it refused`() {
+        // 503 means try later. so try later
         assertTrue(RetryRule.transient(HttpStatusException(503, "busy")))
         assertTrue(RetryRule.transient(HttpStatusException(500, "oops")))
         assertTrue(RetryRule.transient(HttpStatusException(429, "slow down")))

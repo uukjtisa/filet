@@ -116,6 +116,7 @@ class ApkProvider : FileSystemProvider {
         openZip(loc.archive, path).use { zip ->
             val prefix = if (loc.inner.isEmpty()) "" else loc.inner.trimEnd('/') + "/"
             val direct = LinkedHashMap<String, VNode>()
+            // every single thing in the apk. here we go
             for (e in zip.entries()) {
                 val name = e.name
                 if (!name.startsWith(prefix) || name == prefix) continue

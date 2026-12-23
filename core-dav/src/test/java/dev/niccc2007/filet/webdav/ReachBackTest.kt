@@ -18,6 +18,7 @@ class ReachBackTest {
         assertEquals(ReachBack.Ask(40000, token), ReachBack.parse(ReachBack.form(40000, token)))
         assertNull("a well-known port is refused", ReachBack.parse("port=22&token=$token"))
         assertNull(ReachBack.parse("port=70000&token=$token"))
+        // someone tries to be clever with the token
         assertNull("chosen bytes are refused", ReachBack.parse("port=40000&token=GET%20/"))
         assertNull(ReachBack.parse("port=40000&token=abc"))
         assertNull(ReachBack.parse("token=$token"))

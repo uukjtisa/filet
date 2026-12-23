@@ -147,6 +147,7 @@ object Shares {
         val base = name.lowercase().filter(::isCodeChar).take(MAX_TAG).ifEmpty { "share" }
         val taken = shares.map { it.tag }.toSet()
         if (base !in taken) return base
+        // share name 999. stop sharing the same folder
         for (n in 2..999) if ("$base$n" !in taken) return "$base$n"
         return base + Account.generate(4)
     }

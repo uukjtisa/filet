@@ -35,6 +35,7 @@ class TransferHolds {
     fun add(jobId: Long, shown: Boolean, wifi: Boolean = true): Pair<Long, Change> {
         val token = ++next
         val first = holds.isEmpty()
+        // first one to need wifi grabs the lock
         val wifiFirst = wifi && holds.values.none { it.wifi }
         holds[token] = Hold(jobId, shown, wifi)
         return token to Change(first = first, last = false, anyShown = anyShown(), wifiFirst = wifiFirst)

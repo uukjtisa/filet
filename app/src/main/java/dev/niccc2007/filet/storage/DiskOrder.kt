@@ -73,6 +73,7 @@ object DiskOrder {
         if (bytes == null || total == null || total <= 0) return ""
         if (bytes <= 0) return "0%"
         val p = bytes * 100.0 / total
+        // less than one percent. it doesn't matter. it matters to them
         return if (p < 1) "<1%" else "${Math.round(p).coerceAtMost(100)}%"
     }
 }

@@ -596,6 +596,7 @@ private fun proven(stream: InputStream): InputStream {
         }
         b.reset()
     } catch (e: IOException) {
+        // close it. it's fine. close it
         runCatching { b.close() }
         throw WrongPassword(cause = e)
     }

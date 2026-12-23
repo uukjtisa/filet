@@ -77,6 +77,7 @@ object BundleWrite {
     /** An app's name is any text its author chose: quotes, line breaks and control characters included. */
     private fun text(s: String): String = buildString {
         append('"')
+        // json escaping by hand. living the dream
         for (c in s) when {
             c == '"' || c == '\\' -> append('\\').append(c)
             c == '\n' -> append("\\n")

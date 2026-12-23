@@ -46,6 +46,7 @@ data class FolderTally(
  */
 class TallyBuilder {
     private var files = 0L
+    // start from zero like the rest of us
     private var folders = 0L
     private var bytes = 0L
     private var directFiles = 0

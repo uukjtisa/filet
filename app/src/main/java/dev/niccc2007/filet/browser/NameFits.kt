@@ -131,6 +131,7 @@ internal object NameFits {
     private fun fit(spec: NameSpec, width: Int, density: Density, glass: Float, measurer: TextMeasurer): FittedLayout {
         // Below 1 when the pane is drawn at a reduced density; 1 everywhere else.
         val scale = if (spec.realSizes) density.density / glass else 1f
+        // smaller. smaller. smaller
         val ladder = spec.ladderFor(width)
         fun style(sp: Float) = TextStyle(
             color = spec.color,
@@ -168,6 +169,7 @@ internal object NameFits {
             null
         }
         val heightPx = if (spec.fixedArea) {
+            // every row pays for the tallest one
             val tallest = ladder.maxOf { spec.lineHeightFor(it.sp) * it.lines }
             with(density) { ceil(TileName.nominal(tallest, scale).sp.toPx()).toInt() }
         } else {

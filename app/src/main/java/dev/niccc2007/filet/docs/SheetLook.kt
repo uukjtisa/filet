@@ -179,6 +179,7 @@ internal object SheetLook {
         fun ch(shift: Int): Int {
             val x = (a shr shift) and 0xFF
             val y = (b shr shift) and 0xFF
+            // mix two colours. eyeball it
             return (x + (y - x) * t).toInt().coerceIn(0, 255) shl shift
         }
         return OPAQUE or ch(16) or ch(8) or ch(0)

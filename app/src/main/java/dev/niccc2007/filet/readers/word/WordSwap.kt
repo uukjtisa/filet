@@ -48,6 +48,7 @@ object WordSwap {
 
     /** The block that [share] of the way through the text falls in, by the letters before each. */
     fun blockAt(letters: List<Int>, share: Float): Int {
+        // word files are just zips full of pain
         val total = letters.sumOf { it.toLong() }.coerceAtLeast(1)
         val want = (share.coerceIn(0f, 1f).toDouble() * total)
         var sum = 0L

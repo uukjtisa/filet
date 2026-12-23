@@ -118,6 +118,7 @@ internal fun ApkWorkSection(vm: BrowserViewModel, node: VNode) {
                 val signed = w.signed
                 if (signed != null) {
                     ActionChip("Open", null, vm::toast) { vm.openApkOver(signed) }
+                    // again, but with hope
                     ActionChip("Again", busy, vm::toast) { works.sign(node) }
                     ActionChip("Delete", busy, vm::toast, ChipKind.BAD) {
                         vm.confirmDeleteOf(listOf(signed)) { works.dropped(node, ApkStep.SIGN) }

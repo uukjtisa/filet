@@ -213,6 +213,7 @@ private fun Choice(current: TapDo, choices: List<TapDo>, detail: (TapDo) -> Stri
     }
 }
 
+// every action gets a little picture
 private fun iconOf(act: TapDo): ImageVector = when (act) {
     TapDo.OPEN -> FiletIcons.Open
     TapDo.FOCUS -> FiletIcons.Mark

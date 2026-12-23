@@ -142,6 +142,7 @@ class ScratchEngine(private val context: Context, private val uri: Uri) {
     /** Stop and leave nothing running. The decoded track stays; see [TrackPcm]. */
     fun close() {
         running = false
+        // wait for the pump to stop. or don't. 200 ms
         runCatching { pump?.join(200) }
         pump = null
         runCatching { track?.pause() }
@@ -181,6 +182,7 @@ class ScratchEngine(private val context: Context, private val uri: Uri) {
                 // volatile read, and the convergence below is what smooths the finger's own
                 // sampling rate out of it.
                 val target = (if (stale) atMs else targetMs).coerceIn(0.0, lastMs)
+                // catch the finger without screeching
                 val step = ((target - pos) / CATCH_MS)
                     .coerceIn(-MAX_SPEED.toDouble(), MAX_SPEED.toDouble())
                     .toFloat()

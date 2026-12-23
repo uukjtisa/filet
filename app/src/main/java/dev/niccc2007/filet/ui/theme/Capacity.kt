@@ -64,6 +64,7 @@ object Capacity {
      * linear never passes through a muddy midpoint.
      */
     fun colourAt(fraction: Float): Color {
+        // full is full. it can't be 104 percent
         val f = fraction.coerceIn(0f, 1f)
         for (i in 0 until STOPS.size - 1) {
             val (lo, a) = STOPS[i]

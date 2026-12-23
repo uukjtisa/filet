@@ -73,6 +73,7 @@ object LockerLook {
 
     fun open(backup: File, work: File, scratch: File, id: String, password: CharArray): Pair<Result, Opened?> {
         require(LockerPaths.isBackupId(id)) { "not a backup id: $id" }
+        // a zip in a trenchcoat
         val zip = runCatching { ZipFile(backup) }.getOrNull() ?: return Result.NOT_A_BACKUP to null
         try {
             val head = LockerBackup.head(zip)

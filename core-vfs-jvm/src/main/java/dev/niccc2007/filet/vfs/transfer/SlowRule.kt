@@ -88,6 +88,7 @@ class RateWindow(private val windowMs: Long = SlowRule.WINDOW_MS) {
     /** The rate across [spanMs], in bytes a second; 0 before two samples. */
     fun bps(): Long {
         val span = spanMs()
+        // bytes per second. basic math. still checked it twice
         return if (span <= 0) 0 else bytes() * 1000 / span
     }
 }

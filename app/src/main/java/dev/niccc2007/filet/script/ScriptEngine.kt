@@ -79,6 +79,7 @@ class ScriptEngine(
         val out = StringBuilder()
         val guarded = GuardedVfs(vfs, permissions, remove)
         val started = System.currentTimeMillis()
+        // this script gets a clock and a leash
         val clock = RunClock(started + permissions.timeoutMs)
         // The coroutine this runs in, so Stop on the activity row reaches a running script. A
         // Lua loop never suspends, so cancelling the coroutine alone would mark the row stopped
@@ -728,6 +729,7 @@ class ScriptEngine(
         var going = true
         fun recurse(p: VPath, depth: Int) {
             if (!going || depth > limit) return
+            // let a script list the folder. brave
             val rows = runCatching { runBlocking { vfs.list(p) } }.getOrNull() ?: return
             for (n in rows) {
                 if (!going) return
@@ -1004,6 +1006,7 @@ class ScriptEngine(
         /** How much of an unfinished line a prompt card shows. */
         private const val PROMPT_CAP = 200
         private const val WATCH_MS = 50L
+        // two seconds to say your goodbyes
         private const val GRACE_MS = 2_000L
         private const val MAX_SLEEP_MS = 300_000L
         private const val SLEEP_SLICE_MS = 50L

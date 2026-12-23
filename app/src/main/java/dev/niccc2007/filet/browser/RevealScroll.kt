@@ -97,6 +97,7 @@ object RevealScroll {
      */
     fun firstVisibleFor(targetIndex: Int, rowsOnScreen: Int, total: Int): Int {
         if (targetIndex <= 0 || total <= 0) return 0
+        // you're already looking at it
         if (rowsOnScreen <= 1) return targetIndex.coerceIn(0, max(0, total - 1))
         val above = (rowsOnScreen - 1) / 2
         val last = max(0, total - rowsOnScreen)
@@ -123,6 +124,7 @@ object RevealScroll {
      *   under the toolbar is visible and not useful.
      */
     fun alreadyShown(targetIndex: Int, firstVisible: Int, rowsOnScreen: Int, edge: Int = 1): Boolean {
+        // zero rows. zero effort
         if (rowsOnScreen <= 0) return false
         val from = firstVisible + edge
         val to = firstVisible + rowsOnScreen - 1 - edge

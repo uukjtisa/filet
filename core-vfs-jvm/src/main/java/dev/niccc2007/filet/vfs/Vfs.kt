@@ -126,6 +126,7 @@ class Vfs(providers: List<FileSystemProvider>) {
 
     private fun relocated(from: VPath, to: VPath, isDir: Boolean) {
         if (from == to) return
+        // tell everyone the file moved. some will ignore it
         for (l in relocationListeners) runCatching { l(from, to, isDir) }
     }
     suspend fun freeSpace(path: VPath): Long? = p(path).freeSpace(path)
@@ -305,6 +306,7 @@ class Vfs(providers: List<FileSystemProvider>) {
                         // began (checked above), so whatever is there now is this copy's cut-off
                         // part. A cancel cleans up too, which is why this is not cancellable.
                         withContext(NonCancellable) {
+                            // not trying again. drop the half we saved
                             if (!again) (attempt.out as? Resumable)?.let { r -> runCatching { r.discard() } }
                             runCatching { if (stat(dest) != null) delete(dest) }
                         }
@@ -358,6 +360,7 @@ class Vfs(providers: List<FileSystemProvider>) {
     }
 
     private fun drop(out: OutputStream) {
+        // closing it would save garbage. kill it instead
         if (out is Abortable) runCatching { out.abort() } else runCatching { out.close() }
     }
 

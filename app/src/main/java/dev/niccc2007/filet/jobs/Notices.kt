@@ -134,6 +134,7 @@ data class NoticePrefs(
     val place: CardPlace = CardPlace.TOP_END,
     val stack: Int = StartedCards.MAX,
 ) {
+    // your taste in notifications, as json
     fun encode(): String = JSONObject()
         .put("startsOff", JSONArray(startsOff.map { it.name }.sorted()))
         .put("endsOff", JSONArray(endsOff.map { it.name }.sorted()))

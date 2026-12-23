@@ -64,6 +64,7 @@ object SplitInstall {
 
     /** A session Filet started and no longer wants: its staged bytes go. */
     fun abandonSession(context: Context, id: Int) {
+        // abandon ship
         runCatching { context.packageManager.packageInstaller.abandonSession(id) }
     }
 
@@ -132,6 +133,7 @@ object SplitInstall {
         val params = PackageInstaller.SessionParams(PackageInstaller.SessionParams.MODE_FULL_INSTALL)
         params.setAppLabel(label)
 
+        // a session. for one file. ok android
         val sessionId = runCatching { installer.createSession(params) }
             .getOrElse { return Result.Failed("Android would not start an install session: ${it.message}") }
         watch?.session = sessionId
@@ -145,6 +147,7 @@ object SplitInstall {
         try {
             var done = 0L
             var told = -1L
+            // android has five ways to do this and i hate six of them
             for ((i, entry) in entries.withIndex()) {
                 val opened = open(entry)
                     ?: return abandon(installer, session, sessionId, "Could not read $entry out of the bundle.")

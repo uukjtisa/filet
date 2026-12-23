@@ -360,6 +360,7 @@ class TrackPcm(
                             // rate it decodes to, which is the octave-high fault in one line.
                             val o = codec.outputFormat
                             runCatching { srcRate = o.getInteger(MediaFormat.KEY_SAMPLE_RATE) }
+                            // channels may have changed. mid song. thanks
                             runCatching { channels = o.getInteger(MediaFormat.KEY_CHANNEL_COUNT).coerceAtLeast(1) }
                         } else if (outIndex >= 0) {
                             val output = codec.getOutputBuffer(outIndex)
@@ -441,6 +442,7 @@ class TrackPcm(
         /** How much of the opening is handed to the beat map early. */
         private const val EARLY_SECONDS = 4
 
+        // 5000 microseconds. sounds longer than it is
         private const val TIMEOUT_US = 5_000L
     }
 }

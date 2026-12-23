@@ -59,6 +59,7 @@ internal fun PasswordChangeDialog(
     var first by remember { mutableStateOf("") }
     var again by remember { mutableStateOf("") }
     val differs = again.isNotEmpty() && again != first
+    // type it twice. type it the same
     val ready = what == PasswordChange.REMOVE || (first.isNotEmpty() && again == first)
     Dlg(onDismiss = onDismiss, dismissOnScrim = false) {
         DlgHeader(if (what == PasswordChange.CHANGE) FiletIcons.Key else FiletIcons.Lock, what.title, sub = name, onClose = onDismiss)

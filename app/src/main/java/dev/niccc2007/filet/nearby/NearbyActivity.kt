@@ -72,6 +72,7 @@ object NearbyActivity {
     fun summary(running: Boolean, shared: Int, clients: List<NearbyClient>): String {
         if (!running) return "Nothing is being shared"
         val files = "$shared file" + if (shared == 1) "" else "s"
+        // one phone. two phones. whatever, count them
         val devices = when (clients.size) {
             0 -> "nobody connected yet"
             1 -> "1 device connected"

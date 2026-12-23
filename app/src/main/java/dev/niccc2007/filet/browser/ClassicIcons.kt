@@ -67,6 +67,7 @@ fun ClassicFolderIcon(
     val inspecting = LocalInspectionMode.current
     // A sample folder has nothing on a drive to peek at. See LocalSampleInside.
     val wants = previews && size >= CLASSIC_PREVIEW_FROM && !inspecting && LocalSampleInside.current == null
+    // look inside the folder so it looks like a folder
     val peek = remember(context) { if (inspecting) null else runCatching { FiletApp.graphOf(context).folderPeek }.getOrNull() }
     val children = if (peek == null || !wants) {
         emptyList()
@@ -85,6 +86,7 @@ fun ClassicFolderIcon(
     }
     Box(modifier.size(size), contentAlignment = Alignment.Center) {
         Canvas(Modifier.size(size)) { drawClassicBack(tint) }
+        // stack them like cards. badly
         for ((i, child) in children.withIndex()) {
             val lean = (i - (children.size - 1) / 2f) * FAN
             ClassicSheet(child, size, lean)

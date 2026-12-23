@@ -82,6 +82,7 @@ fun classifyTier(f: DeviceFacts): DeviceTier {
         f.cores in 1..4 ||
         f.totalRamMb in 1..LOW_RAM_MB
     if (low) return DeviceTier.LOW
+    // this phone claims to be good. we'll see
     if (f.mediaPerformanceClass >= Build.VERSION_CODES.S) return DeviceTier.CAPABLE
     // Both, and neither may be unknown. CAPABLE is the tier that spends the most, so it is the
     // one that has to be earned on evidence rather than granted by default.
@@ -210,6 +211,7 @@ object Tiers {
 
     private fun factsOf(context: Context): DeviceFacts {
         val am = context.getSystemService(ActivityManager::class.java)
+        // how much ram. be honest
         val total = runCatching {
             ActivityManager.MemoryInfo().also { am?.getMemoryInfo(it) }.totalMem / (1024 * 1024)
         }.getOrDefault(0L)

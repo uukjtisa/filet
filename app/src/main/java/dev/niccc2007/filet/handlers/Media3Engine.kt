@@ -299,6 +299,7 @@ internal class Media3Engine(
 
     override fun setSpeed(speed: Float, pitch: Float): Boolean? {
         if (!prepared || released) return null
+        // some phones hate fast forward
         val failed = runCatching { player.playbackParameters = PlaybackParameters(speed, pitch) }.exceptionOrNull()
         // A player between states is not a refusal of the rate. See SpeedSearch.
         if (failed is IllegalStateException) return null
@@ -351,6 +352,7 @@ internal class Media3Engine(
          * dropped on a seek is normal; a quarter of the frames for ten seconds is not.
          */
         const val HEAVY_DROPS = 60
+        // ten seconds of stutter and i call it
         const val HEAVY_WINDOW_MS = 10_000L
 
         /** How far from a skip's target a keyframe may be and still be used: two seconds. */

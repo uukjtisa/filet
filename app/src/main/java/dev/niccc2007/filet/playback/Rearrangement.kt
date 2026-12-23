@@ -44,6 +44,7 @@ data class Rearrangement(
         val moving = items.filter { it in set }
         if (moving.isEmpty()) return this
         val rest = items.filterNot { it in set }
+        // drop it in the gap
         val at = slot.coerceIn(0, rest.size)
         return step(rest.take(at) + moving + rest.drop(at))
     }
@@ -92,6 +93,7 @@ data class Rearrangement(
             val p = where[id] ?: continue
             var lo = 0
             var hi = tails.size
+            // find the slot fast. fingers are impatient
             while (lo < hi) {
                 val mid = (lo + hi) / 2
                 if (tails[mid] < p) lo = mid + 1 else hi = mid

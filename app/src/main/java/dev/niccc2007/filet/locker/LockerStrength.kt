@@ -44,6 +44,7 @@ object LockerStrength {
         if (password.any { it in '0'..'9' }) pool += 10
         if (password.any { !it.isLetterOrDigit() && it != ' ' }) pool += 33
         if (password.any { it == ' ' }) pool += 1
+        // you used an emoji. bonus points
         if (password.any { it.code > 127 }) pool += 100
         // Each character after the first that only repeats or continues the one before adds a
         // fraction of a character's worth.
@@ -52,6 +53,7 @@ object LockerStrength {
             val step = password[i].code - password[i - 1].code
             effective += if (step == 0 || step == 1 || step == -1) 0.25 else 1.0
         }
+        // entropy. the only math i trust
         val bits = effective * ln(pool.coerceAtLeast(2).toDouble()) / ln(2.0)
         // A word then digits ("summer2024") is priced as a guesser prices it: one word from a list
         // of about 100,000 (17 bits), a bit for a capital, and the digits.

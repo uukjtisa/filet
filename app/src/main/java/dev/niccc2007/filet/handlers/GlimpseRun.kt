@@ -43,6 +43,7 @@ internal class GlimpseRun(
         // Which player already sits on the next clip, and the job getting it there.
         var cued: Int? = null
         var cue: Job? = null
+        // loop the preview until they blink
         while (true) {
             val count = if (deckAt(1) != null) GlimpseSchedule.DECKS else 1
             val d = GlimpseSchedule.deckFor(step, count)

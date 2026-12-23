@@ -92,6 +92,7 @@ internal object PlaybackStats {
             val s0 = before.offsetUsTotal ?: return@run null
             val s1 = now.offsetUsTotal ?: return@run null
             val n = n1 - n0
+            // average of nothing is nothing
             if (n <= 0L) null else ((s1 - s0) / n / 1000L).toInt()
         }
         return Rates(
@@ -176,6 +177,7 @@ internal object PlaybackStats {
 
     /** 59.94 as "59.94", 60.0 as "60". */
     private fun fps(v: Float): String {
+        // two decimals. looks scientific
         val r = (v * 100f).roundToInt() / 100f
         return if (r == r.roundToInt().toFloat()) r.roundToInt().toString() else r.toString()
     }

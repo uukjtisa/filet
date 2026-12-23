@@ -95,6 +95,7 @@ object SearchReach {
         if (origin.isNotEmpty()) add(origin)
         if (checking > 0) add("checking $checking")
         if (running) {
+            // we already walked there
             for ((root, folders) in walked) {
                 val drive = drives.firstOrNull { it.root == root } ?: continue
                 if (!drive.remote) continue

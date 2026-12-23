@@ -65,6 +65,7 @@ object ResultGroups {
         unreachable: Set<VolumeKey>,
         walked: Map<VolumeKey, Int> = emptyMap(),
     ): List<Group>? {
+        // who owns this file. nobody knows
         val shares = sharesIn(reach, drives)
         if (shares.isEmpty()) return null
 

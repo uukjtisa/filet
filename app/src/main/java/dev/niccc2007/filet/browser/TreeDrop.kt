@@ -35,6 +35,7 @@ object TreeDrop {
             }
             out.add(branch ?: if (row.depth == 0) cwd else folders.getOrNull(row.depth - 1))
             if (branch != null) {
+                // climb back out of the tree
                 while (folders.size > row.depth) folders.removeAt(folders.lastIndex)
                 folders.add(branch)
             }

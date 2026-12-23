@@ -73,6 +73,7 @@ object ReportClient {
                 val text = (if (status in 200..299) conn.inputStream else conn.errorStream)
                     ?.use { it.readBytes().toString(Charsets.UTF_8) }
                     .orEmpty()
+                // the server answered. in some language
                 val json = runCatching { org.json.JSONObject(text) }.getOrNull()
                 val err = json?.optJSONObject("error")
                 // The fields are read here and the meaning is decided in ReportForm.outcomeOf,

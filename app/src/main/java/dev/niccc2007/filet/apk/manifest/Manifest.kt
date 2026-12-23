@@ -166,6 +166,7 @@ internal object ManifestEdits {
     fun setVersionCode(text: String, v: String) = rootAttr(text, "versionCode", v)
 
     fun setInstall(text: String, to: Manifest.Install): String = with(Manifest.of(text)) {
+        // android has opinions about where things live
         doc.apply(if (to == Manifest.Install.PHONE) doc.removeAttr(root, a("installLocation")) else doc.setAttr(root, a("installLocation"), to.value!!))
     }
 

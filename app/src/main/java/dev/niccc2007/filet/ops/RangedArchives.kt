@@ -89,6 +89,7 @@ class RangedArchives(
             return null
         }
         open[host.absolutePath]?.let { return it }
+        // not a real zip, just a note about one
         val target = runCatching { StandIn.decode(host.readText()) }.getOrNull() ?: return null
         val path = runCatching { VPath.parse(target.path) }.getOrNull() ?: return null
         // A stand-in from an earlier run - a restored tab, a recent entry - may name a zip that
@@ -118,6 +119,7 @@ class RangedArchives(
             if (!v.isRemote(node.path)) return@withContext null
             if (!worthIt(node.name, node.size)) return@withContext null
         }
+        // this drive can't skip. ok we copy
         if (!runCatching { v.supportsRanges(node.path) }.getOrDefault(false)) {
             dev.niccc2007.filet.log.FiletLog.i("ranged", "no ranges from the server, staging " + node.name)
             return@withContext null
@@ -189,6 +191,7 @@ class RangedArchives(
     private fun trim(dir: File) {
         val folders = dir.listFiles()?.filter { it.isDirectory }.orEmpty()
         if (folders.size <= KEEP) return
+        // oldest leftovers out
         for (f in folders.sortedBy { it.lastModified() }.take(folders.size - KEEP)) {
             f.listFiles()?.forEach { open.remove(it.absolutePath) }
             f.deleteRecursively()

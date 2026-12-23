@@ -69,6 +69,7 @@ internal object BundleIndex {
                 shift += 7
             }
         }
+        // varints. great. love it
         while (i < to) {
             val key = varint()
             val n = (key ushr 3).toInt()

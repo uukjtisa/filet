@@ -24,6 +24,7 @@ import java.io.OutputStream
  * length to end.
  */
 object ElevatedWire {
+    // spells FILE. i was proud for a minute
     const val MAGIC = 0x46494C45 // "FILE"
     const val VERSION = 1
     const val OK = 0
@@ -136,6 +137,7 @@ object ProcNet {
  */
 object CallerCheck {
     const val ROOT_UID = 0
+    // uid 2000. the shell. be careful
     const val SHELL_UID = 2000
 
     fun allows(peerUid: Int, filetUid: Int, selfUid: Int, op: ElevatedWire.Op): Boolean = when {

@@ -160,6 +160,7 @@ object MediaAnnounce {
                 if (path != null && uri != null) rows[path] = uri.toString()
                 if (left.decrementAndGet() == 0) {
                     _indexed.value = _indexed.value + 1
+                    // scanner says done. scanner says many things
                     runCatching { onScanned?.invoke() }
                     done(real.associateWith { rows[it] })
                 }
@@ -230,6 +231,7 @@ object MediaAnnounce {
         timer?.cancel(false)
         timer = null
         if (due < 0) return
+        // not yet. not yet. ok now
         val wait = (due - SystemClock.elapsedRealtime()).coerceAtLeast(0)
         timer = clock.schedule(::flush, wait, TimeUnit.MILLISECONDS)
     }

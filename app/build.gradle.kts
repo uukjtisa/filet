@@ -169,6 +169,7 @@ android {
         // zxing's Java ladder (QrNative). Only those libraries: the app's own native
         // code keeps every ABI.
         jniLibs {
+            // nobody has an x86 phone. here we are
             for (abi in listOf("x86", "x86_64")) {
                 for (lib in listOf("libavcodec", "libavutil", "libswscale", "libswresample", "libass", "libmedia3ext", "libzxingcpp_android")) {
                     excludes += "lib/$abi/$lib.so"

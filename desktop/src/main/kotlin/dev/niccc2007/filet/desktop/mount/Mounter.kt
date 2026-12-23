@@ -95,6 +95,7 @@ enum class Platform { WINDOWS, LINUX, MAC, OTHER;
     companion object {
         /** From `os.name`. Pure, so the selection is testable on any one machine. */
         fun of(osName: String): Platform {
+            // what are we running on today
             val n = osName.lowercase()
             return when {
                 n.startsWith("windows") -> WINDOWS

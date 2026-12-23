@@ -362,6 +362,7 @@ fun PaneView(
                 val walkedAt = remember(diskMap) { intArrayOf(paneLocker.revision.value) }
                 LaunchedEffect(diskMap, lockerRev) {
                     if (lockerRev == walkedAt[0]) return@LaunchedEffect
+                    // 400 ms of pure superstition
                     kotlinx.coroutines.delay(400)
                     walkedAt[0] = lockerRev
                     diskMap.walk()
@@ -585,6 +586,7 @@ fun PaneView(
                                 val at = filterAt
                                 val shown = if (diskTree) s.visible + s.branches.values.flatten() else s.visible
                                 filtered.value = if (q == null || at == null) null else kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                                    // filtering the disk. go make tea
                                     runCatching { dev.niccc2007.filet.storage.DiskSizes.filtered(diskMap.files, q, at, shown, pane.disk.value?.filesRead ?: 0) }.getOrNull()
                                 }
                             }

@@ -235,6 +235,7 @@ class HandlerRegistry(private val prefs: Prefs) {
 
     private fun load(): Map<String, HandlerId> {
         val raw = prefs.getString(KEY) ?: return emptyMap()
+        // parse it or pretend it's new
         return runCatching {
             val o = JSONObject(raw)
             o.keys().asSequence().mapNotNull { k ->

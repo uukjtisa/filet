@@ -60,6 +60,7 @@ class AnnounceBatcher(
             wrote[p] = now
             add(p, now)
         }
+        // remember a little. not everything
         while (wrote.size > MAX_REMEMBERED) wrote.remove(wrote.keys.first())
     }
 
@@ -130,6 +131,7 @@ class AnnounceBatcher(
  * rather than the `ActivityManager` constants so this runs off the device.
  */
 object Visibility {
+    // importance is a number. yours is lower
     private const val FOREGROUND = 100
     private const val VISIBLE = 200
 

@@ -18,6 +18,7 @@ data class SizePace(
     val backgroundDuty: Float = BACKGROUND_DUTY,
 ) {
     companion object {
+        // use 20 percent. leave some phone for the user
         const val BACKGROUND_DUTY = 0.2f
 
         private val URGENT = setOf(SizeClass.EXPLICIT, SizeClass.VISIBLE)
@@ -32,6 +33,7 @@ data class SizePace(
             if (c.scrolling || c.listing) return HELD
             // Nothing runs while Filet is off screen, except a measure started by hand.
             if (!c.started) return SizePace(1, setOf(SizeClass.EXPLICIT))
+            // phone's hot. slow down
             return when (c.thermal) {
                 Thermal.SEVERE, Thermal.CRITICAL, Thermal.EMERGENCY, Thermal.SHUTDOWN -> SizePace(1, setOf(SizeClass.EXPLICIT))
                 Thermal.MODERATE -> SizePace(1, URGENT, urgentDuty = 0.25f)

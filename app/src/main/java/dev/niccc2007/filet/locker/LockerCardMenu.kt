@@ -43,6 +43,7 @@ internal fun LockerCardMenu(vm: BrowserViewModel, onHide: () -> Unit, onDismiss:
         CardDialog.BACKUP -> return BackupFileDialog(vm, onDismiss)
         CardDialog.SETTINGS -> return LockerSettingsSheet(vm, onDismiss)
         CardDialog.ERASE -> {
+            // how many things are sealed in there. or zero
             val sealed = remember { runCatching { vault.sealedCount() }.getOrDefault(0) }
             return EraseDialog(vm, sealed, onDismiss)
         }

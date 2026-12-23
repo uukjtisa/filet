@@ -179,6 +179,7 @@ data class PickSpec(
         Want.SAVE -> chosen
     }
 
+    // figure out what they actually picked
     fun resultFor(cwd: VPath?, selection: List<VNode>, active: VPath? = null, name: String = ""): PickResult.Picked? = when (want) {
         Want.FOLDER -> folderOf(cwd, active)?.let { PickResult.Picked(listOf(it)) }
         Want.SAVE -> folderOf(cwd, active)
@@ -235,6 +236,7 @@ sealed interface PickFilter {
     /** By type, through the same matcher the external picker uses. */
     data class Mime(val patterns: List<String>, override val what: String) : PickFilter {
         override fun accepts(node: VNode): Boolean {
+            // unknown file type. unknown feelings
             val mime = dev.niccc2007.filet.handlers.knownMime(node.extension) ?: return false
             return patterns.any { MimeMatch.matches(it.lowercase(Locale.US), mime) }
         }

@@ -34,6 +34,7 @@ object RunFiles {
         var kept = 0
         var bytes = 0L
         val gone = ArrayList<String>()
+        // keep the new ones. drown the old ones
         for (r in newestFirst) {
             if (r.name == current) {
                 kept++

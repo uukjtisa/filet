@@ -95,6 +95,7 @@ object MarkdownReader {
     }
 
     fun read(source: String): Doc {
+        // if it doesn't parse, it's plain text now
         val root = runCatching { parser.parse(source) }.getOrNull()
             ?: return Doc(
                 listOf(Block.Code(source)),
@@ -201,6 +202,7 @@ private class Walk {
 
     fun run(root: Node): Doc {
         collectDefinitions(root)
+        // yaml at the top of a readme. hello blog people
         val meta = runCatching { YamlFrontMatterVisitor().also { root.accept(it) }.data }.getOrNull().orEmpty()
         if (meta.isNotEmpty()) {
             emit(Block.Meta(meta.map { (k, v) -> k to v.joinToString(", ") }), emptyList())
@@ -610,6 +612,7 @@ private class Walk {
     private fun size(raw: String?): Pair<Int, Int> {
         val s = raw?.trim().orEmpty()
         if (s.endsWith("%")) return 0 to (s.dropLast(1).trim().toFloatOrNull()?.toInt()?.coerceIn(1, 100) ?: 0)
+        // a picture 9000 px wide. no
         return (s.removeSuffix("px").trim().toFloatOrNull()?.toInt()?.coerceIn(0, 4000) ?: 0) to 0
     }
 

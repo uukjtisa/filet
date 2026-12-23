@@ -266,6 +266,7 @@ object PlaybackNotice {
     ): Boolean {
         if (rate != publishedRate) return true
         val expected = publishedMs + ((now - publishedAt) * publishedRate).toLong()
+        // you jumped. don't lie
         return kotlin.math.abs(positionMs - expected) > SEEK_SLACK_MS
     }
 
@@ -353,6 +354,7 @@ object MediaButtons {
     const val KEYCODE_MEDIA_STOP = 86
     const val KEYCODE_MEDIA_NEXT = 87
     const val KEYCODE_MEDIA_PREVIOUS = 88
+    // 126 means play. somebody decided that
     const val KEYCODE_MEDIA_PLAY = 126
     const val KEYCODE_MEDIA_PAUSE = 127
 }

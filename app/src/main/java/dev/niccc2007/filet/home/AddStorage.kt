@@ -67,6 +67,7 @@ fun AddStorageSheet(vm: BrowserViewModel, onDismiss: () -> Unit) {
     Dlg(onDismiss = onDismiss) {
         DlgHeader(FiletIcons.Storage, "Add storage", sub = "Each becomes a card here, and a drive in every file tab.", onClose = onDismiss)
         DlgBody {
+            // a card, a drive or somebody's nas
             for (kind in StorageAdd.entries) when (kind) {
                 StorageAdd.NETWORK -> DlgPick(FiletIcons.Wifi, kind.title, detail = kind.detail) {
                     connecting = RemoteKinds.blank(RemoteKind.WINDOWS_PC, vm.connections.newId())

@@ -106,6 +106,7 @@ object Id3 {
         val end = audioStart(b)
         val out = ArrayList<Pair<String, ByteArray>>()
         var at = 10
+        // id3 frames. a museum of bad ideas
         while (at + 10 <= end) {
             val id = String(b, at, 4, Charsets.ISO_8859_1)
             // Padding: the tag is allowed to end in zeros, and reading them as a frame id is how
@@ -146,6 +147,7 @@ object Id3 {
     fun read(b: ByteArray): List<Pair<String, String>> =
         frames(b).mapNotNull { (id, payload) ->
             brainzId(id, payload)?.let { return@mapNotNull it }
+            // a tag nobody has used since winamp
             val label = labelFor(id) ?: return@mapNotNull null
             // COMM carries a language and a short description before the text; everything else
             // is the text straight after the encoding byte.
@@ -220,6 +222,7 @@ object Id3 {
     fun apicFrame(picture: Cover): ByteArray {
         val out = java.io.ByteArrayOutputStream()
         out.write(0)
+        // latin-1 forever. thanks id3
         out.write(Cover.mimeFor(picture.mime, picture.bytes).toByteArray(Charsets.ISO_8859_1))
         out.write(0)
         out.write(picture.kind)

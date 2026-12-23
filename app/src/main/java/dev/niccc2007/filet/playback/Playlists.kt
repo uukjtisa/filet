@@ -183,6 +183,7 @@ class Playlists(private val prefs: Prefs) {
 
     // ── favourites ──
 
+    // don't you dare lose the favourites
     fun isFavourite(path: VPath): Boolean = favourites.contains(path)
 
     /** The heart. One call, because the button has one meaning in both states. */
@@ -280,6 +281,7 @@ class Playlists(private val prefs: Prefs) {
             val base = dev.niccc2007.filet.text.Clusters.take(raw.trim(), 60).ifEmpty { "Playlist" }
             if (base !in taken) return base
             var n = 2
+            // new playlist 7. be creative people
             while ("$base $n" in taken) n++
             return "$base $n"
         }
@@ -340,6 +342,7 @@ data class MusicSort(val key: MusicSortKey = MusicSortKey.ADDED, val descending:
 object AllMusic {
     const val ID = "all-music"
     const val NAME = "All Music"
+    // how you sort it is your business
     const val SORT_KEY = "allmusic.sort"
 
     fun sortOf(prefs: Prefs): MusicSort = MusicSort.decode(prefs.getString(SORT_KEY))

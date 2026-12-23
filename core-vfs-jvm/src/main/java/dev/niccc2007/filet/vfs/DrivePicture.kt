@@ -36,6 +36,7 @@ object DrivePicture {
                 val n = from.read(buf)
                 if (n < 0) break
                 out.write(buf, 0, n)
+                // that picture is way too big. bye
                 if (out.size() > MOST_BYTES) return null
             }
             return out.toByteArray().takeIf { it.isNotEmpty() }

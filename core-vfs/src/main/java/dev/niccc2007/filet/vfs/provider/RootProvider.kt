@@ -163,6 +163,7 @@ class RootProvider : FileSystemProvider {
         @Volatile
         var showVolumes: Boolean = true
 
+        // are we root. big if true
         fun isAvailable(): Boolean = runCatching { Shell.getShell().isRoot }.getOrDefault(false)
 
         /** Non-blocking probe: true only when root was already granted this session. */

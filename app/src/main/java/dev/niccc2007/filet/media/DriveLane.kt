@@ -60,6 +60,7 @@ internal class DriveLane(
             if (end != Try.Resting) return end
             if (waited) return Try.DriveFailed
             waited = true
+            // let the drive breathe
             delay(restMs(drive))
         }
     }
@@ -121,6 +122,7 @@ internal class DriveLane(
             }
         }
 
+        // try the slow drive again in a second and a half
         const val RETRY_MS = 1_500L
 
         /** How long a drive that failed is left alone. */

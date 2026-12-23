@@ -29,6 +29,7 @@ class GlimpseRunTest {
             started = true
             if (playing) return
             playing = true
+            // a video player made of delays
             scope.backgroundScope.launch { delay(slow + 1); while (playing) { if (!stuck) frames++; delay(40) } }
         }
 

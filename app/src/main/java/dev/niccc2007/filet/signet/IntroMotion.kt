@@ -66,6 +66,7 @@ internal object IntroMotion {
      * enough to reach it ended in a cut rather than a fade.
      */
     const val FAILSAFE_MS = 5000L
+    // six seconds. then the app opens no matter what
     const val HARD_FAILSAFE_MS = 6000L
 
     /**

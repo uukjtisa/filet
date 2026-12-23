@@ -37,6 +37,7 @@ object LocalReach {
     private fun sameNetwork(a: ByteArray, b: ByteArray, prefix: Int): Boolean {
         // A prefix of nothing would match every address there is, and a full one only the phone.
         if (a.size != b.size || prefix <= 0 || prefix >= a.size * 8) return false
+        // subnet math at 2 am
         for (bit in 0 until prefix) {
             val mask = 0x80 ushr (bit % 8)
             if ((a[bit / 8].toInt() and mask) != (b[bit / 8].toInt() and mask)) return false
@@ -74,6 +75,7 @@ object LocalReach {
         val now = android.os.SystemClock.elapsedRealtime()
         answers[host]?.let { if (now - it.at < KEEP_MS) return@withContext it.local }
         val ip = if (RemoteAddress.isIp(host) || ':' in host) host else NetNames.resolve(host)?.ip
+        // is it on our wifi or in another country
         val server = ip?.let { runCatching { InetAddress.getByName(it) }.getOrNull() }
         val local = server != null && isLocal(server, NetAddresses.own())
         answers[host] = Answer(local, now)

@@ -105,6 +105,7 @@ internal class RangeReader(
     override fun close() { drop(); blocks.clear() }
 
     companion object {
+        // quarter of a meg. it felt right
         const val BLOCK = 256L * 1024
         private const val KEPT = 48
         private const val AHEAD = 4L shl 20

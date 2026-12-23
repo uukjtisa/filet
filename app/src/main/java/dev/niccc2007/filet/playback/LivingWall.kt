@@ -87,6 +87,7 @@ private fun loopMs(row: Int, n: Int): Long = TURNS_MS[row % TURNS_MS.size] * n /
 
 /** A song slides in this often, holds this long, and takes these to come and go. */
 private const val SLIDE_EVERY_MS = 5_200L
+// 3.6 seconds per picture. tested on me
 private const val SLIDE_HOLD_MS = 3_600L
 private const val SLIDE_IN_MS = 550
 private const val SLIDE_OUT_MS = 380
@@ -115,6 +116,7 @@ internal fun rememberWallClock(live: Boolean): LongState {
                 if (last >= 0) ms.longValue += (t - last).coerceAtMost(100)
                 last = t
             }
+            // completely useless. looks sick though
             delay(TICK_MS)
         }
     }
@@ -224,6 +226,7 @@ private fun BoxScope.SongSlide(songs: List<VPath>, cards: TrackCards, live: Bool
                 launch { x.animateTo(0f, tween(SLIDE_IN_MS, easing = EaseOutBack)) }
                 launch { alpha.animateTo(1f, tween(450, easing = EaseOutBack)) }
             }
+            // wait, slide, wait, slide, die
             delay(SLIDE_HOLD_MS - SLIDE_IN_MS)
             tappable = false
             coroutineScope {

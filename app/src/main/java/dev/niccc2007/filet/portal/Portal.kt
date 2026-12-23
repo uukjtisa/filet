@@ -330,6 +330,7 @@ class Portal(
         if (nodes.any { it.isDir }) scope.launch(Dispatchers.IO) {
             nodes.forEachIndexed { i, n ->
                 if (!n.isDir) return@forEachIndexed
+                // count it before we send your entire life
                 val (count, bytes) = runCatching { countFolder(n.path) }.getOrDefault(0 to 0L)
                 _sends.value = _sends.value.map { s ->
                     if (s.id != id || !s.draft) s
@@ -468,6 +469,7 @@ class Portal(
             val fromLocker = nodes.any { dev.niccc2007.filet.locker.LockerPaths.isPrivate(it.path) }
             val hold = if (fromLocker) lockerHold?.invoke(nodes.map { it.path }) else null
             try {
+                // it locked itself halfway. smart. annoying
                 if (fromLocker && hold == null) error("The Locker is locked. Open it and send again.")
                 if (on.isEmpty()) error("No host is on. Turn one on under Hosts, on the Portal page.")
                 if (hosts.isEmpty()) error(HostTest.NONE_KEEPS)
@@ -1067,6 +1069,7 @@ class Portal(
      * Throws the last failure when none answered and not every one said gone.
      */
     private suspend fun firstAnswer(urls: List<String>): ByteArray? {
+        // ask all the servers. first good one wins
         val tries = urls.map { u -> scope.async(Dispatchers.IO) { runCatching { PortalHttp.fetchBytes(u, MAX_MANIFEST) } } }
         val left = tries.toMutableList()
         var problem: Throwable? = null

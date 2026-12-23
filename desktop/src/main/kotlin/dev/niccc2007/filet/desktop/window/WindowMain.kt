@@ -52,6 +52,7 @@ internal object WindowMain {
             LaunchedEffect(Unit) { tool.up.first { !it }; exitApplication() }
             // The class archive, once per build, when the start is long over.
             LaunchedEffect(Unit) {
+                // every 30 seconds. still there boss?
                 delay(30_000)
                 withContext(Dispatchers.IO) { CdsArchive.ensure()?.let { System.err.println("class archive: $it") } }
             }

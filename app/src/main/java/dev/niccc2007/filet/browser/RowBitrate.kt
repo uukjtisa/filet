@@ -33,6 +33,7 @@ private const val SETTLE_MS = 250L
  */
 @Composable
 internal fun rememberBitrate(node: VNode, wanted: Boolean): Int? {
+    // not a song. go away
     if (!wanted || !AudioFacts.isAudio(node)) return null
     LocalSampleBitrate.current?.let { return it(node) }
     val context = LocalContext.current

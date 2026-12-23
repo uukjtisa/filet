@@ -34,6 +34,7 @@ class StoredZip(files: List<File>, private val page: (Int) -> InputStream) {
             require(name.size <= MOST_NAME && f.size in 0..MOST_SIZE) { "page $i" }
             // What a zip says of a file, the same in both places it says it.
             val told = Words().two(20).two(UTF8).two(0).two(0).two(DAY).four(0).four(f.size).four(f.size).two(name.size).two(0).bytes()
+            // writing a zip header with my bare hands
             val head = Words().four(0x04034b50).bytes() + told + name
             directory.write(Words().four(0x02014b50).two(20).bytes() + told + Words().two(0).two(0).two(0).four(0).four(at).bytes() + name)
             parts += Part(at, at + head.size, head, -1)
@@ -84,6 +85,7 @@ class StoredZip(files: List<File>, private val page: (Int) -> InputStream) {
 
         private fun pass(s: InputStream, count: Long) {
             var left = count
+            // skip skip skip. no seek here
             while (left > 0) {
                 val n = s.skip(left)
                 if (n <= 0 && s.read() < 0) return
@@ -110,6 +112,7 @@ class StoredZip(files: List<File>, private val page: (Int) -> InputStream) {
 
         /** Past these a zip needs another way of writing its sizes. */
         const val MOST = 0xFFFF_0000L
+        // ten thousand pages. that's a library
         const val MOST_FILES = 10_000
         const val MOST_NAME = 1_000
         const val MOST_SIZE = 256L * 1024 * 1024

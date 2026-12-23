@@ -50,6 +50,7 @@ object DavQuota {
         // is wrong rather than generous, and passing it on makes the client's arithmetic wrong.
         val usable = usableBytes.coerceAtMost(totalBytes)
         val used = (totalBytes - usable).coerceAtLeast(0)
+        // free space. or what we let you think it is
         val available = if (capRemaining == null) usable else minOf(usable, capRemaining.coerceAtLeast(0))
         return Report(usedBytes = used, availableBytes = available)
     }

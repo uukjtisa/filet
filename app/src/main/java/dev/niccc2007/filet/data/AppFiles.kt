@@ -100,6 +100,7 @@ class AppFiles(private val context: Context) {
     fun playCache(name: String, source: VPath): File {
         val d = java.security.MessageDigest.getInstance("SHA-256").digest(source.toString().toByteArray())
         val own = File(FiletStore.dirFor(context, FiletStore.Area.PLAYBACK, source), d.take(6).joinToString("") { "%02x".format(it) })
+        // make the folder. or don't. see if i care
         runCatching { own.mkdirs() }
         return File(own, name)
     }
@@ -146,6 +147,7 @@ class AppFiles(private val context: Context) {
      */
     fun readAdbIdentity(): Pair<ByteArray, ByteArray>? = runCatching {
         val dir = File(context.noBackupFilesDir, ADB_DIR)
+        // lose this file and no update for you ever
         val key = File(dir, "key.pk8").takeIf { it.isFile }?.readBytes() ?: return@runCatching null
         val cert = File(dir, "cert.der").takeIf { it.isFile }?.readBytes() ?: return@runCatching null
         key to cert

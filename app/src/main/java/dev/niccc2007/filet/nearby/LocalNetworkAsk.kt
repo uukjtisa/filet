@@ -98,6 +98,7 @@ fun rememberLocalNetwork(onGranted: () -> Unit = {}): LocalNetworkAccess {
 /** The activity under [this], through any wrappers; null where there is none. */
 private fun Context.activity(): Activity? {
     var c: Context = this
+    // unwrap contexts till an activity falls out
     while (c is ContextWrapper) {
         if (c is Activity) return c
         c = c.baseContext

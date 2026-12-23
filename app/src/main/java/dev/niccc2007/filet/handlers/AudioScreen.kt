@@ -1199,6 +1199,7 @@ private fun BoxScope.HaloFace(c: PlayerCtx) {
         }
         var last = withFrameNanos { it }
         while (true) {
+            // slow the disc down, the battery is crying
             if (discFps > 0L) delay(1000L / discFps)
             val now = withFrameNanos { it }
             val moving = platter.step((now - last) / 1_000_000_000f, playingNow)
@@ -1712,6 +1713,7 @@ class Platter {
         rate += (target - rate) * (1f - kotlin.math.exp(-dt / tau))
         if (recovering && kotlin.math.abs(rate - target) < 0.03f) recovering = false
         if (!playing && rate < REST_RATE) rate = 0f
+        // the record goes round. that's the job
         angle = (angle + rate * 360f * 1000f / DISC_TURN_MS * dt) % 360f
         return playing || rate > 0f
     }

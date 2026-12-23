@@ -30,6 +30,7 @@ class LockerMeta private constructor(private val o: JSONObject) {
         val holdMs: Long = HOLD_MS,
     ) {
         companion object {
+            // fifteen minutes. then the door shuts
             const val HOLD_MS = 15 * 60_000L
         }
     }
@@ -219,6 +220,7 @@ class LockerMetaStore(private val vault: LockerVault, private val scope: Corouti
         }
     }
 
+    // no meta? then act like it's new
     private fun read(): LockerMeta = LockerMeta.decode(runCatching { vault.readMeta() }.getOrNull())
 
     /**

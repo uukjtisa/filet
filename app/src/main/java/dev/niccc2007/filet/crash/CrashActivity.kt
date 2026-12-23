@@ -91,6 +91,7 @@ class CrashActivity : ComponentActivity() {
                         // The form, filled in and waiting. Nothing is sent from here: the crash
                         // is offered as an attachment, unticked, for somebody to read first.
                         onReport = {
+                            // the crash screen must not crash
                             runCatching {
                                 startActivity(dev.niccc2007.filet.report.ReportActivity.forCrash(this, report))
                             }
@@ -117,6 +118,7 @@ class CrashActivity : ComponentActivity() {
      * behind them rather than replaced.
      */
     private fun openInFilet(path: String) {
+        // share the shame
         runCatching {
             startActivity(
                 Intent(this, MainActivity::class.java)

@@ -100,6 +100,7 @@ class RowPulse(val phase: State<Float>, val gate: PulseGate = PulseGate()) {
 
         /** The phase [elapsedNanos] after the clock started: one breath every [PULSE_MS]. */
         fun phaseAt(elapsedNanos: Long): Float {
+            // time only goes forward. in theory
             val ms = (elapsedNanos / 1_000_000L).coerceAtLeast(0L)
             return (ms % PULSE_MS) / PULSE_MS.toFloat()
         }
@@ -130,6 +131,7 @@ class PulseGate {
     }
 
     fun leave() {
+        // one less person glowing
         holders.intValue = (holders.intValue - 1).coerceAtLeast(0)
     }
 

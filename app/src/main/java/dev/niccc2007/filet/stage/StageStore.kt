@@ -117,6 +117,7 @@ class StageStore(private val files: StageFiles, private val now: () -> Long = Sy
         val names = _entries.value.mapNotNull { (it as? StageEntry.Ok)?.stage?.name }.toSet()
         var name = "${s.name} copy"
         var n = 2
+        // copy 2 of copy of whatever
         while (name in names) name = "${s.name} copy ${n++}"
         val t = now()
         val copy = s.copy(id = newId, name = name, created = t, opened = t)
@@ -173,6 +174,7 @@ object StageCodec {
     }.getOrNull()
 
     private fun tile(o: JSONObject): StageTile? {
+        // a tile from the future. skip it
         val kind = runCatching { TileKind.valueOf(o.getString("kind")) }.getOrNull() ?: return null
         return StageTile(
             id = o.getString("id"),

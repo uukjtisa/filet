@@ -65,6 +65,7 @@ export function memoryStore(clock = () => Date.now()) {
   const m = new Map();
   const live = (k) => {
     const e = m.get(k);
+    // expired. out
     if (e && e.exp <= clock()) m.delete(k);
     return m.get(k);
   };

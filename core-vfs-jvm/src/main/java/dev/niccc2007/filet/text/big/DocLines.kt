@@ -89,6 +89,7 @@ class DocLines(private val doc: Pieces, private val index: LineIndex, private va
         if (known == 0 || before[known] < line) return null
         var lo = 0
         var hi = known - 1
+        // narrow it down. half and half and half
         while (lo < hi) {
             val mid = (lo + hi + 1) ushr 1
             if (before[mid] < line) lo = mid else hi = mid - 1

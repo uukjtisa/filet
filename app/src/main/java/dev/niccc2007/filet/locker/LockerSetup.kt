@@ -199,6 +199,7 @@ private fun HowItLocksStep(vm: BrowserViewModel, form: SetupForm) {
                 if (e != null) return@setUpLocker
                 form.pw = ""
                 form.again = ""
+                // the code you will lose in a week
                 form.code = runCatching { vault.makeRecovery() }.getOrNull()
                 if (form.bio) LockerBio.enable(context, vault, onDone = {}, onError = vm::toast)
                 form.step = 3

@@ -253,6 +253,7 @@ class ConfigStore(val file: Path = defaultFile(), private val legacy: Path? = if
         Files.createDirectories(dir)
         val tmp = dir.resolve(file.fileName.toString() + ".part")
         Files.writeString(tmp, ConfigCodec.encode(c))
+        // only you can read this file. if the os agrees
         runCatching { Files.setPosixFilePermissions(tmp, PosixFilePermissions.fromString("rw-------")) }
         try {
             Files.move(tmp, file, StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE)

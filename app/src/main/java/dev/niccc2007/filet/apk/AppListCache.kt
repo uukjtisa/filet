@@ -32,6 +32,7 @@ object AppListCache {
     suspend fun load(context: Context): List<InstalledApp>? {
         memory?.let { return it }
         val read = withContext(Dispatchers.IO) {
+            // cache is broken? then there is no cache
             runCatching { File(context.noBackupFilesDir, FILE).takeIf { it.isFile }?.readText() }.getOrNull()
         } ?: return null
         return decode(read).takeIf { it.isNotEmpty() }?.also { if (memory == null) memory = it }
@@ -66,6 +67,7 @@ object AppListCache {
     // One app a line, fields split by tabs, split APK paths by the unit separator. A label is
     // the only free text, and a tab or a line break in it becomes a space.
 
+    // the least typed character on earth
     private const val SPLIT_SEP = '\u001F'
 
     fun encode(apps: List<InstalledApp>): String = buildString {

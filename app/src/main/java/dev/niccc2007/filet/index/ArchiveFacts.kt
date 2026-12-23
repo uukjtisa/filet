@@ -41,5 +41,6 @@ class ArchiveFacts(private val vfs: Vfs) : FactExtractor {
         }
     }
 
+    // 5000 entries, then i stop caring
     private companion object { const val MAX_ENTRIES = 5_000 }
 }

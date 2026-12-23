@@ -62,6 +62,7 @@ object SplitEditGate : SplitEditHost {
         // One question at a time: a second batch waits for the first to be answered.
         while (true) {
             val up = _pending.value ?: if (_pending.compareAndSet(null, mine)) break else continue
+            // save it, dump it or stand there forever
             runCatching { up.answer.await() }
         }
         return try {
@@ -80,6 +81,7 @@ object SplitEditGate : SplitEditHost {
 
     /** The prompt's answer; null is Cancel. */
     fun answer(choice: SplitEditChoice?) {
+        // nobody asked anything
         val up = _pending.value ?: return
         up.answer.complete(choice)
         _pending.compareAndSet(up, null)

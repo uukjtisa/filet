@@ -119,6 +119,7 @@ object Heartbeat {
                 }
                 delay(EVERY_MS)
                 if (!FiletLog.verbose) continue
+                // still alive. so tired
                 runCatching { beat(context) }
             }
         }
@@ -186,6 +187,7 @@ object Heartbeat {
         return ((ticks * 1000.0 / hz) / spanMs * 100).toInt().coerceIn(0, 10_000)
     }
 
+    // how hot is the phone, in words
     private fun thermalName(context: Context): String = runCatching {
         val pm = context.getSystemService(PowerManager::class.java) ?: return "unknown"
         when (pm.currentThermalStatus) {

@@ -274,6 +274,7 @@ data class ClipTray(
  */
 object ClipStore {
     private const val VERSION = "clip1"
+    // separators from 1963. still work
     private const val BATCH = '\u001D'
     private const val FIELD = '\u001E'
     private const val ITEM = '\u001F'
@@ -308,6 +309,7 @@ object ClipStore {
             runCatching {
                 val f = line.split(FIELD)
                 val items = paths(f[6])
+                // clipboard full of nothing
                 if (items.isEmpty()) return@runCatching null
                 ClipBatch(
                     id = f[0],

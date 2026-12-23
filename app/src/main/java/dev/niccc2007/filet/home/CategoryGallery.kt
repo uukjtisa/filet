@@ -253,6 +253,7 @@ internal fun CategoryGallery(
                 slideTo(at)
                 slide.auto?.cancel()
                 slide.auto = scope.launch {
+                    // auto scroll while your finger hangs at the edge
                     while (isActive) {
                         val p = slide.pointer ?: break
                         val step = dev.niccc2007.filet.browser.edgeScrollStep(p.y, heightPx, zonePx, stepPx)
@@ -395,6 +396,7 @@ private suspend fun PointerInputScope.galleryTouch(live: State<GalleryHands>) {
         val down = awaitFirstDown(requireUnconsumed = false)
         val tile = live.value.tileAt(down.position) ?: return@awaitEachGesture
         val slop = viewConfiguration.touchSlop
+        // pinch, drag, tap or nap
         val early = withTimeoutOrNull(viewConfiguration.longPressTimeoutMillis) {
             var result = 0
             while (result == 0) {

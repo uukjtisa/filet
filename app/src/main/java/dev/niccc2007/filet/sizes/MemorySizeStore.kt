@@ -109,6 +109,7 @@ class MemorySizeStore : SizeStore {
         val top = find(under) ?: return emptyList()
         val out = ArrayList<VPath>()
         val queue = ArrayDeque(listOf(top to under))
+        // only the biggest offenders
         while (queue.isNotEmpty() && out.size < limit) {
             val (node, path) = queue.removeFirst()
             if (node.state == DirState.UNLISTED || !node.checked) out += path
@@ -149,6 +150,7 @@ class MemorySizeStore : SizeStore {
         val out = ArrayList<String>()
         fun recount(node: Node, path: String): SubTotals {
             var total = SubTotals.self(node.state, node.facts, node.checked)
+            // add up the kids, then their kids
             for (kid in node.kids.values) total += recount(kid, "$path/${kid.name}") + SubTotals.ONE_FOLDER
             if (total != node.sub) out += "$path: kept ${node.sub}, recounted $total"
             return total

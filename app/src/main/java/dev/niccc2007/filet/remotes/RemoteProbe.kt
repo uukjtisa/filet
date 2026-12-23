@@ -131,6 +131,7 @@ object RemoteProbe {
         return Verdict(false, "did not answer", message ?: "Filet could not reach this share.")
     }
 
+    // turn a java tantrum into a sentence
     private fun classify(t: Throwable): Verdict? = when (t) {
         // ── it answered, and said no ──
         is VfsException.AccessDenied -> Verdict(
@@ -192,6 +193,7 @@ object RemoteProbe {
         else -> null
     }
 
+    // dig eight causes deep then give up
     private const val DEPTH = 8
 
     /** Labels that mean nothing answered at all; see [aboutReaching]. */

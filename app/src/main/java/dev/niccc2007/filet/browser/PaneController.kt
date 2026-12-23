@@ -635,6 +635,7 @@ class PaneController(
         // a re-list of the folder on screen.
         listJob = scope.launch {
             val acc = ArrayList<VNode>()
+            // lists come in pieces now
             runCatching { vfs.list(path) { chunk -> acc += chunk } }
                 .onSuccess {
                     raw = acc.toList()
@@ -2107,6 +2108,7 @@ class PaneController(
     private fun noteWalked(root: VPath, folders: Int) {
         val now = System.currentTimeMillis()
         val last = walkedAt[root] ?: 0L
+        // slow down, the screen can't keep up
         if (now - last < PUBLISH_EVERY_MS && folders > 1) return
         walkedAt[root] = now
         _state.update { st ->

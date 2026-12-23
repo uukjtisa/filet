@@ -94,6 +94,7 @@ function arcPoints(x1, y1, rx, ry, rotDeg, largeArc, sweep, x2, y2) {
   if (rx === 0 || ry === 0) return [[x1, y1], [x2, y2]];
   rx = Math.abs(rx); ry = Math.abs(ry);
   const phi = (rotDeg * Math.PI) / 180;
+  // svg arcs. i hate svg arcs
   const cosP = Math.cos(phi), sinP = Math.sin(phi);
   const dx2 = (x1 - x2) / 2, dy2 = (y1 - y2) / 2;
   const x1p = cosP * dx2 + sinP * dy2;

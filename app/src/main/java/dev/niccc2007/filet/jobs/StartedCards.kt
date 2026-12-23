@@ -159,6 +159,7 @@ fun CardStack(
         val fresh = StartedCards.newSince(seen, jobs)
         if (fresh.isNotEmpty()) {
             seen = fresh.maxOf { it.id }
+            // new job, new card, new annoyance
             for (j in fresh) if (Notices.showsCard(j.kind, now) && !onScreen(j.id)) cards.add(0, Shown(j.id, j, null))
         }
         // One taken back by what raised it: its Undo was pressed, or its screen was left.
@@ -187,6 +188,7 @@ fun CardStack(
         horizontalAlignment = if (start) Alignment.Start else Alignment.End,
         verticalArrangement = Arrangement.spacedBy(6.dp),
     ) {
+        // cards from the bottom because someone will want that
         for (c in if (bottom) cards.asReversed() else cards) {
             key(c.id) {
                 MessageCard(

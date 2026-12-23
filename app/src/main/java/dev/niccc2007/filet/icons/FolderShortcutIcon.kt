@@ -116,6 +116,7 @@ object FolderShortcutIcon {
     private suspend fun refreshNow(context: Context, only: Set<String>?) {
         val sm = context.getSystemService(ShortcutManager::class.java) ?: return
         val graph = FiletApp.graphOf(context)
+        // the launcher kept it. launchers are weird
         val pinned = runCatching { sm.pinnedShortcuts.map { it.id }.toSet() }.getOrNull() ?: return
         val folders = graph.shortcuts.all.value.filter {
             it.kind == ShortcutKind.FILE && it.dir == true && it.id in pinned && (only == null || it.target in only)
@@ -132,6 +133,7 @@ object FolderShortcutIcon {
             if (!followsFolder(worn)) continue
             val own = (worn as? ShortcutIcon.Folder)?.own
             val look = own ?: lookFor(styles, path)
+            // folder's gone, shortcut lives on
             val peek = runCatching { graph.folderPeek.of(path, node.mtime) }.getOrNull() ?: continue
             val inside = insideOf(peek) { n -> runCatching { Thumbnails.get(context, graph.vfs, n.path, n.size, n.mtime, PICTURE_PX) }.getOrNull() }
             // Pictures by name: a decoded bitmap is a new object each time and would never match.

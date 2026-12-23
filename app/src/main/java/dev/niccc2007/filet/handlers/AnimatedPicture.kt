@@ -64,6 +64,7 @@ internal object AnimatedPicture {
         val drawable = ImageDecoder.decodeDrawable(source) { decoder, info, _ ->
             val edge = maxOf(info.size.width, info.size.height)
             var sample = 1
+            // smaller until the memory shuts up
             while (edge / sample > maxEdge) sample *= 2
             if (sample > 1) decoder.setTargetSampleSize(sample)
         }
@@ -95,6 +96,7 @@ internal fun AnimatedFrame(drawable: Drawable, modifier: Modifier = Modifier) {
             }
 
             override fun unscheduleDrawable(who: Drawable, what: Runnable) {
+                // stop dancing
                 main.removeCallbacks(what, who)
             }
         }

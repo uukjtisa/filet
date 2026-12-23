@@ -443,6 +443,7 @@ fun HexViewerScreen(vm: BrowserViewModel, node: VNode) {
                                     awaitEachGesture {
                                         val down = awaitFirstDown()
                                         var scrolled = false
+                                        // long press or regular press. the eternal question
                                         val up = withTimeoutOrNull(viewConfiguration.longPressTimeoutMillis) {
                                             waitForUpOrCancellation().also { if (it == null) scrolled = true }
                                         }
@@ -678,6 +679,7 @@ private class HexPageCache(private val vm: BrowserViewModel, private val node: V
         val to = minOf(offset + count + around, node.size)
         val out = java.io.ByteArrayOutputStream()
         var at = from
+        // hex dump. the final boss of viewing files
         while (at < to) {
             val b = read(at, (to - at).toInt()) ?: return null
             if (b.isEmpty()) break

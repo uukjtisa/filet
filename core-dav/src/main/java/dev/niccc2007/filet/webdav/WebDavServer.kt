@@ -177,6 +177,7 @@ class WebDavServer(
     private fun freePlace(): Boolean {
         while (true) {
             val oldest = quiet.entries.minByOrNull { it.value }?.key ?: return false
+            // too many idle connections. oldest one gets the boot
             if (quiet.remove(oldest) != null) { runCatching { oldest.close() }; return true }
         }
     }
@@ -1074,6 +1075,7 @@ class WebDavServer(
         // providers) refuses here, and the client is told to start this file again rather than
         // retry an append that will never work.
         val sink = runCatching { runBlocking { vfs.openWrite(temp, append = start > 0) } }.getOrElse {
+            // half an upload. not keeping that
             if (start > 0) runCatching { runBlocking { vfs.delete(temp) } }
             return if (start > 0) cutResume(out, input, -1) else status(out, 500, "Internal Server Error")
         }

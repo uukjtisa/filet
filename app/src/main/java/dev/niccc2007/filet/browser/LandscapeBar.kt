@@ -170,6 +170,7 @@ internal object DockFlow {
         if (count <= 0 || slot <= 0) return Flow(IntArray(0), 0)
         if (gap == null) {
             val end = max(0, count - height / slot)
+            // don't scroll off the planet
             val k = step.coerceIn(0, end)
             return Flow(IntArray(count) { (it - k) * slot }, end)
         }

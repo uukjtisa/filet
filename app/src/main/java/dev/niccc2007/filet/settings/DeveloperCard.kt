@@ -40,6 +40,7 @@ import dev.niccc2007.filet.ui.theme.Filet
  */
 @Composable
 fun DeveloperCard(vm: BrowserViewModel) {
+    // developer stuff. go away, normal people
     if (!BuildConfig.DEBUG) return
     val colors = Filet.colors
 

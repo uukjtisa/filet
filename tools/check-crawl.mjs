@@ -59,6 +59,7 @@ function load() {
  * the right function.
  */
 function enclosing(lines, i) {
+  // crawl backwards till the brackets match
   for (let j = i; j >= 0; j--) {
     const m = lines[j].match(/\bfun\s+(?:[\w.<>]+\.)?(\w+)\s*\(/);
     if (m) return m[1];

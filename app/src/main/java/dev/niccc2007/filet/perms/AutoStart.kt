@@ -36,6 +36,7 @@ object AutoStart {
         val gates: Boolean = true,
     )
 
+    // the wall of phone makers who kill apps
     val MAKERS: List<Maker> = listOf(
         Maker(
             id = "huawei", label = "Huawei",
@@ -188,6 +189,7 @@ object AutoStart {
             } catch (_: ActivityNotFoundException) {
             }
         }
+        // open a settings page that may not exist. bold
         runCatching {
             context.startActivity(
                 Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:" + context.packageName))

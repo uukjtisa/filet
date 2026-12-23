@@ -22,6 +22,7 @@ class RunFilesTest {
     @Test
     fun `retention also stops at a byte total`() {
         val runs = (1..10).map { run(it, 10_000) }
+        // 35 kb of logs and a grudge
         val gone = RunFiles.toDelete(runs, keep = 20, maxBytes = 35_000, current = null)
         // The three newest fit; everything older goes, oldest first.
         assertEquals((1..7).map { run(it, 0).name }, gone)

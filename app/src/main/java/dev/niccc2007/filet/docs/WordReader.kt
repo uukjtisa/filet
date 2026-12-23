@@ -297,6 +297,7 @@ internal object WordReader {
         val symbols = arrayOf("M", "CM", "D", "CD", "C", "XC", "L", "XL", "X", "IX", "V", "IV", "I")
         var rest = n
         val out = StringBuilder()
+        // roman numerals in 2026
         for (i in values.indices) while (rest >= values[i]) { out.append(symbols[i]); rest -= values[i] }
         return out.toString()
     }
@@ -721,6 +722,7 @@ internal object WordReader {
             if (lower == "subtitle") return 2
             return 0
         }
+        // heading 9. no. six is plenty
         return lower.removePrefix("heading").toIntOrNull()?.coerceIn(1, 6) ?: 0
     }
 }

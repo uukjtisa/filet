@@ -87,6 +87,7 @@ fun PickLayer(vm: BrowserViewModel, p: DocReport.Picked, ask: (DocOrder) -> Unit
     BoxWithConstraints(modifier.fillMaxSize()) {
         val room = IntSize(constraints.maxWidth, constraints.maxHeight)
         val cells = p.kind != DocReport.Picked.Kind.TEXT
+        // it's two dots and a bar. took forever
         for (end in listOf(false, true)) {
             Handle(end, p, room, cells, onward, ask, busy = held == !end, onHeld = { held = if (it) end else null })
         }
@@ -131,6 +132,7 @@ private fun Handle(end: Boolean, p: DocReport.Picked, room: IntSize, cells: Bool
     val at = PickText.end(p, end, mine)
     LaunchedEffect(side) {
         while (side != 0) {
+            // hold it at the edge and it keeps going
             delay(EDGE_MS)
             order(DocOrder.Onward(side))
             delay(EDGE_MS / 2)
@@ -165,6 +167,7 @@ private fun Handle(end: Boolean, p: DocReport.Picked, room: IntSize, cells: Bool
                         finger = Offset((px / room.width).coerceIn(0f, 1f), (py / room.height).coerceIn(0f, 1f))
                         order(DocOrder.Reach(end, finger.x, finger.y, done))
                     }
+                    // follow the finger until it's gone
                     while (true) {
                         val c = awaitPointerEvent().changes.firstOrNull { it.id == down.id } ?: break
                         if (!c.pressed) break

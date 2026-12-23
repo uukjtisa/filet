@@ -70,6 +70,7 @@ object CrawlFrontier {
      * @param kind what [crawlKind] decided this pass is.
      */
     fun canResume(storedGen: Long, storedRows: Int, nextGen: Long, kind: CrawlKind): Boolean {
+        // never crawled. everything's new. yay
         if (storedRows <= 0) return false
         if (kind == CrawlKind.NONE) return false
         // A BUILD means the index holds nothing. There is no partial state worth trusting, and

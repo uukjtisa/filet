@@ -124,6 +124,7 @@ class IndexDb private constructor(val db: SQLiteDatabase, val hasFts: Boolean) {
                     // Only deleted when it could not even be set aside, because the alternative
                     // is failing to open at all.
                     if (!runCatching { bad.renameTo(aside) }.getOrDefault(false)) {
+                        // the bad db didn't make it
                         runCatching { bad.delete() }
                     }
                 }

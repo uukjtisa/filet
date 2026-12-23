@@ -325,6 +325,7 @@ private fun CameraFeed(
         var provider: ProcessCameraProvider? = null
         future.addListener({
             if (gone.get()) return@addListener
+            // camera isn't ready. it's doing its hair
             val p = runCatching { future.get() }.getOrNull()
             if (p == null) {
                 FiletLog.w("scan", "no camera provider")
@@ -358,6 +359,7 @@ private fun CameraFeed(
     LaunchedEffect(camera, zoom) {
         val cam = camera ?: return@LaunchedEffect
         val z = cam.cameraInfo.zoomState.value ?: return@LaunchedEffect
+        // zoom until the code gives up
         runCatching { cam.cameraControl.setZoomRatio(zoom.coerceIn(z.minZoomRatio, z.maxZoomRatio)) }
     }
 
@@ -560,6 +562,7 @@ private fun Viewfinder(caught: Long) {
     LaunchedEffect(caught) {
         if (caught == 0L) return@LaunchedEffect
         lit = true
+        // let the beep land
         kotlinx.coroutines.delay(650)
         lit = false
     }

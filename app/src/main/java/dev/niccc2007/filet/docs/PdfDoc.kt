@@ -269,6 +269,7 @@ class PdfDoc private constructor(
          * the screen closes it, and nothing decrypted is left on the phone after that.
          */
         private fun unlocked(file: File, password: String): Opened {
+            // a plain copy for five seconds. don't look
             val plain = runCatching { File.createTempFile("unlocked", ".pdf") }.getOrNull() ?: return Opened.Unreadable
             try {
                 val result = runCatching {
@@ -334,6 +335,7 @@ class PdfDoc private constructor(
         ): PdfUnlock.Result {
             val file = copy.of(node) ?: return PdfUnlock.Result.Unsupported("This PDF could not be copied out of where it is.")
             return kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                // knock knock
                 runCatching { java.io.RandomAccessFile(file, "r").use { PdfUnlock.check(FileSource(it), password) } }
                     .getOrElse { PdfUnlock.Result.Unsupported("This PDF could not be read.") }
             }

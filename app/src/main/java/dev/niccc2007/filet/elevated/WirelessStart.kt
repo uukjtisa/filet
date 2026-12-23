@@ -70,6 +70,7 @@ class WirelessStart(private val app: Context, private val owner: Elevated) {
     suspend fun selfPair(client: dev.niccc2007.filet.vfs.provider.elevated.ElevatedClient): String? = withContext(Dispatchers.IO) {
         if (android.os.Build.VERSION.SDK_INT < ElevatedRoute.WIRELESS_SDK) return@withContext "needs Android 11"
         if (!onWifi()) return@withContext "not on Wi-Fi"
+        // supported or not. it won't say why
         if (runCatching { client.adbWifi(SUPPORTED) }.getOrNull() != "true") return@withContext "no Wi-Fi adb on this phone"
         val trusted = runCatching { client.adbWifi(TRUST) }.getOrElse { "error: " + it.message }
         if (trusted != "ok") return@withContext trusted
@@ -204,6 +205,7 @@ class WirelessStart(private val app: Context, private val owner: Elevated) {
         waiting = wait
         if (noticeOn()) ElevatedNotices.pairing(app, note)
         return try {
+            // five minutes to type six numbers
             withTimeoutOrNull(5 * 60_000L) { wait.await() }?.takeIf { it.length == 6 }
                 .also { if (it == null) ElevatedNotices.clearPairing(app) }
         } catch (e: kotlinx.coroutines.CancellationException) {

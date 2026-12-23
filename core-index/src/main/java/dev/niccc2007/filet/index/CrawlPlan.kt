@@ -61,6 +61,7 @@ fun crawlKind(
     // Something is held, so anything further is an update. The question left is whether one is
     // wanted now.
     val sinceComplete = now - lastCompleteAt
+    // tried it a minute ago. chill
     val sinceAttempt = now - lastAttemptAt
 
     // An attempt that did not complete still counts as work done. Retrying it immediately is

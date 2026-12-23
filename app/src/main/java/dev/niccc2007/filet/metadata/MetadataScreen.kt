@@ -122,6 +122,7 @@ fun MetadataScreen(vm: BrowserViewModel, node: VNode) {
     var coverEdit by remember(node.path) { mutableStateOf<CoverEdit?>(null) }
 
     LaunchedEffect(node.path, coverPass) {
+        // cover art or grey square
         cover = runCatching { vm.readCover(node) }.getOrNull()
     }
 
@@ -192,6 +193,7 @@ fun MetadataScreen(vm: BrowserViewModel, node: VNode) {
         dirty = coverEdit != null || fields.any { (k, v) -> asOpened.firstOrNull { it.first.equals(k, ignoreCase = true) }?.second.orEmpty() != v }
         val ref = m.coverRef.takeIf { it.isNotBlank() && format?.binary == true } ?: return
         scope.launch {
+            // download it, look at it, reject it
             val bytes = runCatching { online.cover(ref) }.getOrNull() ?: return@launch
             if (looked?.at != at || looked?.matches !== l.matches) return@launch
             val got = Cover.of(bytes)

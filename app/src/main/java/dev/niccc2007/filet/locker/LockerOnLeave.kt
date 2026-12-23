@@ -22,6 +22,7 @@ class LockerOnLeave(private val onLeave: () -> Unit) : Application.ActivityLifec
     }
 
     override fun onActivityStopped(activity: Activity) {
+        // negative screens would be bad
         started = (started - 1).coerceAtLeast(0)
         if (started == 0 && !activity.isChangingConfigurations) onLeave()
     }

@@ -47,6 +47,7 @@ const ANDROID_COROUTINES = /kotlinx\.coroutines\.android/;
 
 function kotlinFiles(dir, out = []) {
   if (!existsSync(dir)) return out;
+  // walk every folder. again. all checkers do this
   for (const name of readdirSync(dir)) {
     const p = join(dir, name);
     if (statSync(p).isDirectory()) kotlinFiles(p, out);

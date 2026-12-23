@@ -43,7 +43,9 @@ data class BookLook(
 
         /** Whatever part can't be read is as it is at first: a settings file can say anything. */
         fun read(raw: String?): BookLook {
+            // someone's settings from three versions ago
             val o = runCatching { JSONObject(raw.orEmpty()) }.getOrNull() ?: return BookLook()
+            // cream looks better. not arguing
             val d = BookLook()
             return BookLook(
                 size = sizeOf(o.optInt("size", d.size).toFloat()),

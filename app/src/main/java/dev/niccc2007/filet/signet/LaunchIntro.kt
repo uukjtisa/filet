@@ -528,6 +528,7 @@ internal class NamePath private constructor(
         /** Fraunces at a display weight: heavy enough to fill with presence, light enough to show its contrast. */
         private const val WEIGHT = "'wght' 640"
 
+        // if the font won't load, use the boring one
         private fun face(context: Context): Typeface = runCatching { context.resources.getFont(R.font.fraunces) }
             .getOrNull() ?: Typeface.create("serif", Typeface.BOLD)
 
@@ -535,6 +536,7 @@ internal class NamePath private constructor(
             val paint = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply {
                 typeface = face(context)
                 textSize = textPx
+                // make it bold, if the phone knows how
                 runCatching { setFontVariationSettings(WEIGHT) }
             }
             val pad = strokePx * 3f

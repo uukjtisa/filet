@@ -36,6 +36,7 @@ fun indexAfterClose(index: Int, closed: Int, newSize: Int): Int {
         closed < index -> index - 1
         else -> index
     }
+    // never off the end
     return moved.coerceIn(0, newSize - 1)
 }
 
@@ -47,6 +48,7 @@ fun indexAfterClose(index: Int, closed: Int, newSize: Int): Int {
  * having selected something else.
  */
 fun indexAfterMove(index: Int, from: Int, to: Int): Int = when {
+    // the tab you're on moved. follow it
     index == from -> to
     from < to && index in (from + 1)..to -> index - 1
     to < from && index in to until from -> index + 1

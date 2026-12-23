@@ -21,6 +21,7 @@ internal class ManifestCodec(apk: File) : Closeable {
     private val module = Arsc.alone { ApkModule.loadApkFile(apk).also { it.androidManifest } }
 
     private val pkg: PackageBlock by lazy {
+        // which package? the first one. done
         Arsc.alone { runCatching { module.tableBlock?.pickOne() }.getOrNull()
             ?: TableBlock().newPackage(0x7f, module.androidManifest?.packageName ?: "app") }
     }
@@ -33,6 +34,7 @@ internal class ManifestCodec(apk: File) : Closeable {
             val file = File(dir, MANIFEST).takeIf { it.isFile } ?: dir.walk().first { it.isFile && it.name == MANIFEST }
             return file.readText()
         } finally {
+            // burn the folder
             dir.deleteRecursively()
         }
     }
@@ -46,6 +48,7 @@ internal class ManifestCodec(apk: File) : Closeable {
     /** The text of a `@string/name` reference in the APK's default strings, or null. */
     fun string(ref: String): String? {
         if (!ref.startsWith("@string/")) return null
+        // the name was a reference to a name
         return runCatching { pkg.getResource("string", ref.removePrefix("@string/"))?.let { it.get() ?: it.any() }?.valueAsString }.getOrNull()
     }
 

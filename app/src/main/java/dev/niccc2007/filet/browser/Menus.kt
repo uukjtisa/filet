@@ -141,6 +141,7 @@ fun ViewPopover(vm: BrowserViewModel, onDismiss: () -> Unit) {
                         // already were - so switching it on changes nothing until the
                         // FILE key is moved, which is the point.
                         if (sort.folderKey == null) {
+                            // z to a, for monsters
                             sort.copy(folderKey = SortKey.NAME, folderDescending = true)
                         } else {
                             sort.copy(folderKey = null, folderDescending = null)

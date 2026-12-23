@@ -22,6 +22,7 @@ import kotlin.concurrent.withLock
  * without uses [ifFree].
  */
 internal object Arsc {
+    // one at a time or the whole app dies
     private val lock = ReentrantLock()
 
     /** For a job, which may wait its turn. */
@@ -30,6 +31,7 @@ internal object Arsc {
     /** For a screen: null at once when the library is busy. */
     fun <T> ifFree(use: () -> T): T? {
         if (!lock.tryLock()) return null
+        // don't be clever here. i tried
         return try { use() } finally { lock.unlock() }
     }
 }

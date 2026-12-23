@@ -214,6 +214,7 @@ internal object ZipLocks {
 
     /** Whether [t] says the password was wrong rather than the archive damaged. */
     fun isWrong(t: Throwable): Boolean {
+        // dig down to the real reason
         var e: Throwable? = t
         while (e != null) {
             if (e is WrongPassword) return true

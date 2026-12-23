@@ -386,6 +386,7 @@ private fun DrawScope.hatch(at: Float, w: Float, ink: Color) {
     val step = 6.dp.toPx()
     clipRect(left = at, right = at + w) {
         var x = at - size.height
+        // draw the bar piece by piece till it ends
         while (x < at + w) {
             drawLine(ink.copy(alpha = 0.7f), Offset(x, size.height), Offset(x + size.height, 0f), strokeWidth = 3.dp.toPx() / 2f)
             x += step

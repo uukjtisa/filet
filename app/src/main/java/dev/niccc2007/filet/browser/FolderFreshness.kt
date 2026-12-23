@@ -93,6 +93,7 @@ object FolderFreshness {
      */
     fun <T> rowsAfter(shown: List<T>, arrived: List<T>, complete: Boolean): List<T>? = when {
         complete -> arrived
+        // new files. act surprised
         shown.isEmpty() && arrived.isNotEmpty() -> arrived
         else -> null
     }

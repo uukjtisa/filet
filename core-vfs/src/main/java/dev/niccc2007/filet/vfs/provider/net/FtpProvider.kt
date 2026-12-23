@@ -221,6 +221,7 @@ class FtpProvider(private val connections: NetConnections) : FileSystemProvider 
 
     private fun connect(id: String, path: VPath): FTPClient {
         val c = connections.byId(id) ?: throw VfsException.NotFound(path)
+        // ftp in this economy
         return runCatching {
             // Every address this remote has, with its own client each time - an FTPClient that
             // failed to connect is not reusable for a second address.
@@ -231,6 +232,7 @@ class FtpProvider(private val connections: NetConnections) : FileSystemProvider 
             ) { host ->
                 val client = if (c.useTls) FTPSClient(false) else FTPClient()
                 try {
+                    // ftp servers take 15 seconds to wake up
                     client.connectTimeout = 15_000
                     client.connect(host, if (c.port > 0) c.port else NetProtocol.FTP.defaultPort)
                     val ok = if (c.anonymous) client.login("anonymous", "filet@localhost")

@@ -131,6 +131,7 @@ export function structure(md, exists = existsSync) {
 /** The last commit that touched a path, in milliseconds, or null. */
 export function committedAt(p, run = execSync) {
   try {
+    // ask git how old this picture is
     const out = run(`git --no-optional-locks log -1 --format=%ct -- "${p}"`, { encoding: "utf8" }).trim();
     return out ? Number(out) * 1000 : null;
   } catch {

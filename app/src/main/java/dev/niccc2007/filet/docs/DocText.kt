@@ -320,6 +320,7 @@ private fun styleOf(span: Span, all: List<Span>, ground: Long?): SpanStyle? = wh
     Mark.SUBSCRIPT -> SpanStyle(baselineShift = BaselineShift.Subscript, fontSize = 0.75.em)
 }
 
+// underline and strikethrough. pick a lane
 private fun decorationFor(span: Span, all: List<Span>): TextDecoration {
     val other = if (span.style == Mark.UNDERLINE) Mark.STRIKE else Mark.UNDERLINE
     val own = if (span.style == Mark.UNDERLINE) TextDecoration.Underline else TextDecoration.LineThrough

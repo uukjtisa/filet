@@ -11,6 +11,7 @@ import dev.niccc2007.filet.vfs.VNode
  */
 object PlaceNames {
 
+    // /storage/emulated/0 is not a name. fix that
     fun system(graph: FiletGraph, node: VNode): String {
         val drive = if (node.path.scheme == "local") graph.drives.at(node.path.path) else null
         return drive?.let { DriveRegistry.displayName(Drives.kindOf(it.kind), it.description) } ?: of(graph, node)

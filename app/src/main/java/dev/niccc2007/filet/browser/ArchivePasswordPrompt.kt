@@ -29,6 +29,7 @@ import dev.niccc2007.filet.ui.dialogs.DlgWarn
  */
 @Composable
 fun ArchivePasswordPrompt() {
+    // if you leave, you leave
     DisposableEffect(Unit) {
         ArchiveKeyring.attach()
         onDispose { ArchiveKeyring.detach() }

@@ -68,6 +68,7 @@ private data class Style(
 
 object ReleaseNotes {
 
+    // hashtags but for headings
     private val HEADING = Regex("^(#{1,6})\\s+(.*)$")
     private val RULE = Regex("^\\s*([-*_])\\1{2,}\\s*$")
     private val BULLET = Regex("^\\s*[-*+]\\s+(.*)$")

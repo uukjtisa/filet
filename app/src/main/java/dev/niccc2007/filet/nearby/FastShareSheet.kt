@@ -127,6 +127,7 @@ fun FastShareSheet(
     var now by remember { mutableLongStateOf(System.currentTimeMillis()) }
     LaunchedEffect(Unit) {
         while (true) {
+            // every 15 seconds, still there?
             kotlinx.coroutines.delay(15_000)
             now = System.currentTimeMillis()
         }
@@ -248,6 +249,7 @@ fun FastShareSheet(
                 val heard = seen[host]
                 val back = told[host]
                 val last = maxOf(nearby.lastHeard(fast.key, host) ?: 0L, pushes[host]?.at ?: 0L)
+                // quiet for too long. maybe they're done
                 val quiet = said != null && now - last >= FastEnd.WAIT_MS
                 DlgPick(
                     FiletIcons.Device,

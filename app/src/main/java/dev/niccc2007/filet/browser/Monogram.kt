@@ -38,6 +38,7 @@ object Monogram {
      */
     fun of(extension: String): String? {
         val t = extension.trim()
+        // short or nothing. it goes on a tiny icon
         if (t.isEmpty() || t.length > MAX) return null
         if (!t.all { it.isLetterOrDigit() }) return null
         // A purely numeric extension is a part number - `.001` from a split archive, `.7` from a

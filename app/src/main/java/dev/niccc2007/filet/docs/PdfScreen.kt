@@ -615,6 +615,7 @@ private fun PdfPages(vm: BrowserViewModel, doc: PdfDoc, node: VNode, clock: Read
             .pointerInput(doc) {
                 awaitEachGesture {
                     val down = awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
+                    // still holding? ok it's a selection
                     val left = withTimeoutOrNull(HOLD_MS) {
                         while (true) {
                             val e = awaitPointerEvent(PointerEventPass.Initial)

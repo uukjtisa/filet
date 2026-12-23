@@ -80,6 +80,7 @@ fun OfficeEditScreen(vm: BrowserViewModel, node: VNode, presentation: Boolean, s
     var drawn by remember(node.path) { mutableStateOf(presentation) }
 
     LaunchedEffect(node.path) {
+        // open the zip pretending to be a document
         runCatching {
             if (node.size > OfficeEditSession.MAX_BYTES) throw ZipPatch.Refused("This file is too large to edit here.")
             withContext(Dispatchers.IO) {
@@ -97,6 +98,7 @@ fun OfficeEditScreen(vm: BrowserViewModel, node: VNode, presentation: Boolean, s
         saving = true
         saveError = null
         scope.launch {
+            // don't lose their homework
             val result = runCatching {
                 val (patched, changed) = withContext(Dispatchers.Default) { current.save(grouped) }
                 if (changed.isNotEmpty()) {

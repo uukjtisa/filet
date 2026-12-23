@@ -17,6 +17,7 @@ object PortalProgress {
      * swings between zero and fast and the figure would jump on every piece. The average settles.
      */
     fun left(done: Long, total: Long, elapsedMs: Long): String? {
+        // too early to guess the time left
         if (elapsedMs < SETTLE_MS || done <= 0 || done >= total) return null
         val ms = (total - done).toDouble() * elapsedMs / done
         val s = (ms / 1000).toLong().coerceAtLeast(1)
@@ -25,6 +26,7 @@ object PortalProgress {
             s < 60 -> "${(s + 4) / 5 * 5} s"
             s < 3600 -> "${(s + 30) / 60} min"
             else -> {
+                // round it. nobody trusts the seconds anyway
                 val m = (s + 30) / 60
                 if (m % 60 == 0L) "${m / 60} h" else "${m / 60} h ${m % 60} min"
             }

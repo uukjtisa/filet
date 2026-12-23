@@ -222,6 +222,7 @@ class WindowsMounter internal constructor(private val drives: FiletDrives = File
         try {
             val buf = Memory(BUFFER.toLong())
             val stride = Winnetwk.NETRESOURCE().size()
+            // ask windows for its drives one by one
             while (true) {
                 val count = IntByReference(-1)
                 val size = IntByReference(BUFFER)

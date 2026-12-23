@@ -77,6 +77,7 @@ data class ContentsRow(val title: String, val depth: Int, val detail: String)
 @Composable
 fun ContentsDialog(sub: String, rows: List<ContentsRow>, here: Int, onPick: (Int) -> Unit, onDismiss: () -> Unit) {
     val colors = Filet.colors
+    // start a few rows up so you see where you are
     val list = rememberLazyListState(initialFirstVisibleItemIndex = (here - 3).coerceAtLeast(0))
     Dlg(onDismiss = onDismiss) {
         DlgHeader(DocIcons.Contents, "Contents", sub = sub, onClose = onDismiss)

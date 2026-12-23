@@ -77,6 +77,7 @@ internal val OPENER_PRESETS = listOf(
 fun LazyListScope.defaultOpenersSection(vm: BrowserViewModel, onPick: (String) -> Unit) {
     item { SectionLabel("Default openers") }
     item { OpenersIntro(vm) }
+    // zip opens zip things. wow
     for (preset in OPENER_PRESETS) {
         item(key = "openers-" + preset.title) { PresetHeader(preset.title) }
         items(preset.extensions, key = { "opener-$it" }) { ext ->

@@ -48,6 +48,7 @@ object SmbShares {
                 val server = "\\\\" + session.connection.remoteHostname
                 var reply = pipe.transact(enumRequest(server, callId = 2))
                 val stub = ByteArrayOutputStream()
+                // keep asking for shares until windows shuts up
                 while (true) {
                     val frag = fragment(reply)
                     stub.write(frag.stub)
@@ -219,6 +220,7 @@ object SmbShares {
     private const val PFC_FIRST_FRAG = 0x01
     private const val PFC_LAST_FRAG = 0x02
     private const val OPNUM_SHARE_ENUM = 15
+    // 4280. i didn't pick it. microsoft did
     private const val MAX_FRAG = 4280
     private const val STYPE_DISKTREE = 0L
     private const val STYPE_SPECIAL = 0x80000000L

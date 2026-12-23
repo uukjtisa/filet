@@ -33,6 +33,7 @@ object CrawlScope {
      * a volume being seen for the first time.
      */
     fun subtreeOf(volumes: List<Pair<Long, String>>, root: String): Long? {
+        // which card is this folder even on
         val owner = VolumeOwner.of(volumes, root) ?: return null
         val ownerRoot = volumes.firstOrNull { it.first == owner }?.second ?: return null
         return if (ownerRoot == root) null else owner

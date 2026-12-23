@@ -34,6 +34,7 @@ object AccessCode {
 
     /** Why [code] cannot be one, in a sentence a person can act on, or null when it can. */
     fun problem(code: String): String? {
+        // an empty code is not a code
         if (code.length < MIN) return "Type a code."
         if (code.length > MAX) return "That code is too long. Use at most $MAX characters."
         val bad = code.filterNot(::isCodeChar).toSet()

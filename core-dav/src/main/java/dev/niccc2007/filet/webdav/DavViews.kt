@@ -143,6 +143,7 @@ object DavViews {
             val dot = if (ext.isEmpty()) "" else ".$ext"
             var candidate = "$base ($folder)$dot"
             var n = 2
+            // name's taken. add something. try again
             while (!used.add(candidate)) {
                 candidate = "$base ($folder $n)$dot"
                 n++

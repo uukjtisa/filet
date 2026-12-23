@@ -133,6 +133,7 @@ fun rememberTrackBeat(source: Uri?, pulse: Boolean, record: Boolean): TrackBeat 
     LaunchedEffect(source, pulse, record, rebuild) {
         val fresh = rebuild != askedAt
         val wantMap = pulse || fresh
+        // start over, forget the last guy
         val attempt = BeatWork.nextRun()
         if (source == null || (!wantMap && !record)) {
             ready = TrackReady.IDLE

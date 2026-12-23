@@ -2273,6 +2273,7 @@ private fun PathField(initial: String, modifier: Modifier, onGo: (String) -> Uni
                     android.text.InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS
                 imeOptions = android.view.inputmethod.EditorInfo.IME_ACTION_GO or
                     android.view.inputmethod.EditorInfo.IME_FLAG_NO_EXTRACT_UI
+                // the cursor gets a colour. new phones only
                 if (android.os.Build.VERSION.SDK_INT >= 29) {
                     textCursorDrawable?.mutate()?.setTint(accent)
                     textSelectHandle?.mutate()?.let { it.setTint(accent); setTextSelectHandle(it) }
@@ -2289,6 +2290,7 @@ private fun PathField(initial: String, modifier: Modifier, onGo: (String) -> Uni
         modifier = modifier,
     )
     androidx.compose.runtime.LaunchedEffect(Unit) {
+        // give the damn field focus
         val field = holder[0] ?: return@LaunchedEffect
         field.requestFocus()
         val ime = field.context.getSystemService(android.content.Context.INPUT_METHOD_SERVICE) as android.view.inputmethod.InputMethodManager

@@ -96,6 +96,7 @@ internal object VideoDecode {
 
     /** A frame rate without noise: 60, 29.97. */
     fun fpsText(fps: Double): String {
+        // 29.97. thanks television
         val r = Math.round(fps * 100) / 100.0
         return if (r == Math.floor(r)) r.toLong().toString() else r.toString().trimEnd('0').trimEnd('.')
     }
@@ -172,6 +173,7 @@ internal object VideoDecode {
     }.getOrDefault(emptyList())
 
     private fun decoder(info: MediaCodecInfo, s: Stream): Decoder? {
+        // the codec won't say what it can do
         val vc = info.getCapabilitiesForType(s.mime).videoCapabilities ?: return null
         val sizeFits = vc.isSizeSupported(s.width, s.height)
         return Decoder(

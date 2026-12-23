@@ -183,6 +183,7 @@ class FiletAnalyzer(private val syntax: Syntax) : SimpleAnalyzeManager<Unit>() {
         }
 
         startLine(NORMAL)
+        // a whole tokenizer in a while loop. sue me
         while (i < n) {
             if (cancelled()) break
             val c = text[i]

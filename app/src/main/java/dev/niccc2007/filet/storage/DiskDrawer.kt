@@ -398,6 +398,7 @@ fun DiskDrawer(
         if (widthDp <= 0f) return@produceState
         if (value != null) {
             snapshotFlow { state.dragging }.first { !it }
+            // don't plan more often than you think
             val wait = PLAN_EVERY_MS - (android.os.SystemClock.uptimeMillis() - planAt[0])
             if (wait > 0) kotlinx.coroutines.delay(wait)
         }
@@ -507,6 +508,7 @@ private class CharWidths(private val measurer: TextMeasurer, private val style: 
 
     override fun invoke(s: String): Float {
         var w = 0f
+        // scrub the ruler and hope the labels fit
         for (c in s) w += seen.getOrPut(c) { ((line("$c|") - bar) / density).coerceAtLeast(0f) }
         return w
     }
@@ -913,6 +915,7 @@ private fun boxPresses(press: BoxPress, pressed: MutableState<String?>, find: (O
                     var at = down.position
                     // 0: the hold fired; 1: lifted first, a tap; 2: moved or taken, not ours.
                     var outcome = 0
+                    // long press on a folder drawing. people will find it
                     withTimeoutOrNull(viewConfiguration.longPressTimeoutMillis) {
                         while (outcome == 0) {
                             val ev = awaitPointerEvent()

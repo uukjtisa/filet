@@ -49,6 +49,7 @@ class LockerProvider(private val vaultOf: (id: String) -> LockerVault?) : FileSy
      * nothing (an id is not a name to show), and every Locker is reached from its own card.
      */
     private fun at(path: VPath): Pair<LockerVault, String> {
+        // not a locker i know
         val id = LockerPaths.idOf(path) ?: throw VfsException.NotFound(path)
         val v = vaultOf(id) ?: throw VfsException.NotFound(path)
         return v to LockerPaths.relOf(path)
@@ -111,6 +112,7 @@ class LockerProvider(private val vaultOf: (id: String) -> LockerVault?) : FileSy
      * closed, so a reader never sees half a file and a replaced file's old blob goes only then.
      */
     override suspend fun openWrite(path: VPath, append: Boolean): OutputStream = guarded(path) {
+        // appending to encrypted stuff. absolutely fucking not
         if (append) throw VfsException.Unsupported("appending to a file in the Locker")
         val (v, p) = at(path)
         writable(v, path)

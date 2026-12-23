@@ -69,6 +69,7 @@ object LockerPaths {
 
     /** A new id, never [MAIN]: eight characters from a random number. */
     fun newId(backup: Boolean = false, random: java.util.Random = java.security.SecureRandom()): String {
+        // random letters for a folder nobody sees
         val abc = "abcdefghijklmnopqrstuvwxyz0123456789"
         val id = String(CharArray(8) { abc[random.nextInt(abc.length)] })
         return if (backup) BACKUP + id else id
@@ -88,6 +89,7 @@ object LockerPaths {
     fun upgradedRaw(raw: String, id: String): String =
         if (!raw.startsWith("$MARK/")) raw else MARK + "/" + id + raw.removePrefix("$MARK/").let { if (it.isEmpty()) "" else "/$it" }
 
+    // exactly eight. not seven. not nine
     private val ID = Regex("[a-z0-9]{8}")
     private const val BACKUP = "b"
 

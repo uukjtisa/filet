@@ -50,6 +50,7 @@ fun rangeSelect(
     // filter typed while the finger was down. Selecting the one row that is definitely there
     // beats guessing a range against a list that no longer matches what was on screen.
     if (from < 0 || to < 0) return current + target
+    // people drag upwards too
     val lo = minOf(from, to)
     val hi = maxOf(from, to)
     return current + visible.subList(lo, hi + 1).toSet()
@@ -109,6 +110,7 @@ fun dragSelect(
     val from = order.indexOf(start)
     val to = order.indexOf(current)
     if (from < 0 || to < 0) return before
+    // everything between the two fingers
     val run = order.subList(minOf(from, to), maxOf(from, to) + 1)
     return if (adding) before + run else before - run.toSet()
 }

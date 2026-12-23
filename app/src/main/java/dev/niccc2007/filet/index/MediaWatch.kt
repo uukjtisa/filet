@@ -73,6 +73,7 @@ class MediaWatch(
         release?.cancel()
         val at = System.currentTimeMillis()
         release = scope.launch {
+            // stay awake till the window closes
             delay(ListenWindow.releaseAt(at, minutes) - at)
             stop()
         }
@@ -155,6 +156,7 @@ class MediaWatch(
         // delta rather than in neither.
         val gens = MediaChanges.generations(context)
         val rows = kotlinx.coroutines.withContext(Dispatchers.IO) { MediaChanges.everything(context) }
+        // what did we miss
         val added = runCatching {
             index.seed(local, rows.map { SeedEntry(VPath.of("local", it.osPath), it.isDir, it.size, it.mtime) })
         }.getOrDefault(0)

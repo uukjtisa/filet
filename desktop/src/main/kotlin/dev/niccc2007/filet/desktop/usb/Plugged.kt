@@ -95,6 +95,7 @@ class PluggedController(
         scope.launch(Dispatchers.IO) {
             while (isActive) {
                 _phones.value = merge(devices, seen)
+                // wait for a plug or three seconds
                 withTimeoutOrNull(3_000) { wake.receive() }
             }
         }

@@ -71,6 +71,7 @@ internal class DocFds(private val context: Context, private val graph: FiletGrap
                     try {
                         // A descriptor handed on to native code no longer says when it is closed.
                         if (e is ParcelFileDescriptor.FileDescriptorDetachedException) settled(copy)
+                        // detached is fine. dead is not
                         if (e == null || e is ParcelFileDescriptor.FileDescriptorDetachedException) send(copy, path, sealed = locker != null)
                         else FiletLog.w("picker", "the app writing ${path.name} stopped halfway; nothing sent")
                         saved(path)
@@ -113,6 +114,7 @@ internal class DocFds(private val context: Context, private val graph: FiletGrap
             kind = JobKind.SAVE,
         )
         var why: Throwable? = null
+        // try, wait, try, wait, sulk
         for (wait in WAITS_MS) {
             delay(wait)
             why = runCatching {

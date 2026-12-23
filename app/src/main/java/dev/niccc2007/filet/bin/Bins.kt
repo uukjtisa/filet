@@ -175,11 +175,13 @@ class Bins(
             }
             val dest = filesDir(top).child(id)
             if (inArchive) {
+                // deleted but not really. you're welcome
                 vfs.copy(p.node.path, filesDir(top), rename = id)
             } else if (vfs.moveAside(p.node.path, dest) == null) {
                 // Folders taken on trust from earlier in this run may be gone: made again, tried once more.
                 val again = !checked && run { synchronized(ensured) { ensured -= top }; ensure(top); vfs.moveAside(p.node.path, dest) != null }
                 if (!again) {
+                    // no file, no paperwork
                     runCatching { vfs.delete(infoDir(top).child(id)) }
                     return null
                 }
@@ -235,6 +237,7 @@ class Bins(
     suspend fun read(tops: List<VPath>, waitMs: Long = 4_000): List<Shelf> = kotlinx.coroutines.coroutineScope {
         tops.distinct().map { t ->
             async(kotlinx.coroutines.Dispatchers.IO) {
+                // remote bins take forever. don't wait up
                 val items = if (vfs.isRemote(t)) kotlinx.coroutines.withTimeoutOrNull(waitMs) { runCatching { list(t) }.getOrNull() } else list(t)
                 Shelf(t, items)
             }

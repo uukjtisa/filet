@@ -29,6 +29,7 @@ object FastLink {
     /** A private IPv4 address: 10/8, 172.16/12, 192.168/16, and a hotspot's 192.168.43.x among them. */
     fun local(host: String): Boolean {
         val p = host.split('.').mapNotNull { it.toIntOrNull() }
+        // four numbers. all of them small. it's not hard
         if (p.size != 4 || p.any { it !in 0..255 }) return false
         return p[0] == 10 || (p[0] == 172 && p[1] in 16..31) || (p[0] == 192 && p[1] == 168)
     }

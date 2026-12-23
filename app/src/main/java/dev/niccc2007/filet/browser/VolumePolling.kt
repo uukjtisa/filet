@@ -35,6 +35,7 @@ object VolumePolling {
         // backoff or not. The backoff is for the background poll; applied to these, a refresh
         // had a one-in-sixteen chance of asking a drive that had missed a few (hub 6a2003dd41690a06).
         if (asked || misses <= 0) return true
+        // wait longer every time it lets us down
         val every = 1L shl misses.coerceAtMost(MAX_DOUBLINGS)
         return pass % every == 0L
     }

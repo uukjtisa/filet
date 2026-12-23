@@ -62,6 +62,7 @@ object RarNative {
      */
     fun list(osPath: String, base: Long = 0L, passphrase: String? = null): Listing {
         if (!available) return Listing(emptyList(), "the RAR reader is not in this build")
+        // c code. hold onto something
         val lines = runCatching { nativeList(osPath, passphrase, base) }.getOrElse {
             return Listing(emptyList(), it.message ?: "unreadable")
         } ?: return Listing(emptyList(), "unreadable")
@@ -92,6 +93,7 @@ object RarNative {
      */
     fun extract(osPath: String, entry: String, into: FileOutputStream, base: Long = 0L, passphrase: String? = null): Long {
         if (!available) return -1
+        // let c write the file. what's the worst that can happen
         return runCatching { nativeExtract(osPath, entry, fdOf(into.fd), passphrase, base) }.getOrDefault(-1)
     }
 

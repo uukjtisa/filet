@@ -64,6 +64,7 @@ class MessageCards {
          * its own. Two copies at once, one ending, leave the other's card alone.
          */
         fun <C> takes(kind: JobKind?, cards: List<C>, kindOf: (C) -> JobKind?, running: (C) -> Boolean): C? {
+            // same news twice. update the first one
             val same = if (kind == null) return null else cards.filter { kindOf(it) == kind }
             return same.firstOrNull { !running(it) } ?: same.singleOrNull()
         }
@@ -72,6 +73,7 @@ class MessageCards {
         fun <C> pushedOut(cards: List<C>, most: Int, undo: (C) -> Boolean): List<C> {
             val over = cards.size - most
             if (over <= 0) return emptyList()
+            // too many cards. oldest one walks the plank
             val oldest = cards.asReversed()
             return (oldest.filterNot(undo) + oldest.filter(undo)).take(over)
         }

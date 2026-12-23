@@ -44,6 +44,7 @@ internal object ZipPatch {
 
     class Refused(why: String) : IllegalStateException(why)
 
+    // zip magic. old as dirt
     private const val LOCAL = 0x04034b50L
     private const val CENTRAL = 0x02014b50L
     private const val END = 0x06054b50L
@@ -111,6 +112,7 @@ internal object ZipPatch {
                     inflater.setInput(raw)
                     val out = ByteArrayOutputStream(e.size.toInt().coerceAtLeast(64))
                     val buf = ByteArray(64 * 1024)
+                    // inflate until it stops
                     while (!inflater.finished()) {
                         val n = inflater.inflate(buf)
                         if (n == 0 && (inflater.needsInput() || inflater.needsDictionary())) break
@@ -218,6 +220,7 @@ internal object ZipPatch {
         }
         ZipInputStream(ByteArrayInputStream(patched)).use { z ->
             val buf = ByteArray(64 * 1024)
+            // read it all again just to be sure
             while (z.nextEntry != null) while (z.read(buf) > 0) Unit
         }
     }

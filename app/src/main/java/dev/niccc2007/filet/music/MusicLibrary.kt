@@ -177,6 +177,7 @@ object MusicLibrary {
     /** What a genre's key starts with. */
     const val GENRE_KEY = "genre:"
 
+    // numbers for genres. the 90s were wild
     private val ID3V1_NUMBER = Regex("""^\(\d+\)\s*""")
 
     /** The albums of [songs] with two songs or more, by name. */
@@ -257,6 +258,7 @@ object MusicLibrary {
         }.sortedBy { MusicNames.sortKey(it.name) }
     }
 
+    // a to z or by year. both wrong
     fun sorted(albums: List<Album>, by: AlbumSort): List<Album> = when (by) {
         AlbumSort.NAME -> albums.sortedBy { MusicNames.sortKey(it.name) }
         AlbumSort.ARTIST -> albums.sortedWith(compareBy<Album> { MusicNames.sortKey(it.artist) }.then(NEWEST_FIRST))
@@ -319,5 +321,6 @@ object MusicLibrary {
     /** "Various Artists" and the short forms taggers write for it. */
     val VARIOUS_KEYS = setOf("variousartists", "variousartist", "various", "va")
     private const val VARIOUS_KEY = "variousartists"
+    // a separator so weird nobody has it in a title
     private const val SEP = "\u0000"
 }

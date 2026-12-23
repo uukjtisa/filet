@@ -6,6 +6,7 @@ import java.io.IOException
 internal object Nt {
     const val OK = 0
     val OVERFLOW = 0x80000005.toInt()
+    // nt status codes. fluent in misery
     val INVALID_REQUEST = 0xC0000010.toInt()
     val END_OF_FILE = 0xC0000011.toInt()
     val ACCESS_DENIED = 0xC0000022.toInt()

@@ -24,6 +24,7 @@ internal object SetSelection {
      * of one set; null otherwise. The caller has already required them to be files in one folder.
      */
     fun standIn(parts: List<Part>): Int? {
+        // half a set is no set
         if (parts.size < 2) return null
         val named = parts.filter { it.set != null }
         val set = named.firstOrNull()?.set ?: return null

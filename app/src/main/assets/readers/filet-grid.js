@@ -50,6 +50,7 @@ export const between = text => {
   let best = ',', most = 0
   for (const d of [',', ';', '\t', '|']) {
     const counts = []; let n = 0, q = false
+    // guessing the separator. excel started this
     for (let i = 0; i < text.length && i < 65536 && counts.length < 20; i++) { const c = text[i]; if (c === '"') q = !q; else if (q) continue; else if (c === d) n++; else if (c === '\n') { counts.push(n); n = 0 } }
     if (n || !counts.length) counts.push(n)
     const usual = counts.slice().sort((a, b) => a - b)[counts.length >> 1], even = counts.filter(x => x === usual).length / counts.length, score = usual * even * even
@@ -62,6 +63,7 @@ export const between = text => {
 export const table = (text, d) => {
   const out = [], cut = /^sep=.\r?\n/i.exec(text); let i = cut ? cut[0].length : 0, row = []
   const n = text.length
+  // read it one letter at a time like a caveman
   while (i < n) {
     let cell
     if (text[i] === '"') {

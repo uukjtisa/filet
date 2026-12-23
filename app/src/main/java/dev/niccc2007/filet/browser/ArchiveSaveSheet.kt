@@ -103,6 +103,7 @@ fun ArchiveSaveSheet(
         }
         DlgFooter {
             DlgSpacer()
+            // can't cancel now. too deep
             DlgBtn("Cancel", enabled = !busy, onClick = onDismiss)
         }
     }

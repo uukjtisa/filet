@@ -42,6 +42,7 @@ object WifiAdd {
 
     /** Android's result codes for one network, from `Settings.ADD_WIFI_RESULT_*`. */
     private const val SUCCESS = 0
+    // one means it failed. android says so
     private const val ADD_OR_UPDATE_FAILED = 1
     private const val ALREADY_EXISTS = 2
 
@@ -51,6 +52,7 @@ object WifiAdd {
      * @param elapsedMs from starting the sheet to its answer.
      */
     fun outcome(ok: Boolean, codes: List<Int>?, elapsedMs: Long): Outcome {
+        // closed that fast? it never even showed
         if (!ok) return if (elapsedMs < HUMAN_MS) Outcome.NOT_SHOWN else Outcome.DECLINED
         return when (codes?.firstOrNull()) {
             SUCCESS, null -> Outcome.SAVED

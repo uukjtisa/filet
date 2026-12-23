@@ -17,6 +17,7 @@ package dev.niccc2007.filet.browser
 fun <T> List<T>.movedItem(from: Int, to: Int): List<T> {
     if (from !in indices || to !in indices || from == to) return this
     val out = toMutableList()
+    // take it out, shove it back in
     out.add(to, out.removeAt(from))
     return out
 }
@@ -36,6 +37,7 @@ fun slotFor(x: Float, centres: List<Float>): Int {
     if (centres.isEmpty()) return 0
     var best = 0
     var bestDistance = Float.MAX_VALUE
+    // closest slot wins
     for (i in centres.indices) {
         val d = kotlin.math.abs(centres[i] - x)
         if (d < bestDistance) {

@@ -54,6 +54,7 @@ class ApkFacts(private val vfs: Vfs, private val tools: ApkTools) : FactExtracto
         val prefixes = LinkedHashSet<String>()
         ZipFile(file).use { zip ->
             val entries = zip.entries()
+            // open the zip. look around. feel bad
             while (entries.hasMoreElements()) {
                 val entry = entries.nextElement()
                 val name = entry.name

@@ -13,6 +13,7 @@ import kotlinx.coroutines.ensureActive
  * is still enough to say it is bigger than a cap.
  */
 object BinMeasure {
+    // stop counting. it's a lot
     const val LIMIT = 200_000
 
     suspend fun of(vfs: Vfs, n: VNode, known: (VPath) -> Long?): Pair<Long, Int> {
@@ -26,6 +27,7 @@ object BinMeasure {
         while (stack.isNotEmpty() && files < LIMIT) {
             currentCoroutineContext().ensureActive()
             val d = stack.removeLast()
+            // folder says no. next
             val kids = runCatching { vfs.list(d) }.getOrNull() ?: continue
             for (k in kids) {
                 if (k.isDir) stack.addLast(k.path) else { bytes += k.size.coerceAtLeast(0); files++ }

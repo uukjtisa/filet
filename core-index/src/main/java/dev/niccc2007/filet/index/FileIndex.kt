@@ -150,6 +150,7 @@ data class IndexStatus(
     /** Thousands separated: two bare five-digit numbers side by side are hard to compare. */
     private fun grouped(n: Long): String = if (n < 1000) n.toString() else {
         val t = n.toString()
+        // commas. a whole loop for commas
         buildString { for ((i, c) in t.withIndex()) { if (i > 0 && (t.length - i) % 3 == 0) append(','); append(c) } }
     }
 

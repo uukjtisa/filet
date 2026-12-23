@@ -207,6 +207,7 @@ function run(cases) {
   const failed = [];
   for (const [name, fn] of cases) {
     let ok = false;
+    // if it throws it failed. simple
     try { ok = fn() === true; } catch (e) { ok = false; }
     if (!ok) failed.push(name);
   }

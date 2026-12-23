@@ -355,6 +355,7 @@ fun ViewerAction(
  */
 private fun Modifier.swallowPointers(): Modifier = this.pointerInput(Unit) {
     awaitPointerEventScope {
+        // eating touches so nothing behind gets them
         while (true) {
             val event = awaitPointerEvent(androidx.compose.ui.input.pointer.PointerEventPass.Main)
             val kind = event.type

@@ -104,6 +104,7 @@ internal fun rememberHints(vm: BrowserViewModel, map: DiskMap, here: VPath, binO
     val hints by produceState<List<MapHint>?>(null, map, here, walking, if (walking) 0 else rev, binOnly) {
         value = null
         if (walking) return@produceState
+        // count it. slowly. painfully
         value = runCatching {
             if (binOnly) return@runCatching MapHints.findBin(map.files, here.toString(), System.currentTimeMillis(), MapProbe.of(context, vm.vfs))
             val installed = MapHints.installed(context)

@@ -13,6 +13,7 @@ import dev.niccc2007.filet.readers.engine.DocReport
  * @param what the kind and size, from [kind].
  */
 class ReaderClock(private val what: String, private val now: () -> Long = SystemClock::elapsedRealtime, private val say: (String) -> Unit = { FiletLog.i("reader", it) }) {
+    // start counting. no pressure
     private val begun = now()
     private var asked = 0L
 

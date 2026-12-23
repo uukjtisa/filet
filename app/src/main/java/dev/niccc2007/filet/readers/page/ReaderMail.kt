@@ -93,6 +93,7 @@ object ReaderMail {
         )
     }
 
+    // 1000 boxes max. it's a selection not a painting
     private const val MOST_BOXES = 1_000
 
     /** What is selected, as it came out of the page: any text, but text only, and no more than [MOST_PICKED] of it. */
@@ -154,6 +155,7 @@ class MailLimit(private val perSecond: Int = 60, private val charsPerSecond: Int
 
     @Synchronized
     fun take(length: Int, nowMs: Long): Boolean {
+        // the page talks too much. count the words
         while (taken.isNotEmpty() && nowMs - taken.first().first >= 1_000) chars -= taken.removeFirst().second
         if (taken.size >= perSecond || chars + length > charsPerSecond) return false
         taken.addLast(nowMs to length)

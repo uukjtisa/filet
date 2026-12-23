@@ -11,6 +11,7 @@ import android.graphics.Matrix
  */
 internal fun Bitmap.upright(orientation: Int): Bitmap {
     val t = JpegOrientation.transformOf(orientation)
+    // already upright. a rare good citizen
     if (!t.mirrored && t.degreesClockwise == 0) return this
     // Mirror first, then turn: the order the orientation values are defined in. The other order
     // gives the right answer for six of the eight values and swaps the two diagonal mirrors.
@@ -18,6 +19,7 @@ internal fun Bitmap.upright(orientation: Int): Bitmap {
     if (t.mirrored) m.postScale(-1f, 1f)
     if (t.degreesClockwise != 0) m.postRotate(t.degreesClockwise.toFloat())
     val out = Bitmap.createBitmap(this, 0, 0, width, height, m, true)
+    // free the crooked one
     if (out !== this) recycle()
     return out
 }

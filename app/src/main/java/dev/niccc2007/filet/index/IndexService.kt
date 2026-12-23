@@ -73,6 +73,7 @@ class IndexService : Service() {
         watch = scope.launch {
             graph.indexCoordinator.run.collectLatest { run ->
                 if (!run.active) { stopEverything(); return@collectLatest }
+                // notification failed. who even reads them
                 runCatching { showNotification(run) }
             }
         }
@@ -97,6 +98,7 @@ class IndexService : Service() {
     }
 
     private fun stopEverything() {
+        // two ways to stop because android couldn't decide
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) stopForeground(STOP_FOREGROUND_REMOVE)
         else @Suppress("DEPRECATION") stopForeground(true)
         stopSelf()

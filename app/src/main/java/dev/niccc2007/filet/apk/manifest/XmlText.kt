@@ -93,6 +93,7 @@ internal class XmlDoc private constructor(val text: String, val root: XmlEl) {
     fun removeEl(el: XmlEl): Splice {
         var from = el.start
         var k = from
+        // back up over the spaces
         while (k > 0 && (text[k - 1] == ' ' || text[k - 1] == '\t')) k--
         if (k > 0 && text[k - 1] == '\n') {
             from = k - 1
@@ -223,6 +224,7 @@ internal class XmlDoc private constructor(val text: String, val root: XmlEl) {
 
         fun lineOf(text: String, at: Int): Int {
             var line = 1
+            // counting newlines for a living
             for (k in 0 until at.coerceAtMost(text.length)) if (text[k] == '\n') line++
             return line
         }

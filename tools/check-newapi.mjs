@@ -77,6 +77,7 @@ if (process.argv.includes("--selftest")) {
 } else {
   let bad = 0;
   for (const f of kotlinFiles(SOURCE)) {
+    // java 21 methods crash old phones. learned that live
     for (const h of hitsIn(readFileSync(f, "utf8"))) {
       console.log(`${f.replace(/\\/g, "/")}:${h.line}: newer than minSdk; use ${h.fix}\n    ${h.at}`);
       bad++;

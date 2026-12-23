@@ -16,6 +16,7 @@ package dev.niccc2007.filet.remotes
  * for it at the prompt, so the password is never printed on the phone or left in a copied line.
  */
 object WindowsMount {
+    // a windows command. escape everything twice
     fun command(host: String, port: Int, code: String, pinned: Boolean, user: String? = null): String =
         "net use * \\\\$host@$port\\DavWWWRoot\\a\\$code" +
             (if (!user.isNullOrBlank()) " * /user:$user" else "") +

@@ -56,6 +56,7 @@ internal class WindowHost(
         _shown.value = Shown(_shown.value.n + 1, up = false)
         resting?.cancel()
         resting = scope.launch {
+            // keep it warm in case they come right back
             delay(warmMs)
             if (WindowLife.rest(state, warmMs, warmMs) == WindowLife.Do.End) end()
         }

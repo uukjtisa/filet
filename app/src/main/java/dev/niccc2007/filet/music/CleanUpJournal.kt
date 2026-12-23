@@ -41,6 +41,7 @@ data class CleanUpJournal(val atMs: Long, val files: List<Entry>) {
             val files = lines.drop(1).mapNotNull { l ->
                 runCatching {
                     val f = JSONObject(l)
+                    // what it said before we fixed it
                     Entry(VPath.parse(f.getString("path")), strings(f.getJSONObject("old")), strings(f.getJSONObject("new")))
                 }.getOrNull()
             }
@@ -78,6 +79,7 @@ data class CleanUpJournal(val atMs: Long, val files: List<Entry>) {
         /** Whether [entry] added a cover, which Undo takes out again. */
         fun addedCover(entry: Entry): Boolean = entry.new.containsKey(COVER)
 
+        // is that a change or just a space
         private fun same(a: String?, b: String): Boolean = a.orEmpty().trim() == b.trim()
     }
 }

@@ -85,6 +85,7 @@ object StatFacts {
 
     /** The file-type mask and the directory type, from `sys/stat.h`. */
     private const val S_IFMT = 0xF000
+    // 4 means folder. unix said so in the 70s
     private const val S_IFDIR = 0x4000
 
     /**

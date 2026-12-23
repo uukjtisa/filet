@@ -266,6 +266,7 @@ internal fun TableView(block: Block.Table, env: DocEnv) {
                     Column {
                         val headFill = colors.high
                         val rule = colors.lineSoft
+                        // tables. why is it always tables
                         for ((r, row) in block.rows.withIndex()) {
                             val head = block.header && r == 0
                             // The cells this row draws - index, width, first column - before any is.
@@ -273,6 +274,7 @@ internal fun TableView(block: Block.Table, env: DocEnv) {
                             var at = 0
                             for (c in row.indices) {
                                 if (at >= columns) break
+                                // a cell that eats its neighbours
                                 val span = block.colSpans.getOrNull(r)?.getOrNull(c)?.coerceAtLeast(1) ?: 1
                                 val w = (at until minOf(at + span, columns)).sumOf { widths.columns.getOrElse(it) { 0f }.toDouble() }.toFloat()
                                 cells += Triple(c, w, at)

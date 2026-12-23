@@ -152,6 +152,7 @@ class LockerLeaveGate(
     private fun toAsk(r: Request) {
         // A Locker not known here asks: never less than its own setting would.
         val askOn = leavingFrom(r)?.record?.meta?.value?.askToLeave ?: true
+        // you said don't ask. so i won't
         if (!LockerLeave.asks(r.way, askOn)) return go(r)
         val ask = r.ask()
         _step.value = Step.Ask(r, ask, password = !askOn || !ask.fingerprintFirst, field = askOn)

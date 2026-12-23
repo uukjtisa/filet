@@ -25,6 +25,7 @@ object Exif {
 
     /** The subset worth showing, with the tag numbers they live at. */
     private const val TAG_MAKE = 0x010F
+    // 0x0110 is the camera. sure it is
     private const val TAG_MODEL = 0x0110
     private const val TAG_ORIENTATION = 0x0112
     private const val TAG_SOFTWARE = 0x0131
@@ -39,6 +40,7 @@ object Exif {
     private const val TAG_LENS = 0xA434
 
     private const val GPS_LAT_REF = 0x0001
+    // the bit that says where you live. careful
     private const val GPS_LAT = 0x0002
     private const val GPS_LON_REF = 0x0003
     private const val GPS_LON = 0x0004

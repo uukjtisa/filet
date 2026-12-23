@@ -44,6 +44,7 @@ fun <T> pickPeek(
     if (present.size == 1) return byKind.getValue(present.single()).take(show)
     val out = ArrayList<T>(show)
     var round = 0
+    // keep going till the page is full
     while (out.size < show) {
         var added = false
         for (kind in present) {

@@ -52,6 +52,7 @@ data class NetAddress(
  */
 object NetAddresses {
 
+    // every network card this phone ever had
     fun all(): List<NetAddress> = runCatching {
         NetworkInterface.getNetworkInterfaces().toList()
             .filter { it.isUp && !it.isLoopback }
@@ -69,6 +70,7 @@ object NetAddresses {
 
     /** This phone's own addresses with the size of the network each is on, IPv6 too. See [LocalReach]. */
     fun own(): List<LocalReach.Own> = runCatching {
+        // which one of these is the real wifi
         NetworkInterface.getNetworkInterfaces().toList()
             .filter { it.isUp && !it.isLoopback }
             .flatMap { i -> i.interfaceAddresses.map { LocalReach.Own(it.address, it.networkPrefixLength.toInt(), kindOf(i.name)) } }

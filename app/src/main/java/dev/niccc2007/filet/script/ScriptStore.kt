@@ -95,6 +95,7 @@ class ScriptStore(
             runCatching {
                 val source = files.read(f)
                 val name = ScriptPermissions.parse(source).first
+                // a script with no name. no
                 if (name.isEmpty()) return@runCatching
                 val next = ScriptNames.unique(ScriptNames.fileName(name), taken - id)
                 val target = files.scriptFile(next)

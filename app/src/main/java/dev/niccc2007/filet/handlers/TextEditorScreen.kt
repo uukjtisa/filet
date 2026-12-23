@@ -420,6 +420,7 @@ private fun WholeTextEditor(vm: BrowserViewModel, node: VNode, startRendered: Bo
         history.push(e, android.os.SystemClock.uptimeMillis())
         put(ed, e)
         val l = line.coerceIn(0, (ed.lineCount - 1).coerceAtLeast(0))
+        // the line is shorter now. don't fall off
         ed.setSelection(l, column.coerceAtMost(runCatching { ed.text.getColumnCount(l) }.getOrDefault(0)))
         ed.post { ed.scrollToLine(top) }
         sync()
@@ -828,6 +829,7 @@ private fun WholeTextEditor(vm: BrowserViewModel, node: VNode, startRendered: Bo
                         loadKids = { folder ->
                             scope.launch {
                                 val kids = withContext(Dispatchers.IO) {
+                                    // autocomplete for people who type paths. all two of them
                                     runCatching { dev.niccc2007.filet.vfs.VPath.parse(folder).let { vm.vfs.list(it) } }.getOrNull()
                                 }
                                 pathKids[folder] = kids?.map { it.name to it.isDir }.orEmpty()

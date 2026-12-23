@@ -45,6 +45,7 @@ class EditHistory<E : Any>(
         get() {
             var n = 0
             var at: Node<E>? = current
+            // walk back through your mistakes
             while (at != null && at !== root) {
                 n++
                 at = at.parent
@@ -122,6 +123,7 @@ data class TextEdit(val start: Int, val removed: String, val inserted: String, v
          * does. A paste is always a step of its own.
          */
         fun merge(older: TextEdit, newer: TextEdit): TextEdit? {
+            // not typing. don't glue it together
             if (!older.typed || !newer.typed) return null
             // Typing on.
             if (older.removed.isEmpty() && newer.removed.isEmpty() && newer.start == older.start + older.inserted.length) {

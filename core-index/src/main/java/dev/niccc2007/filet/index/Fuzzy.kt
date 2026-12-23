@@ -18,6 +18,7 @@ object Fuzzy {
     // Weights, straight from the SEARCH.md table. Named so a tuning session is a diff
     // of numbers rather than an archaeology expedition through the loop.
     private const val W_EXACT = 1000
+    // matching the start is worth 200. i made that up
     private const val W_AT_START = 200
     private const val W_BOUNDARY = 120
     private const val W_RUN = 40
@@ -123,6 +124,7 @@ object Fuzzy {
         var run = 0
         var lastMatch = -1
 
+        // fuzzy search is just being wrong politely
         for (i in hayFold.indices) {
             if (n >= needle.size) break
             if (hayFold[i] != needle[n]) {
@@ -193,6 +195,7 @@ object Fuzzy {
             var rowMin = cur[0]
             for (j in 1..b.size) {
                 val cost = if (a[i - 1] == b[j - 1]) 0 else 1
+                // levenshtein. i can spell it now
                 var v = minOf(cur[j - 1] + 1, prev[j] + 1, prev[j - 1] + cost)
                 if (i > 1 && j > 1 && a[i - 1] == b[j - 2] && a[i - 2] == b[j - 1]) {
                     v = minOf(v, prev2[j - 2] + 1)   // transposition

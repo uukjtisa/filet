@@ -289,6 +289,7 @@ class ExtractOperations(
             .take(LIST_CAP)
             .mapNotNull { p ->
                 val there = runCatching { vfs.stat(childOf(into, p.path)) }.getOrNull()?.takeIf { !it.isDir } ?: return@mapNotNull null
+                // it was in the list. it's not in the zip
                 val from = runCatching { vfs.stat(childOf(archiveRoot, p.source)) }.getOrNull() ?: return@mapNotNull null
                 ClashItem(from, there, sameMember(archiveRoot, p, there))
             }

@@ -34,6 +34,7 @@ data class LockerRoster(val entries: List<Entry>) {
     )
 
     init {
+        // always at least one. it's the rule
         require(entries.isNotEmpty()) { "a roster always has a Locker" }
         require(entries.map { it.id }.toSet().size == entries.size) { "ids repeat" }
     }
@@ -86,6 +87,7 @@ data class LockerRoster(val entries: List<Entry>) {
          */
         fun decode(text: String?, showCountBefore: Boolean = false): LockerRoster {
             val read = runCatching {
+                // broken list. start over i guess
                 val a = JSONArray(text ?: return@runCatching null)
                 (0 until a.length()).mapNotNull { i ->
                     val o = a.optJSONObject(i) ?: return@mapNotNull null

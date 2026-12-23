@@ -65,6 +65,7 @@ export function check(services) {
       continue;
     }
     const timed = types.filter((t) => TIMED.has(t));
+    // android kills you if you forget this one
     if (timed.length && !/override\s+fun\s+onTimeout\s*\(/.test(source)) {
       problems.push(
         `${name} runs as ${timed.join(", ")} and does not override onTimeout - ` +

@@ -56,6 +56,7 @@ class MusicBrainz(
      */
     private suspend fun search(url: String, title: String, artist: String): List<MusicFill.Match> {
         val text = gate.pass { fetch(url) } ?: return emptyList()
+        // musicbrainz gave us fifty answers. pick
         return runCatching { MusicFill.ranked(text, title, artist) }.getOrDefault(emptyList())
     }
 
@@ -175,6 +176,7 @@ class MusicBrainz(
             kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
                 runCatching {
                     val conn = (URL(url).openConnection() as HttpURLConnection).apply {
+                        // 15 seconds for a hobby server. be kind
                         connectTimeout = 15_000
                         readTimeout = 20_000
                         setRequestProperty("User-Agent", USER_AGENT)

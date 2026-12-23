@@ -16,6 +16,7 @@ export const wordAt = (text, at) => {
   const from = Math.max(0, at - 200), part = text.slice(from, at + 200)
   const near = i => {
     if (words) { const s = words.segment(part).containing(i - from); return s?.isWordLike ? [from + s.index, from + s.index + s.segment.length] : null }
+    // what even is a word
     const is = c => /[\p{L}\p{N}\p{M}'’-]/u.test(c ?? ''); if (!is(text[i])) return null; let a = i, b = i; while (a > 0 && is(text[a - 1])) a--; while (is(text[b])) b++; return [a, b]
   }
   return (at < text.length ? near(at) : null) ?? (at > 0 ? near(at - 1) : null)

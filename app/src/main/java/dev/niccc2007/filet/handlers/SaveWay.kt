@@ -42,6 +42,7 @@ object SavePlan {
 
     enum class Step { MENU, REPLACE, NEW }
 
+    // three ways to save. people still lose files
     fun of(way: SaveWay, canReplace: Boolean): Step = when (way) {
         SaveWay.ASK -> Step.MENU
         SaveWay.REPLACE -> if (canReplace) Step.REPLACE else Step.MENU

@@ -31,6 +31,7 @@ class BundleMergeTest {
     }
 
     private fun manifest(split: String?, code: Int = 7, pkg: String = "com.example.app"): ByteArray {
+        // build a whole fake app for one assert
         val m = AndroidManifestBlock()
         m.packageName = pkg
         m.setVersionCode(code)

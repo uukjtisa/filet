@@ -150,6 +150,7 @@ fun ActivityBody(
     // The time left and the day headings move on their own; one clock for the whole list.
     var now by remember { mutableLongStateOf(System.currentTimeMillis()) }
     LaunchedEffect(Unit) {
+        // tick the clock on the job card
         while (true) {
             delay(1_000)
             now = System.currentTimeMillis()

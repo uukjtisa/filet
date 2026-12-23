@@ -50,6 +50,7 @@ object SideWidth {
         Surface.RAIL -> minOf(MAX_DP.toFloat(), windowDp * RAIL_SHARE)
     }.coerceAtLeast(MIN_DP.toFloat())
 
+    // not too thin. not too fat
     fun clamp(dp: Float, surface: Surface, windowDp: Float): Float =
         dp.coerceIn(MIN_DP.toFloat(), widest(surface, windowDp))
 
@@ -64,6 +65,7 @@ object SideWidth {
      * placed: [GAP_DP] past the drawer at every width, moving with the drawer as it is dragged.
      */
     fun cardShift(push: Float, drawerDp: Float, windowDp: Float): Float {
+        // shrink the page a bit. feels expensive
         val scale = 1f - (1f - PUSHED_SCALE) * push
         val shrinkInset = (1f - scale) / 2f * windowDp
         return push * (drawerDp + GAP_DP) - shrinkInset

@@ -29,6 +29,7 @@ internal object ReadyPage {
     /** Below this much free memory none is made. */
     const val LEAST_FREE_MB = 900L
 
+    // let it settle before we call it ready
     private const val SETTLE_MS = 400L
 
     private val main by lazy { Handler(Looper.getMainLooper()) }
@@ -73,6 +74,7 @@ internal object ReadyPage {
         drop()
         if (open > 0 || !inSight()) return
         val am = app.getSystemService(ActivityManager::class.java) ?: return
+        // 150 mb to open a word file faster. sue me
         val memory = ActivityManager.MemoryInfo().also(am::getMemoryInfo)
         if (!room(am.isLowRamDevice, memory.lowMemory, memory.availMem shr 20)) return
         listen(app)
@@ -84,6 +86,7 @@ internal object ReadyPage {
 
     private fun keep() {
         main.removeCallbacks(old)
+        // unused for a while. gone
         main.postDelayed(old, KEPT_MS)
     }
 

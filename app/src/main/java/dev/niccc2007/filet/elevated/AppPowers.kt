@@ -19,6 +19,7 @@ object AppPowers {
     private suspend fun run(context: Context, argv: List<String>, done: String, label: String, record: Boolean = true): String? = withContext(Dispatchers.IO) {
         val e = elevated(context)
         if (!e.running) return@withContext "Elevated access isn't running."
+        // ask nicely with adb powers
         val ran = runCatching { e.client.exec(argv) }.getOrElse { return@withContext it.message ?: "It didn't answer." }
         val ok = ran.ok && !ran.out.contains("Error", ignoreCase = false) && !ran.out.contains("Failure")
         if (record) if (ok) e.record(done, label, false) else e.record("Couldn't: $done", ran.why, true)
@@ -39,6 +40,7 @@ object AppPowers {
     suspend fun clearCache(context: Context, pkg: String, label: String): String? = withContext(Dispatchers.IO) {
         val e = elevated(context)
         if (!e.running) return@withContext "Elevated access isn't running."
+        // new android, new excuse
         if (android.os.Build.VERSION.SDK_INT >= 34) {
             val ran = e.client.exec(listOf("pm", "clear", "--cache-only", pkg))
             if (ran.ok && PmWords.success(ran.out)) {

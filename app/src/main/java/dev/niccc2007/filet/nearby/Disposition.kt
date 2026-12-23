@@ -18,6 +18,7 @@ internal object Disposition {
     fun attachment(name: String): String {
         val ascii = buildString {
             var i = 0
+            // quotes inside quotes inside a header
             while (i < name.length) {
                 val cp = name.codePointAt(i)
                 append(if (cp in 0x20..0x7E && cp != '"'.code && cp != '\\'.code) cp.toChar() else '_')
@@ -26,6 +27,7 @@ internal object Disposition {
         }
         if (ascii == name) return "attachment; filename=\"$name\""
         val encoded = buildString {
+            // non-ascii in a http header. bold
             for (b in name.toByteArray(Charsets.UTF_8)) {
                 val c = b.toInt() and 0xFF
                 val ch = c.toChar()

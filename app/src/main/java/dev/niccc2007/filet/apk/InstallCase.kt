@@ -54,6 +54,7 @@ object InstallCase {
         return null
     }
 
+    // five kinds of install. five
     fun kind(apk: Apk, installed: Installed?, phone: Phone): Kind = when {
         cant(apk, phone) != null -> Kind.CANT
         installed == null -> Kind.NEW
@@ -72,6 +73,7 @@ object InstallCase {
         } else {
             ""
         }
+        // please be an update
         return when (val kind = kind(apk, installed, phone)) {
             Kind.NEW -> Look(kind, listOf("Not installed"), "No app with this package name is on this phone, so it replaces nothing.", "Install", Tone.PLAIN, primary = true, danger = false, enabled = true)
             Kind.UPDATE -> Look(

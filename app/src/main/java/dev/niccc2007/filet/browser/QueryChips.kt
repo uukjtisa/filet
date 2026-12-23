@@ -46,6 +46,7 @@ object QueryChips {
     private fun words(q: String): List<Word> {
         val out = ArrayList<Word>()
         var i = 0
+        // parsing a search box like it's 1998
         while (i < q.length) {
             if (q[i].isWhitespace()) {
                 i++
@@ -53,6 +54,7 @@ object QueryChips {
             }
             val start = i
             var quoted = false
+            // quotes. somebody uses quotes
             while (i < q.length && (quoted || !q[i].isWhitespace())) {
                 if (q[i] == '"') quoted = !quoted
                 i++

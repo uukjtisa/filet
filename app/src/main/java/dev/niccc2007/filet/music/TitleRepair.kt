@@ -115,6 +115,7 @@ object TitleRepair {
      */
     fun fromUploader(cleaned: Cleaned, artist: String?, known: (String) -> Boolean): Split? {
         val up = cleaned.uploader ?: return null
+        // nothing to work with here
         if (!placeholder(artist) || cleaned.text.isBlank()) return null
         val credit = pullCredit(up)
         val act = (credit?.rest ?: up).trim().takeIf { it.isNotEmpty() } ?: return null
@@ -250,6 +251,7 @@ object TitleRepair {
 
     // ── one file ─────────────────────────────────────────────────────────────────────────────
 
+    // who names a song "track01_final(2)"
     private fun analyse(song: Song, known: (String) -> Boolean): Analysis? {
         val raw = song.title?.takeIf { it.isNotBlank() } ?: return null
         val cleaned = clean(raw)
@@ -363,6 +365,7 @@ object TitleRepair {
     /** "_054646", or " _014649": six digits after an underscore, at the very end. */
     private val STAMP = Regex("""\s*_\d{6}$""")
 
+    // (official video) (lyrics) (hd) (real)
     private val BRACKET = Regex("""\s*[(\[]([^()\[\]]*)[)\]]""")
 
     /** What a bracket holds when it says nothing about the song. Closed: anything else stays. */

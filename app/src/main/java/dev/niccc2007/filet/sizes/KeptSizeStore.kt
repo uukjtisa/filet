@@ -86,6 +86,7 @@ class KeptSizeStore(
     /** Everything kept is forgotten: the store and the file. */
     fun clear() {
         synchronized(this) {
+            // forget everything. start clean
             for (root in inner.tops()) inner.remove(root)
             changed.clear()
             gone.clear()

@@ -22,6 +22,7 @@ const columns = o => { if (o.parted) return; o.parted = true; const all = []; le
   for (const r of o.runs) { if (r.line === was) continue; was = r.line; const c = { dx: r.dx, dy: r.dy, h: r.h, lo: 1e9, hi: -1e9, top: 1e9, end: -1e9, line: r.line }; for (const q of r.line) { const a = q.x * q.dx + q.y * q.dy, b = q.y * q.dx - q.x * q.dy; c.lo = Math.min(c.lo, a); c.hi = Math.max(c.hi, a + q.wide); c.top = Math.min(c.top, b - q.over); c.end = Math.max(c.end, b + q.under) } all.push(c) }
   const way = (a, b) => Math.abs(a.dx - b.dx) < .01 && Math.abs(a.dy - b.dy) < .01, level = (a, b) => way(a, b) && Math.min(a.end, b.end) - Math.max(a.top, b.top) > .5 * Math.min(a.end - a.top, b.end - b.top) && (a.hi <= b.lo + 1 || b.hi <= a.lo + 1)
   let c = null
+  // same row or not. took all evening
   for (let i = 0; i < all.length;) { const row = [all[i]]; while (i + row.length < all.length && level(row.at(-1), all[i + row.length])) row.push(all[i + row.length]); i += row.length
     if (row.length > 1) { row.sort((a, b) => a.lo - b.lo); row.forEach((q, n) => { q.line.column = { lo: n ? q.lo : -1e9, hi: n < row.length - 1 ? row[n + 1].lo - 1 : 1e9 } }); c = null; continue }
     const q = row[0]; if (c && way(c, q) && (Math.abs(q.lo - c.lo) < 3 * q.h || Math.abs(q.hi - c.hi) < 3 * q.h)) { c.lo = Math.min(c.lo, q.lo); c.hi = Math.max(c.hi, q.hi) } else c = { dx: q.dx, dy: q.dy, lo: q.lo, hi: q.hi }

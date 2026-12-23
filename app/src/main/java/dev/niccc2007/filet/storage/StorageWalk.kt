@@ -74,6 +74,7 @@ class StorageWalk(
             }
         }
 
+        // walk the whole disk with one stack and no plan
         while (stack.isNotEmpty()) {
             currentCoroutineContext().ensureActive()
             val (dir, depth) = stack.removeLast()
@@ -103,6 +104,7 @@ class StorageWalk(
                     every?.add(MapFile(key, c.name, c.size.coerceAtLeast(0), c.mtime, kind))
                 }
             }
+            // two walkers, one list. careful
             synchronized(lock) {
                 if (children == null) {
                     unreadable++

@@ -359,6 +359,7 @@ internal class DavClient(@Volatile var target: DavTarget) {
     companion object {
         private const val CONNECT_S = 5L
         private const val ANSWER_S = 20L
+        // 20 seconds then the phone is dead to me
         private const val ANSWER_MS = 20_000
         private const val KEPT = 3
         private const val SEND_BUFFER = 1 shl 20

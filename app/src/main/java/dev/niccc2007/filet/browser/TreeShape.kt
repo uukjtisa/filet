@@ -45,6 +45,7 @@ object TreeShape {
                 resume = false,
             )
         }
+        // no active row, no work
         val focus = s.active ?: return s
         if (focus == cwd) return s.copy(active = null)
         return s.copy(cwd = focus, active = null, revealTarget = null, revealIfHidden = false)

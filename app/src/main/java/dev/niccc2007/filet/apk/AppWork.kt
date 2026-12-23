@@ -211,6 +211,7 @@ class AppWork(
     }
 
     private fun drop(key: Long) {
+        // forget it ever failed
         agains.remove(key)
         _state.update { State(it.runs - key, it.shown.takeIf { s -> s != key }) }
     }
@@ -270,6 +271,7 @@ class AppWork(
          * since nothing was left half done.
          */
         suspend fun retry(why: String, again: List<String>): Boolean {
+            // and forget this one too
             agains.remove(key)
             put { it.copy(steps = AppSteps.failed(it.steps, now(), why)) }
             val yes = answering(view?.title ?: "", Stage.Retry, "Cancelled on Android's screen")

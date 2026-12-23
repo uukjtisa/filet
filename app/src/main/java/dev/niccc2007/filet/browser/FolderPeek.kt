@@ -58,6 +58,7 @@ class FolderPeek(private val vfs: Vfs) {
      */
     data class Item(val node: VNode, val kind: PeekKind, val full: Boolean? = null)
 
+    // remember the inside of every folder ever
     private val cache = ConcurrentHashMap<String, Peek>()
     private val gate = Semaphore(AT_ONCE)
 
@@ -68,6 +69,7 @@ class FolderPeek(private val vfs: Vfs) {
         cache[k]?.let { return it }
         val found = gate.withPermit {
             withContext(Dispatchers.IO) {
+                // just a peek. swear
                 runCatching {
                     val listing = vfs.list(path)
                     // Hidden entries count towards "not empty" but are never drawn: a .nomedia

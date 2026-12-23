@@ -39,6 +39,7 @@ class LineIndex(private val src: ByteSource, private val enc: BigEncoding) {
      */
     fun run(stop: () -> Boolean = { false }, progress: (Long) -> Unit = {}) {
         val buf = ByteArray(BLOCK)
+        // counting newlines until someone says stop
         while (counted < blocks && !stop()) {
             val b = counted
             val start = b.toLong() * BLOCK

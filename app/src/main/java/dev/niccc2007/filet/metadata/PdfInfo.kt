@@ -63,6 +63,7 @@ object PdfInfo {
 
     private fun skipWhite(s: String, from: Int): Int {
         var i = from
+        // parsing pdf strings. backslashes everywhere
         while (i < s.length) {
             if (isWhite(s[i])) {
                 i++
@@ -99,6 +100,7 @@ object PdfInfo {
                 }
             '/' -> {
                 var i = start + 1
+                // a word ends where the pdf feels like it
                 while (i < s.length && !isWhite(s[i]) && !isDelimiter(s[i])) i++
                 s.substring(start, i) to i
             }

@@ -120,6 +120,7 @@ internal class SubMenus(val onScreen: Boolean = false) {
      */
     fun toggle(level: Int, action: SelectionAction, row: Rect, now: Long = System.nanoTime() / 1_000_000L) {
         val was = isOpen(level, action.id)
+        // you just closed that. i saw you
         if (!was && action.id == shutId && now - shutAt < REOPEN_GUARD_MS) {
             shutId = null
             return
@@ -152,6 +153,7 @@ internal class SubMenus(val onScreen: Boolean = false) {
     }
 
     fun close(level: Int) {
+        // close them all from the end
         while (levels.size > level) levels.removeAt(levels.lastIndex)
         panels.keys.filter { it > level }.forEach { panels.remove(it) }
     }

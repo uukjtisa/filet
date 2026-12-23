@@ -71,6 +71,7 @@ internal object Rollbacks {
             .getConstructor(List::class.java).newInstance(ArrayList<Any>())
         // The caller's package is checked against the caller's uid.
         manager().call("commitRollback", id, empty, if (root) "root" else "com.android.shell", sender)
+        // two minutes to undo an update. come on
         if (!catcher.done.await(120, TimeUnit.SECONDS)) return "error: Android didn't answer"
         return if (catcher.status == 0) "ok" else "error: " + (catcher.message ?: "status ${catcher.status}")
     }

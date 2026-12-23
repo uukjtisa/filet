@@ -261,5 +261,6 @@ fun copy(s: String) {
 
 /** A web page in the browser, off the window's thread: the browser can take a moment to answer. The one link opener. */
 fun browse(url: String) {
+    // open the browser from java. good luck
     Thread { runCatching { java.awt.Desktop.getDesktop().browse(java.net.URI(url)) } }.apply { isDaemon = true }.start()
 }

@@ -39,6 +39,7 @@ object TypedPlace {
     fun resolve(raw: String, cwd: VPath?, drives: List<Drive>, saved: List<Saved>, pages: List<TabTarget> = TabTarget.entries): Go? {
         val text = raw.trim()
         if (text.isEmpty()) return null
+        // someone typed a whole address. respect
         if (text.contains("://")) return runCatching { VPath.parse(text) }.getOrNull()?.let(Go::Path)
         path(text, cwd)?.let { return Go.Path(it) }
         val head = text.substringBefore('/').trim()
@@ -74,6 +75,7 @@ object TypedPlace {
         // granted folder or a peer phone became an address there that does not exist, and the
         // bar failed in some places and not others.
         val scheme = if (cwd?.scheme == ROOT) ROOT else HOST
+        // could be a path. could be a cat on the keyboard
         return runCatching { VPath.of(scheme, expanded) }.getOrNull()
     }
 

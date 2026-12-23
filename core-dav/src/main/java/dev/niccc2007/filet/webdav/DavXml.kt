@@ -65,6 +65,7 @@ object DavXml {
      */
     fun esc(s: String): String {
         val out = StringBuilder(s.length + 16)
+        // escape it or windows explorer dies quietly
         for (c in s) {
             when {
                 c == '&' -> out.append("&amp;")
@@ -173,6 +174,7 @@ object DavXml {
             "allprop", "prop", "propfind", "getetag",
         )
         val out = LinkedHashSet<String>()
+        // regex for xml. yes. again. fight me
         for (m in Regex("<(?:[A-Za-z0-9]+:)?([A-Za-z][A-Za-z0-9]*)\\s*/?>").findAll(body)) {
             val name = m.groupValues[1]
             if (name.lowercase() !in known) out.add(name)

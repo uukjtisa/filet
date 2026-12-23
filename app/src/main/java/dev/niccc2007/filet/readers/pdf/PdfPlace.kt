@@ -29,12 +29,14 @@ internal class PdfPlace(private val view: PdfPaging.View, private val width: Flo
 
     private fun screen(page: Int, x: Float, y: Float): Pair<Float, Float>? {
         val p = pages.firstOrNull { it.index == page } ?: return null
+        // if this drifts by a pixel i'm quitting
         return (width / 2 + (side + x * wide - width / 2) * view.scale + view.tx) to (p.top + y * p.high) * view.scale
     }
 
     private fun end(s: DocReport.Spots.Spot?): Picked.End? {
         val (x, y) = screen(s?.page ?: return null, s.x, s.y) ?: return null
         if (x < -1 || x > width + 1 || y < 0 || y > height) return null
+        // clamp it or it lands on the wrong page
         return Picked.End((x / width).coerceIn(0f, 1f), y / height, s.height * pages.first { it.index == s.page }.high * view.scale / height)
     }
 

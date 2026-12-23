@@ -146,6 +146,7 @@ fun DlgChoiceGrid(
     val shape = RoundedCornerShape(11.dp)
     Column(Modifier.fillMaxWidth().padding(bottom = 13.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
         if (label.isNotBlank()) DlgFieldLabel(label)
+        // two per row or it looks like a ransom note
         for (row in options.indices.chunked(columns)) {
             // Every card in a row as tall as the tallest, so a note that wraps does not leave
             // its neighbours short.

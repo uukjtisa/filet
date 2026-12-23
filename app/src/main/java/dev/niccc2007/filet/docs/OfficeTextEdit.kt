@@ -168,6 +168,7 @@ internal object OfficeTextEdit {
      * [Result.Refused], never a document.
      */
     fun apply(xml: String, flavor: Flavor, edits: Map<Int, String>): Result {
+        // scan it. if it looks wrong, run
         val paragraphs = runCatching { scan(xml, flavor) }.getOrElse { return Result.Refused(-1, it.message ?: "Unreadable part.") }
         val byIndex = paragraphs.associateBy { it.index }
         val splices = ArrayList<Triple<Int, Int, String>>()
@@ -185,6 +186,7 @@ internal object OfficeTextEdit {
         // The check. Well-formed, and every paragraph says what it should.
         val parsed = runCatching { Ooxml.parse(written, DefaultHandler()) }
         if (parsed.isFailure) return Result.Refused(-1, "The edited text did not produce a valid document.")
+        // scan again because i trust nobody
         val after = runCatching { scan(written, flavor) }.getOrNull()
             ?: return Result.Refused(-1, "The edited text did not produce a valid document.")
         if (after.size != paragraphs.size) return Result.Refused(-1, "The edit changed the document's structure.")
@@ -206,6 +208,7 @@ internal object OfficeTextEdit {
     fun plan(p: Paragraph, wanted: String, flavor: Flavor): List<Triple<Int, Int, String>>? {
         val old = p.text
         var pre = 0
+        // same same same. different
         while (pre < old.length && pre < wanted.length && old[pre] == wanted[pre]) pre++
         var suf = 0
         while (suf < old.length - pre && suf < wanted.length - pre &&

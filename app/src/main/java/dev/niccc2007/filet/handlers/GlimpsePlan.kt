@@ -41,6 +41,7 @@ import kotlin.random.Random
 object GlimpsePlan {
 
     const val CLIPS = 5
+    // 1.2 seconds is all the attention you have
     const val CLIP_MS = 1_200L
 
     /** The stretch the clips come from, as fractions of the length. */

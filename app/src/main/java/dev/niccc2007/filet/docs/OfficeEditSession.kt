@@ -25,6 +25,7 @@ internal class OfficeEditSession private constructor(
      */
     fun save(edits: Map<String, Map<Int, String>>): Pair<ByteArray, Map<String, ByteArray>> {
         val replacements = LinkedHashMap<String, ByteArray>()
+        // look through every paragraph ever
         for (section in sections) {
             val mine = edits[section.entry]?.takeIf { it.isNotEmpty() } ?: continue
             when (val r = OfficeTextEdit.apply(section.xml, flavor, mine)) {
@@ -77,6 +78,7 @@ internal class OfficeEditSession private constructor(
 
         /** An XML declaration naming anything but UTF-8 is a part this would re-encode wrongly. */
         private fun isUtf8(xml: String): Boolean {
+            // utf-16 xml. who hurt you
             val decl = Regex("""^﻿?<\?xml[^>]*encoding=["']([^"']+)["']""").find(xml) ?: return true
             return decl.groupValues[1].replace("-", "").equals("utf8", ignoreCase = true)
         }

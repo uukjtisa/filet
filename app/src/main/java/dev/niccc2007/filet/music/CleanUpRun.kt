@@ -124,6 +124,7 @@ object CleanUpRun {
                         val bytes = online.cover(ref)
                         val mime = bytes?.let { dev.niccc2007.filet.metadata.Cover.sniff(it) }
                         if (bytes != null && mime != null) {
+                            // keep the old cover. they'll want it back
                             val old = runCatching { vm.metadata.cover(path) }.getOrNull()
                             when (val r = vm.metadata.putCover(path, dev.niccc2007.filet.metadata.Cover(mime, bytes = bytes))) {
                                 MetadataStore.Result.Ok -> {
@@ -311,6 +312,7 @@ object CleanUpRun {
         runCatching {
             val beside = dir.child("$JOURNAL.part")
             vfs.openWrite(beside).use { it.write(journal.encode().toByteArray()) }
+            // undo is over. burn the receipt
             runCatching { vfs.delete(dir.child(JOURNAL)) }
             vfs.rename(beside, JOURNAL)
         }

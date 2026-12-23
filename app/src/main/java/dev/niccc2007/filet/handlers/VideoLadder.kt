@@ -77,6 +77,7 @@ internal object VideoLadder {
      * stay in the line, because they are what a bug report needs.
      */
     fun failure(rung: VideoRung, what: Int, extra: Int): String {
+        // blame the right player at least
         val who = if (rung == VideoRung.PLATFORM) "The phone's player" else "Filet's player"
         val why = if (rung == VideoRung.PLATFORM) platformWhy(what, extra) else media3Why(what)
         return "$who could not play this video: $why (error $what/$extra)."
@@ -99,6 +100,7 @@ internal object VideoLadder {
 
     // MediaPlayer's what is nearly always 1 (unknown); its extra carries the reason.
     private fun platformWhy(what: Int, extra: Int): String = when {
+        // minus one thousand and four. very helpful
         extra == -1004 -> "the file could not be read"
         extra == -1007 -> "the file looks damaged"
         extra == -1010 -> "this format is not supported"

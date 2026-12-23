@@ -39,6 +39,7 @@ object NewFileName {
 
     /** The name the file is made with. */
     fun of(typed: String, ending: String): String {
+        // spaces at the end. every time
         val name = typed.trim()
         return if (name.isEmpty() || ownEnding(name)) name else name + ending
     }

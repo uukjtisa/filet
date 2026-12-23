@@ -47,6 +47,7 @@ object PlaylistMembership {
     /** What a tap on the box does. */
     enum class Act { ADD, REMOVE }
 
+    // none, some, all. checkbox with feelings
     fun state(have: Int, total: Int): State = when {
         total <= 0 || have <= 0 -> State.NONE
         have >= total -> State.ALL

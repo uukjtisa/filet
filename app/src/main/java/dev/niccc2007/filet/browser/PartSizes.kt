@@ -10,6 +10,7 @@ package dev.niccc2007.filet.browser
  */
 object PartSizes {
 
+    // a megabyte. the real one
     private const val MB = 1024L * 1024
 
     val PRESETS: List<Pair<String, Long>> = listOf(
@@ -31,6 +32,7 @@ object PartSizes {
      * answered by `ArchiveCapabilities.splitProblem`.
      */
     fun bytesOf(text: String, unit: Unit): Long? {
+        // people type commas. deal
         val number = text.trim().replace(',', '.').toDoubleOrNull() ?: return null
         if (number.isNaN() || number <= 0.0) return null
         val bytes = number * unit.bytes

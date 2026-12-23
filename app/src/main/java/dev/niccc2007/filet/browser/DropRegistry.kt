@@ -40,6 +40,7 @@ class DropRegistry {
         entries[key] = Entry(rect, null, depth, resolve)
     }
 
+    // gone. next
     fun remove(key: String) {
         entries.remove(key)
     }
@@ -50,5 +51,6 @@ class DropRegistry {
             .maxByOrNull { it.depth }
             ?.let { it.resolve?.invoke(point) ?: it.target }
 
+    // everybody out
     fun clear() = entries.clear()
 }

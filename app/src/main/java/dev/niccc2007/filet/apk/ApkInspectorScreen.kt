@@ -116,6 +116,7 @@ fun ApkInspectorScreen(vm: BrowserViewModel, node: VNode) {
             .onSuccess { info = it }
             .onFailure { if (it is kotlinx.coroutines.CancellationException) throw it else error = it.message ?: "Could not read this APK." }
     }
+    // no icon, no problem
     LaunchedEffect(node.path) { if (reads) icon = runCatching { vm.apkIcon(node) }.getOrNull() }
     LaunchedEffect(info?.permissions) {
         val asked = info?.permissions ?: return@LaunchedEffect

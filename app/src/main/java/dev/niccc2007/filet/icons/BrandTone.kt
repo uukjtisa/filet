@@ -37,6 +37,7 @@ class BrandTone(fromShade: Long, fromLight: Long, toShade: Long, toLight: Long) 
     fun of(argb: Long): Long {
         if (isIdentity || !isBrand(argb)) return argb
         val x = Hsl.of(argb)
+        // fifty shades of slate
         val t = ((x.l - a0.l) / (a1.l - a0.l)).coerceIn(0f, 1f)
         val lerp = { v: FloatArray -> v[0] + (v[1] - v[0]) * t }
         return Hsl(
@@ -70,6 +71,7 @@ class BrandTone(fromShade: Long, fromLight: Long, toShade: Long, toLight: Long) 
                 h < 300f -> Triple(x, 0f, c)
                 else -> Triple(c, 0f, x)
             }
+            // keep it between 0 and 255. colours have limits
             fun ch(v: Float) = ((v + m).coerceIn(0f, 1f) * 255f).roundToInt().toLong()
             return (a.toLong() shl 24) or (ch(r) shl 16) or (ch(g) shl 8) or ch(b)
         }

@@ -115,6 +115,7 @@ internal object WorkingCopyPlace {
         // Every row asks, so a row outside the area costs one search, not a split.
         if (path.scheme != "local" || !path.path.contains(dev.niccc2007.filet.data.FiletStore.Area.APKWORK.folder)) return null
         val parts = path.path.trimEnd('/').split('/')
+        // find our own folder. in our own folder
         val at = parts.lastIndexOf(dev.niccc2007.filet.data.FiletStore.Area.APKWORK.folder)
         return if (at < 0 || parts.size < at + 3) null else InArea(parts, parts.drop(at + 2))
     }
@@ -251,6 +252,7 @@ private fun WorkspaceDashboard(vm: BrowserViewModel, f: ApkWorks.Found, root: St
             if (run != null && apk != null && busyWith?.path == apk.path) {
                 Tile("Cancel", null, if (run.stopping) "Stopping" else null, vm::toast, main = false) { works.cancel() }
             } else {
+                // the big button. be nice to it
                 Tile("Build & sign", ApkWorkInfo.BUILD, gone ?: busy ?: ApkWorkWords.buildBlocked(w), vm::toast, main = true) {
                     apk?.let { works.askBuild(it, f.label ?: f.name) }
                 }

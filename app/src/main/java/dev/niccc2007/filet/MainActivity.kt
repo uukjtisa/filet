@@ -394,6 +394,7 @@ class MainActivity : ComponentActivity() {
                     is dev.niccc2007.filet.pick.SystemPicker.Lent.No -> browser.toast(lent.why)
                     is dev.niccc2007.filet.pick.SystemPicker.Lent.Ready -> {
                         otherAppsFolder.to = lent.to
+                        // sometimes there is no picker. idk man
                         runCatching { pickFolder.launch(hint) }
                             .onFailure {
                                 browser.toast("No folder picker on this device.")

@@ -395,6 +395,7 @@ class SharedSet(
      */
     suspend fun listing(): List<SharedView> {
         val out = ArrayList<SharedView>()
+        // show them what's really in there
         val real = runCatching { vfs.list(folder) }.getOrElse { emptyList() }
         for (node in real) {
             if (node.hidden) continue
@@ -424,6 +425,7 @@ class SharedSet(
      */
     suspend fun listingIn(token: String): List<SharedView>? {
         val dir = resolve(token) ?: return null
+        // only share things that are real
         val node = runCatching { vfs.stat(dir) }.getOrNull() ?: return null
         if (!node.isDir) return null
         if (!isReachable(dir)) return null

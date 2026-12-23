@@ -95,6 +95,7 @@ internal class PhoneDrive(
             } catch (e: IOException) {
                 tries++
                 if (leaving || if (copying) now() - began >= patienceMs else tries >= TRIES) { downAt = now(); throw e }
+                // try again a bit later each time. three seconds tops
                 Thread.sleep(minOf(300L * tries, 3_000L))
             }
         }

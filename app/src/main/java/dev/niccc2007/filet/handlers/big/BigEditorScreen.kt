@@ -178,6 +178,7 @@ internal fun BigEditorScreen(vm: BrowserViewModel, node: VNode) {
         counted = 0f
         launch(Dispatchers.IO) {
             val size = t.index.let { t.doc.length.coerceAtLeast(1) }
+            // counting lines in a 4 gb log. it's fine
             runCatching { t.index.run(stop = { !isActive }) { counted = (it.toFloat() / size).coerceIn(0f, 1f) } }
             lineTotal = t.lines.lines
             tick++
@@ -187,6 +188,7 @@ internal fun BigEditorScreen(vm: BrowserViewModel, node: VNode) {
         val was = opened
         onDispose {
             if (was != null) {
+                // let the locker close behind us
                 runCatching { was.second.hold?.close() }
                 BigClip.closed(was.first)
             }

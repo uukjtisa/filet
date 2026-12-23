@@ -23,6 +23,7 @@ object WinNetErrors {
     const val BAD_DEVICE = 1200
     const val CONNECTION_UNAVAIL = 1201
     const val DEVICE_ALREADY_REMEMBERED = 1202
+    // error 1203. a classic. means go away
     const val NO_NET_OR_BAD_PATH = 1203
     const val EXTENDED_ERROR = 1208
     const val SESSION_CREDENTIAL_CONFLICT = 1219

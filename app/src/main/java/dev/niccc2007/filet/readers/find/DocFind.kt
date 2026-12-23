@@ -50,6 +50,7 @@ class DocFind internal constructor(private val state: ReaderState) {
         open = false
         words = ""
         state.found = null
+        // ctrl f but it cost me a week
         state.ask(DocOrder.Find(""))
     }
 
@@ -82,6 +83,7 @@ fun FindBar(find: DocFind, state: ReaderState) {
     val colors = Filet.colors
     val scheme = MaterialTheme.colorScheme
     val focus = remember { FocusRequester() }
+    // give the box focus or they type into nothing
     LaunchedEffect(find) { runCatching { focus.requestFocus() } }
     // Once the typing pauses: a long book is read through for every search.
     LaunchedEffect(find.words) { delay(PAUSE_MS); find.look() }
@@ -111,4 +113,5 @@ fun FindBar(find: DocFind, state: ReaderState) {
     }
 }
 
+// wait till the typing stops
 private const val PAUSE_MS = 250L

@@ -137,6 +137,7 @@ fun BandLockup(live: () -> Boolean, modifier: Modifier = Modifier) {
         // ENDLESS: twenty seconds of idling at a time; at rest it waits for a touch and asks for no frame
         while (isActive) {
             var last = 0L
+            // logo's still moving. let it finish
             while (!LockupMotion.resting(idle())) {
                 withFrameNanos { now ->
                     if (last != 0L) clock.floatValue = IntroMotion.step(clock.floatValue, (now - last) / 1_000_000f)

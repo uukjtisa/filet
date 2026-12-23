@@ -106,6 +106,7 @@ fun TilePeek(vm: BrowserViewModel, node: VNode, actions: List<PeekAction>, onDis
                 .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null, onClick = onDismiss),
             contentAlignment = Alignment.Center,
         ) {
+            // big enough to see, small enough to fit
             val width = minOf(maxWidth * 0.86f, 380.dp)
             // Read here: the scopes inside are layout scopes too, and a DSL marker stops this one
             // being reached from them implicitly.

@@ -168,6 +168,7 @@ object MissingDetails {
         val hasCover = cover.map { it != null }.getOrDefault(true)
         val thumb = cover.getOrNull()?.bytes?.let(Relabel::imageSize)?.let { (w, h) -> Relabel.thumbnail(w, h) } ?: false
         if (!every) return Read(hasCover, MusicFill.FileTags(coverThumb = thumb))
+        // what's missing from this poor song
         val tags = runCatching { vm.metadata.read(path) }.getOrDefault(emptyList())
         val genre = tags.firstOrNull { it.first.equals("Genre", ignoreCase = true) }?.second?.takeIf { it.isNotBlank() }
         val ids = tags.mapNotNull { (k, v) -> BrainzIds.labelOf(k)?.let { it to v.trim() } }.filter { it.second.isNotEmpty() }.toMap()
@@ -209,6 +210,7 @@ class LookupCache private constructor(private val sink: (suspend (String) -> Uni
 
     private suspend fun append(line: String) {
         val s = sink ?: return
+        // write the list down before we crash
         runCatching { s(line + "\n") }
     }
 

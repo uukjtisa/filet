@@ -85,6 +85,7 @@ object PaneSwipe {
         sinceDownMs: Long,
         sensitivity: Sensitivity,
     ): Boolean {
+        // too slow. that wasn't a swipe
         if (sinceDownMs > GRACE_MS) return false
         val across = kotlin.math.abs(dx)
         if (across < kotlin.math.abs(dy) * RATIO) return false
@@ -167,6 +168,7 @@ object PaneSwipe {
      * broken rather than generous. Running out is information: it is why the hint says so.
      */
     fun nextTab(current: Int, step: Int, count: Int): Int? {
+        // one tab. swipe where exactly
         if (count <= 1) return null
         val next = current + step
         return if (next in 0 until count) next else null

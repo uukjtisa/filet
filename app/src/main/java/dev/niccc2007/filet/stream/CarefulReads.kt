@@ -92,7 +92,9 @@ class CarefulReads(
                 failed = true
                 throw IOException("out of time")
             }
+            // slow drive, slow life
             val task = worker.submit<ByteArray> {
+                // read a block even if you want a byte
                 val buf = ByteArray(minOf(BLOCK, size - base).toInt())
                 val n = from.read(base, buf, buf.size)
                 // Short of what the drive said is there is a broken connection, not the end.
@@ -119,6 +121,7 @@ class CarefulReads(
     }
 
     companion object {
+        // 128 kb. big enough to not hate us
         const val BLOCK = 128L * 1024
 
         private const val NOT_YET = Long.MIN_VALUE

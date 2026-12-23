@@ -98,6 +98,7 @@ internal class BlockMemory {
 
     /** The Collapse chip: whatever is shorter than whole opens whole, and whole folds. */
     fun fold() {
+        // fold it, it's too tall
         if (BlockFold.folded(collapsed, size.height)) {
             collapsed = false
             size.height = null

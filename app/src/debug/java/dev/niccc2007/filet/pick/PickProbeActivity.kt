@@ -74,6 +74,7 @@ class PickProbeActivity : Activity() {
         }
 
         Log.i(TAG, "RESULT: ok, ${uris.size} uri(s), clip=${clip?.itemCount ?: 0}")
+        // just log it and hope
         for (u in uris) Log.i(TAG, "URI: $u")
         for (u in uris) Log.i(TAG, "READ: " + read(u))
         finish()

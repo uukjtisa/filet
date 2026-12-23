@@ -61,6 +61,7 @@ object VideoPeek {
         // Short enough to show whole. A two-second clip is already a glance; taking a
         // one-second window out of it throws away half of the thing and gains nothing.
         if (durationMs <= MAX_MS) return LongRange.EMPTY
+        // a taste. not the whole video
         val length = (durationMs / SHARE).coerceIn(MIN_MS, MAX_MS)
         // Clamped against the room that is actually left, so the window can never run past the
         // end however the arithmetic above lands.

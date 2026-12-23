@@ -212,6 +212,7 @@ private fun SongPage(
     val itemOf = remember(sections) {
         val at = HashMap<VPath, Int>(queue.size * 2)
         var n = 1
+        // headings between songs
         for (sec in sections) {
             if (sec.title != null) n++
             for (s in sec.songs) at[s.path] = n++
@@ -226,6 +227,7 @@ private fun SongPage(
         // Straight there: animated, it drew every row between.
         listState.scrollToItem(item)
         playSongs(vm, queue, i, name, maximise = false)
+        // blink so they see it
         kotlinx.coroutines.delay(PULSE_MS.toLong())
         onTargetDone()
     }

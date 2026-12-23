@@ -56,6 +56,7 @@ internal class SidePan : BaseAudioProcessor() {
         val r1 = right
         val l0 = wasLeft
         val r0 = wasRight
+        // left ear right ear. one sample at a time
         for (i in 0 until frames) {
             val t = if (frames > 1) i.toFloat() / (frames - 1) else 1f
             val gl = l0 + (l1 - l0) * t

@@ -135,6 +135,7 @@ class TransferKeepAlive private constructor(private val app: Context) {
     }
 
     private fun letGoWake() {
+        // let the phone sleep. finally
         runCatching { wake?.takeIf { it.isHeld }?.release() }
         wake = null
     }

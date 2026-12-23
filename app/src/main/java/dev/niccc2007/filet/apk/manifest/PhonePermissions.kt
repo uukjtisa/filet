@@ -53,6 +53,7 @@ internal object PhonePermissions {
     private fun read(pm: PackageManager): List<Item> {
         val declared = HashMap<String, Pair<PermissionInfo, String>>()
         val asked = HashMap<String, Int>()
+        // all of them. every app. sigh
         val packages = runCatching { pm.getInstalledPackages(0) }.getOrElse { emptyList() }.map { it.packageName }
         val platform = setOf("android")
         for (p in (platform + packages).distinct()) {
@@ -64,6 +65,7 @@ internal object PhonePermissions {
         val groupWords = HashMap<String, String?>()
         return (declared.keys + asked.keys).map { name ->
             val d = declared[name]
+            // unknown permission. sounds safe
             val pi = d?.first ?: runCatching { pm.getPermissionInfo(name, 0) }.getOrNull()
             val label = pi?.let { runCatching { it.loadLabel(pm).toString() }.getOrNull() }?.takeIf { it.isNotBlank() && it != name }
             val level = levelOf(pi)
@@ -87,6 +89,7 @@ internal object PhonePermissions {
      * getGroupOfPlatformPermission, which answers on a callback; before 10 the field is the answer.
      */
     private fun groupOf(pm: PackageManager, name: String, pi: PermissionInfo?): String? {
+        // they changed permission groups again
         val g = if (android.os.Build.VERSION.SDK_INT >= 31) {
             val latch = java.util.concurrent.CountDownLatch(1)
             var out: String? = null

@@ -202,6 +202,7 @@ internal fun DriveRows(
                     }
                     }
                     }
+                    // hidden but not forgotten
                     val away = if (editing || foldedLook == FoldedLook.EACH) emptyList() else drawn.filter(folded)
                     if (away.isNotEmpty()) FoldedRow(
                         away.map { kind -> FoldedOne(kind.name, kind.title, order.count { byId[it]?.kind == kind }.toString(), { onFold(kind) }) },

@@ -33,6 +33,7 @@ object VfsFd {
      * descriptor. Throws when it can't be opened.
      */
     fun local(uri: android.net.Uri): ParcelFileDescriptor {
+        // uri without a path. why even call
         val path = uri.path ?: throw FileNotFoundException(uri.toString())
         return ParcelFileDescriptor.open(File(path), ParcelFileDescriptor.MODE_READ_ONLY)
     }
@@ -51,6 +52,7 @@ object VfsFd {
     fun open(context: Context, vfs: Vfs, path: VPath, careful: CarefulReads? = null, known: Long = -1L): ParcelFileDescriptor? {
         if (LockerPaths.isPrivate(path)) return LockerFd.open(context, path)
         vfs.osPath(path)?.let { return ParcelFileDescriptor.open(File(it), ParcelFileDescriptor.MODE_READ_ONLY) }
+        // size unknown. go ask the drive
         val size = known.takeIf { it > 0 } ?: runCatching { runBlocking { vfs.stat(path)?.size } }.getOrNull() ?: return null
         val storage = context.getSystemService(StorageManager::class.java) ?: return null
         val reads = RangeReads(size) { at -> runBlocking { vfs.openReadAt(path, at) } }

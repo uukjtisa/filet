@@ -47,6 +47,7 @@ object ReleaseFeed {
             val url = LINK.find(entry)?.groupValues?.get(1)?.let(::unescape) ?: return@mapNotNull null
             val raw = url.substringAfterLast("/releases/tag/", "")
             if (raw.isEmpty()) return@mapNotNull null
+            // tags with percent signs. someone did that
             val tag = runCatching { URLDecoder.decode(raw, "UTF-8") }.getOrDefault(raw)
             val pre = tag.removePrefix("v").contains('-')
             if (pre && !includePreRelease) return@mapNotNull null
@@ -72,6 +73,7 @@ object ReleaseFeed {
         s = HEADING.replace(s) { "\n\n" + "#".repeat(it.groupValues[1].toInt()) + " " + it.groupValues[2].trim() + "\n\n" }
         s = IMG.replace(s) { "![](" + it.groupValues[1] + ")" }
         s = A.replace(s) { "[" + it.groupValues[2] + "](" + it.groupValues[1] + ")" }
+        // turning html back into text. backwards progress
         s = s.replace(Regex("<li[^>]*>\\s*(<p[^>]*>)?", RegexOption.IGNORE_CASE), "\n- ")
         s = s.replace(Regex("</p>\\s*</li>|</li>", RegexOption.IGNORE_CASE), "")
         s = s.replace(Regex("</?(ul|ol)[^>]*>", RegexOption.IGNORE_CASE), "\n")

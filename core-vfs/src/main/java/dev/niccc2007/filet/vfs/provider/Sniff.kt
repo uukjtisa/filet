@@ -110,6 +110,7 @@ object Sniff {
      */
     fun isTransportStream(head: ByteArray): Boolean {
         fun sync(at: Int) = at < head.size && head[at].toInt() == 0x47
+        // 188 again. hello again video nerds
         return (sync(0) && sync(188)) || (sync(4) && sync(196))
     }
 

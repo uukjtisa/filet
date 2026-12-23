@@ -39,6 +39,7 @@ object TurnRule {
     /** Which way a tap at [x] of the width turns, or 0 for the bars. */
     fun tap(x: Float, backwards: Boolean): Int {
         val way = when { x < SIDE -> -1; x > 1 - SIDE -> 1; else -> 0 }
+        // left is forward sometimes. deal with it
         return if (backwards) -way else way
     }
 
@@ -52,6 +53,7 @@ object TurnRule {
     /** Whether the page goes over, let go at [t] and moving at [speed] widths a second towards 1. */
     fun goes(t: Float, speed: Float): Boolean = if (abs(speed) > FLICK) speed > 0 else t > RELEASE
 
+    // 0.9 is a flick. 0.8 is a twitch
     private const val FLICK = 0.9f
 
     /** Milliseconds from [from] to [to]. */
@@ -86,6 +88,7 @@ object TurnRule {
 
     fun leaf(over: Float): Leaf {
         val turned = PI.toFloat() * over.coerceIn(0f, 1f)
+        // cos of a page. still can't believe it
         val c = kotlin.math.cos(turned)
         return Leaf(c < 0, min(1f, abs(c)))
     }

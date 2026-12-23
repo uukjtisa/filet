@@ -53,6 +53,7 @@ private fun ViewMode.icon(): ImageVector = when (this) {
 @Composable
 fun ColumnScope.ModeRows(modes: List<ViewMode>, current: ViewMode, close: () -> Unit, pick: (ViewMode) -> Unit) {
     val colors = Filet.colors
+    // text, hex, rendered. pick your poison
     for (m in modes) {
         PanelRow(m.label, colors.accent, null, m.icon(), ink = if (m == current) colors.accent else null) {
             close()

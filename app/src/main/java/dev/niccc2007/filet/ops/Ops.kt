@@ -230,6 +230,7 @@ class FileOperations(
             var moved = 0L
             runCatching {
                 withContext(Dispatchers.IO) {
+                    // moving a file should not be this hard
                     vfs.copy(src, parent, name) { p ->
                         moved = p.done
                         val within = if (p.total > 0) p.done.toFloat() / p.total else 0f
@@ -475,6 +476,7 @@ class FileOperations(
         clock.lap("start")
         // Side by side: one round trip each on a network drive, and nothing depends on the order.
         val nodes = kotlinx.coroutines.coroutineScope {
+            // ask about every file at once. sorry disk
             items.map { p -> async(Dispatchers.IO) { runCatching { vfs.stat(p) }.getOrNull() } }.awaitAll().filterNotNull()
         }
         clock.lap("stat")
@@ -1145,6 +1147,7 @@ class FileOperations(
             // Run even when stopped: a Stop is the commonest way here, and a half move is what
             // it must not leave.
             withContext(NonCancellable + Dispatchers.IO) {
+                // undo the copy. nothing happened here
                 for (p in landed) runCatching { vfs.delete(p, recursive = true) }
                 // The copies are gone, so the names are free for what they had replaced.
                 for ((aside, name) in pending.parked) {
@@ -1160,6 +1163,7 @@ class FileOperations(
         }
         // Moved, so what the move replaced can go.
         withContext(Dispatchers.IO) {
+            // the parked ones can go now
             for ((aside, _) in pending.parked) runCatching { vfs.delete(aside, recursive = true) }
         }
         report(id, items.size, emptyList())

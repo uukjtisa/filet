@@ -28,6 +28,7 @@ import androidx.compose.ui.graphics.Color
 object Breath {
     enum class Going { STEADY, GREETING, LASTING }
 
+    // three breaths and it calms down
     const val BREATHS = 3
     const val FULL = 1f
     const val LOW = 0.35f

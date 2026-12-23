@@ -102,6 +102,7 @@ fun ClipTraySheet(
     onDismiss: () -> Unit,
 ) {
     val colors = Filet.colors
+    // you can't paste here. it's not personal
     val blocked = vm.writeBlockReason(dest)
     val gone by vm.clipGone.collectAsState()
     var selecting by remember { mutableStateOf(false) }
@@ -192,6 +193,7 @@ fun ClipTraySheet(
                         onOpenPlace = { vm.openClipPlace(pane, b.id); onDismiss() },
                     )
                 }
+                // things you copied and forgot
                 if (history.isNotEmpty()) GroupLabel("HISTORY", "pasted before · tap to use again")
                 for (b in history) {
                     val isGone = b.id in gone

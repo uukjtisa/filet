@@ -25,6 +25,7 @@ class BootStart : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
         if (intent.action !in ACTIONS) return
         val app = context.applicationContext
+        // phone just booted. be gentle
         val graph = runCatching { FiletApp.graphOf(app) }.getOrNull() ?: return
         BootMark.note(graph.prefs, BootMark.bootCount(app))
         val s = graph.nearby.incoming.settings.value
@@ -35,6 +36,7 @@ class BootStart : BroadcastReceiver() {
             val done = goAsync()
             graph.scope.launch {
                 try {
+                    // 50 seconds before android kills us
                     kotlinx.coroutines.withTimeoutOrNull(50_000) {
                         repeat(25) {
                             if (dev.niccc2007.filet.elevated.ElevatedBoot.onWifi(app)) return@repeat

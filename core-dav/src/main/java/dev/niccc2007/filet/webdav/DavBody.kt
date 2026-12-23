@@ -72,6 +72,7 @@ object DavBody {
 
     /** The declared length, or null when chunked or absent. */
     fun declaredLength(headers: Map<String, String>): Long? {
+        // chunked means it won't say how big. annoying
         if (isChunked(headers)) return null
         return headers["content-length"]?.trim()?.toLongOrNull()?.takeIf { it >= 0 }
     }

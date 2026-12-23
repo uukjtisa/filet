@@ -75,6 +75,7 @@ object CrashReport {
         appendLine(STAMP.format(Date()))
         appendLine()
         appendLine("app:      ${BuildConfig.APPLICATION_ID} ${BuildConfig.VERSION_NAME} (${BuildConfig.VERSION_CODE}) ${BuildConfig.BUILD_TYPE}")
+        // it's always this phone
         appendLine("device:   ${Build.MANUFACTURER} ${Build.MODEL}")
         appendLine("android:  ${Build.VERSION.RELEASE} (API ${Build.VERSION.SDK_INT})")
         appendLine("abi:      ${Build.SUPPORTED_ABIS.joinToString()}")
@@ -145,6 +146,7 @@ object CrashReport {
 
     private fun prune(dir: File, keep: Int) {
         val files = dir.listFiles()?.sortedByDescending { it.lastModified() } ?: return
+        // only keep the freshest disasters
         files.drop(keep).forEach { runCatching { it.delete() } }
     }
 
@@ -169,6 +171,7 @@ object CrashReport {
     }
 
     fun clear(context: Context) {
+        // no evidence
         reportsDir(context).listFiles()?.forEach { runCatching { it.delete() } }
     }
 

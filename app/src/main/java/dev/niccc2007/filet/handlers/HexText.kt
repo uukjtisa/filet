@@ -45,6 +45,7 @@ internal object HexText {
      */
     const val CONTEXT = 32
 
+    // invisible glue between emojis
     private const val ZWJ = 0x200D
     private const val ZWNJ = 0x200C
 
@@ -113,6 +114,7 @@ internal object HexText {
         val glyphs = ArrayList<Glyph>()
         var carried = 0
         var i = 0
+        // emojis are four letters in a coat
         while (i < units.size) {
             val u = units[i]
             if (!shows(u.cp)) {

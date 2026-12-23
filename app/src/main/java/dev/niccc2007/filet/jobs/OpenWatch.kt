@@ -32,6 +32,7 @@ class OpenWatch(private val ledger: JobLedger, private val scope: CoroutineScope
         private var read = 0L
         private var size = 0L
         private val shown = scope.launch {
+            // only show up if it's slow
             delay(SHOW_AFTER_MS)
             synchronized(lock) {
                 if (over) return@launch
@@ -50,6 +51,7 @@ class OpenWatch(private val ledger: JobLedger, private val scope: CoroutineScope
         private fun report() {
             val i = id ?: return
             if (size <= 0) return
+            // slow file. show them a number
             ledger.progress(i, (read.toFloat() / size).coerceIn(0f, 1f), name, doneBytes = read, totalBytes = size)
         }
 

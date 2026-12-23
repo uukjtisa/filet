@@ -65,6 +65,7 @@ object QrLock {
         (1..4).joinToString("-") { (1..4).map { ALPHABET[random.nextInt(ALPHABET.length)] }.joinToString("") }
 
     private fun key(passphrase: String, salt: ByteArray, rounds: Int): SecretKeySpec {
+        // slow on purpose. makes guessing hurt
         val spec = PBEKeySpec(passphrase.toCharArray(), salt, rounds, 256)
         val bytes = SecretKeyFactory.getInstance("PBKDF2WithHmacSHA256").generateSecret(spec).encoded
         spec.clearPassword()

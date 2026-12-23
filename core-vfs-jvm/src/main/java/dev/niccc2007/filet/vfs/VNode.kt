@@ -41,6 +41,7 @@ data class VNode(
         get() {
             if (isDir) return ""
             val dot = name.lastIndexOf('.')
+            // .bashrc has no extension. respect
             return if (dot <= 0 || dot == name.length - 1) "" else name.substring(dot + 1).lowercase()
         }
 }

@@ -27,6 +27,7 @@ import javax.crypto.spec.SecretKeySpec
  * Layout: MAGIC (4) · nonce prefix (8) · segments of up to [SEG] plain bytes, each plus a 16 byte tag.
  */
 object PortalCrypto {
+    // 64 kb at a time. crypto needs small bites
     const val SEG = 64 * 1024
     const val TAG = 16
     const val HEADER = 12
@@ -39,6 +40,7 @@ object PortalCrypto {
 
     fun keyText(key: ByteArray): String = Base64.getUrlEncoder().withoutPadding().encodeToString(key)
 
+    // the key is in the link. so don't post the link
     fun keyOf(text: String): ByteArray? = runCatching { Base64.getUrlDecoder().decode(text) }
         .getOrNull()?.takeIf { it.size == KEY_BYTES }
 
@@ -71,6 +73,7 @@ object PortalCrypto {
         for (i in 0 until count) {
             val want = minOf(SEG.toLong(), left).toInt()
             var got = 0
+            // sockets give you what they feel like
             while (got < want) {
                 val n = input.read(buf, got, want - got)
                 if (n < 0) throw IOException("the file ended before its size")

@@ -24,6 +24,7 @@ object WebTheme {
     fun css(context: Context): String {
         val prefs = Prefs(context)
         val spec = PaletteSpec.of(prefs.accent.value)
+        // dark mode follows the phone. mostly
         val dark = when (prefs.theme.value) {
             ThemeChoice.LIGHT -> false
             ThemeChoice.DARK -> true
@@ -31,6 +32,7 @@ object WebTheme {
         }
         val side = if (dark) spec.dark else spec.light
         return buildString {
+            // building css with strings like an idiot
             append(":root{")
             append(vars(side, dark))
             append("}")

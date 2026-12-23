@@ -121,6 +121,7 @@ class ReaderPage(
         ) { ok -> if (ok != "true") gone() }
     }
 
+    // android just never told anyone. cool
     private fun gone() {
         if (closed) return
         dead = true
@@ -171,6 +172,7 @@ class ReaderPage(
             return when (val ask = origin.ask(request.method, url, request.requestHeaders.orEmpty(), files)) {
                 is ReaderOrigin.Ask.Engine -> runCatching { answer(200, "OK", ReaderOrigin.mimeOf(ask.file), assets.open(EngineFiles.FOLDER + ask.file)) }.getOrElse { refuse(404) }
                 is ReaderOrigin.Ask.Document -> runCatching {
+                    // no job, no document. 404 yourself
                     val bytes = job?.bytes ?: return refuse(404)
                     bytes.serve(ask.from, ask.to).let { answer(it.status, it.reason, "application/octet-stream", Heard(it.body), it.headers) }
                 }.getOrElse {
@@ -179,6 +181,7 @@ class ReaderPage(
                 }
                 is ReaderOrigin.Ask.Say -> {
                     if (limit.take(ask.json.length, SystemClock.elapsedRealtime())) {
+                        // don't use the other one. it eats messages
                         ReaderMail.read(ask.json)?.let { mail -> main.post { if (!closed) job?.onMail?.invoke(mail) } }
                     }
                     answer(200, "OK", "text/plain", ByteArrayInputStream(ByteArray(0)))

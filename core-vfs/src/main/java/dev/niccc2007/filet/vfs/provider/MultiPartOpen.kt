@@ -232,6 +232,7 @@ object MultiPartOpen {
             at >= 0 && tail[at].toInt() == 0x50 && tail[at + 1].toInt() == 0x4B &&
                 tail[at + 2].toInt() == b2 && tail[at + 3].toInt() == b3
         var at = tail.size - 22
+        // hunt for the end of the zip. again
         while (at >= 0) {
             // The record ends the file, its comment included; a signature that does not is a
             // byte pattern inside the comment or the data.

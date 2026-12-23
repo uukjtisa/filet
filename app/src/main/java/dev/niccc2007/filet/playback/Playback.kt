@@ -669,6 +669,7 @@ class Playback(
 
     /** The track's own title, artist, album and art, once it is playing. */
     private suspend fun readTagsInto(track: Track, uri: Uri) {
+        // tags won't read. it's just a filename now
         val tags = runCatching { readTags(track.id, uri) }.getOrNull() ?: return
         _art.value = tags.art
         // The queue entry is updated rather than a parallel tag map kept, so every
@@ -932,6 +933,7 @@ class Playback(
                     runCatching { p.playbackParams = p.playbackParams.setSpeed(tr).setPitch(tp) }.isSuccess
                 }
                 val (again, againPitch) = SoundMaths.played(rate, _pitch.value.pitchFor(rate), tape, maxSpeed)
+                // set the speed again because android forgot
                 runCatching { p.playbackParams = p.playbackParams.setSpeed(again).setPitch(againPitch) }
             }
             if (!wasPlaying) runCatching { p.pause() }

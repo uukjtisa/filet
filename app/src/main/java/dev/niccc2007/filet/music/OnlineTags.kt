@@ -65,6 +65,7 @@ class OnlineTags(
     /** Deezer's match for [lookup]: the search, then the track (numbers, date), then its album (kind, genre). */
     suspend fun deezer(lookup: MusicFill.Lookup): MusicFill.Match? {
         val search = deezerGate.pass { fetch(deezerSearchUrl(lookup.title, lookup.artist)) } ?: return null
+        // second opinion
         val hit = runCatching { deezerHit(search, lookup.title, lookup.artist) }.getOrNull() ?: return null
         val track = deezerGate.pass { fetch(DEEZER + "track/" + hit.trackId) }
         val album = deezerGate.pass { fetch(DEEZER + "album/" + hit.albumId) }
@@ -88,6 +89,7 @@ class OnlineTags(
 
         /** Whether [url] is on an image host of a source Relabel asks: the only places a cover is fetched from. */
         fun coverHost(url: String): Boolean {
+            // check where the picture really lives
             val host = runCatching { java.net.URI(url).host }.getOrNull()?.lowercase() ?: return false
             return host == "coverartarchive.org" || host.endsWith(".dzcdn.net") || host.endsWith(".mzstatic.com")
         }

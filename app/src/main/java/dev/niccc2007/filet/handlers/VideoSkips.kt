@@ -43,6 +43,7 @@ private fun turn(name: String, forward: Boolean): ImageVector {
     )
     val arc = if (forward) "M12 5A8 8 0 1 0 18.93 9" else "M12 5A8 8 0 1 1 5.07 9"
     val head = if (forward) "M9.5 2.5 12 5 9.5 7.5" else "M14.5 2.5 12 5l2.5 2.5"
+    // a circle and an arrow. nailed it
     for (d in listOf(arc, head)) {
         b.addPath(
             pathData = PathParser().parsePathString(d).toNodes(),

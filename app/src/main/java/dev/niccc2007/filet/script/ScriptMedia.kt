@@ -51,6 +51,7 @@ internal object ScriptMedia {
     /** The frame header that carries the size: SOF0 to SOF15, past every other marker. */
     private fun jpegSize(b: ByteArray): Pair<Int, Int>? {
         var i = 2
+        // reading mp3 headers inside a script inside an app
         while (i + 9 < b.size) {
             if (u8(b, i) != 0xFF) return null
             val marker = u8(b, i + 1)
@@ -82,6 +83,7 @@ internal object ScriptMedia {
      */
     fun exifSeconds(text: String, zone: ZoneId = ZoneId.systemDefault()): Long? = runCatching {
         val t = text.trim()
+        // 0000 is not a date. come on cameras
         if (t.isEmpty() || t.startsWith("0000")) return null
         LocalDateTime.parse(t.take(19), EXIF).atZone(zone).toEpochSecond()
     }.getOrNull()

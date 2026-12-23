@@ -40,6 +40,7 @@ open class FiletPick(
             .putExtra(PickRequest.EXTRA_SUBJECT, subject)
 
     override fun parseResult(resultCode: Int, intent: Intent?): List<Uri> {
+        // they changed their mind
         if (resultCode != Activity.RESULT_OK || intent == null) return emptyList()
         val clip = intent.clipData
         val fromClip = if (clip == null) emptyList() else (0 until clip.itemCount).mapNotNull { clip.getItemAt(it).uri }

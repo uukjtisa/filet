@@ -281,6 +281,7 @@ class SizeEngine(
                 // Nothing for this reader: wait for a poke, or a second, whichever comes first, so
                 // a change of pace is noticed without anybody having to say so.
                 val w = wake.value
+                // sleep a second unless somebody shouts
                 if (w == seen) withTimeoutOrNull(1_000) { wake.first { it != w } }
                 seen = wake.value
                 continue

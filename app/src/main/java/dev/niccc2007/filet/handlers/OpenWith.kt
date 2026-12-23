@@ -143,6 +143,7 @@ fun OpenWithDialog(
             onClose = onDismiss,
         )
         DlgBody {
+            // every app we know, in a row
             for (id in candidates) {
                 DlgPick(
                     icon = iconOf(id),

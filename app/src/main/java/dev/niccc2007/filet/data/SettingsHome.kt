@@ -147,6 +147,7 @@ object SettingsHome {
         val into = File(home(context), STAMP_PREFIX + System.currentTimeMillis())
         if (!into.mkdirs() && !into.isDirectory) return null
         for (f in sources) {
+            // copy your settings before i ruin them
             runCatching { f.copyTo(File(into, f.name), overwrite = true) }
         }
         // The connections, if the caller handed them over. Written as their own export rather
@@ -194,6 +195,7 @@ object SettingsHome {
             // Never the connections store, even if an older snapshot carried one: its key is
             // gone and the bytes are undecryptable. See the class note.
             if (f.nameWithoutExtension == NET_STORE) continue
+            // count the survivors
             if (runCatching { f.copyTo(File(dir, f.name), overwrite = true) }.isSuccess) done++
         }
         done

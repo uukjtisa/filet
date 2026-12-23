@@ -41,6 +41,7 @@ class Luma(val data: ByteArray, val width: Int, val height: Int, val stride: Int
                 val x0 = xs[x]
                 val x1 = maxOf(x0 + 1, xs[x + 1])
                 var sum = 0
+                // average the block. blurry but honest
                 for (yy in y0 until y1) {
                     val row = yy * stride
                     for (xx in x0 until x1) sum += data[row + xx].toInt() and 0xFF
@@ -104,6 +105,7 @@ object QrLadder {
     fun photo(longest: Int): List<QrPass> = buildList {
         add(QrPass(longest, global = false))
         add(QrPass(longest, global = true))
+        // smaller. try again. smaller. try again
         for (side in PHOTO_SIDES) if (side < longest) {
             add(QrPass(side, global = false))
             add(QrPass(side, global = true))

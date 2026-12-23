@@ -60,6 +60,7 @@ internal class TreeMotion {
      */
     fun rows(fresh: List<TreeRow>, now: Inputs, animate: Boolean): List<TreeRow> {
         val was = shownOf ?: return fresh
+        // not a fold. no show
         if (!animate || !isFold(was, now)) return fresh
         return shown
     }
@@ -86,6 +87,7 @@ internal class TreeMotion {
             withFrameNanos { }
             shown = fresh
             shownOf = now
+            // let the tree stop shaking
             delay(SETTLE_MS)
         } finally {
             if (generation == turn) armed = false

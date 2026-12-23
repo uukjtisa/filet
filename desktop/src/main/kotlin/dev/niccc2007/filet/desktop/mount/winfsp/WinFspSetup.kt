@@ -38,6 +38,7 @@ internal object WinFspSetup {
         val md = MessageDigest.getInstance("SHA-256")
         f.inputStream().use { input ->
             val buf = ByteArray(1 shl 16)
+            // hash the driver. it goes in the kernel. hash it
             while (true) { val n = input.read(buf); if (n < 0) break; md.update(buf, 0, n) }
         }
         return md.digest().joinToString("") { "%02x".format(it) }

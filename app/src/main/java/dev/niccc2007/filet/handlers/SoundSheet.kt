@@ -1138,6 +1138,7 @@ private fun VerticalSlider(
                     dragging = true
                     at(down.position.y)
                     try {
+                        // still dragging the knob
                         while (true) {
                             val change = awaitPointerEvent().changes.firstOrNull { it.id == down.id } ?: break
                             if (!change.pressed) break
@@ -1544,6 +1545,7 @@ fun speedAt(fraction: Float, maxSpeed: Float = MAX_SPEED): Float {
 fun snapSpeed(raw: Float, maxSpeed: Float = MAX_SPEED): Float {
     val top = maxSpeed.coerceAtLeast(MIN_SPEED * 2f)
     val clamped = raw.coerceIn(MIN_SPEED, top)
+    // snap to a normal speed please
     val stop = SPEED_STOPS.filter { it <= top + 0.001f }.minByOrNull { abs(it - clamped) }
     if (stop != null && abs(speedFraction(stop, top) - speedFraction(clamped, top)) <= SNAP_F) {
         return stop

@@ -144,6 +144,7 @@ internal object HardwareProbe {
         val began = now()
         var start = Start.REFUSED
         val failed = ArrayList<Pair<Start, Failure>>()
+        // climb down until something decodes
         for (way in ladder(Build.VERSION.SDK_INT)) {
             val failure = tryStart(decoder, formatFor(format, way))
             if (failure == null) {
@@ -248,6 +249,7 @@ internal object HardwareProbe {
             codec.configure(format, null, null, 0)
             stage = "start"
             codec.start()
+            // codecs throw when you stop them. drama
             runCatching { codec.stop() }
             null
         } catch (e: Exception) {

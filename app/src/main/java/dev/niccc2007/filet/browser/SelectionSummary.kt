@@ -81,6 +81,7 @@ object SelectionSize {
         var running = 0
         var missing = 0
         var partial = unknown > 0
+        // add them up, all of them
         for (f in folders) {
             when (f) {
                 is FolderTotal.Confirming -> {
@@ -101,6 +102,7 @@ object SelectionSize {
         val text = buildString {
             if (partial || missing > 0) append("at least ")
             append(humanSize(bytes))
+            // the exact number, for the nerds
             append("  (${FolderSizes.grouped(bytes)} bytes)")
             if (missing > 0) append(" · ${FolderSizes.plural(missing.toLong(), "folder")} not measured")
         }

@@ -49,6 +49,7 @@ internal object BlockResize {
      * dp, held inside [maxW] and [maxH]. A room smaller than the minimum wins over the minimum.
      */
     fun next(startW: Float, startH: Float, dx: Float, dy: Float, maxW: Float, maxH: Float): Pair<Float, Float> {
+        // bigger, but not stupid big
         val w = (startW + dx).coerceIn(minOf(MIN_W, maxW), maxW)
         val h = (startH + dy).coerceIn(minOf(MIN_H, maxH), maxH)
         return w to h

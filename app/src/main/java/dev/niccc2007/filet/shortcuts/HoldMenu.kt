@@ -87,6 +87,7 @@ object HoldMenu {
     /** Move one entry, for the drag and for a screen reader's Move up and Move down. Out of range does nothing. */
     fun moved(ids: List<String>, from: Int, to: Int): List<String> {
         if (from !in ids.indices || to !in ids.indices || from == to) return ids
+        // move it, move it
         return ids.toMutableList().apply { add(to, removeAt(from)) }
     }
 }

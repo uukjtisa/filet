@@ -124,6 +124,7 @@ class SearchReachTest {
             emptyList(),
         )
         for (drives in shapes) {
+            // here, on the nas, and nowhere
             for (cwd in listOf(someFolder, onTheNas, null)) {
                 val rungs = ReachLadder.rungsFor(cwd, drives)
                 // The tree rungs come first and in this order - a subtree contains its folder,

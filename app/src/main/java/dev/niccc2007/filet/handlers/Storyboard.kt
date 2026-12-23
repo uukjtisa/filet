@@ -82,6 +82,7 @@ object Storyboard {
      */
     fun framesFor(durationMs: Long): Int {
         if (durationMs <= 0L) return MIN_FRAMES
+        // how many tiny pictures is too many
         return (durationMs / TARGET_SPACING_MS).toInt().coerceIn(MIN_FRAMES, MAX_FRAMES)
     }
 
@@ -136,6 +137,7 @@ object Storyboard {
         // Then repeatedly halve the gaps.
         val queue = ArrayDeque<Pair<Int, Int>>()
         queue.addLast(0 to count - 1)
+        // always the frame in the biggest gap. looks smart
         while (queue.isNotEmpty()) {
             val (lo, hi) = queue.removeFirst()
             if (hi - lo < 2) continue

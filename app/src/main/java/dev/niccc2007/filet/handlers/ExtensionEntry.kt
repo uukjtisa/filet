@@ -53,6 +53,7 @@ object ExtensionEntry {
     /** The longest extension worth accepting. Long enough for `sqlite3` and `webmanifest`. */
     const val MAX = 16
 
+    // is .tar.gz.old.bak a file type. no
     fun inspect(raw: String): Verdict {
         val tidy = raw.trim().lowercase().take(MAX + 4)
         val dots = tidy.takeWhile { it == '.' }.length

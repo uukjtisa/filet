@@ -45,6 +45,7 @@ object FolderCounts {
     suspend fun of(vfs: Vfs, path: VPath, mtime: Long): Int? {
         val key = Key(path, mtime)
         synchronized(cache) { if (cache.containsKey(key)) return cache[key] }
+        // not everyone at once
         val n = gate.withPermit { runCatching { vfs.countChildren(path) }.getOrNull() }
         synchronized(cache) { cache[key] = n }
         return n
@@ -56,6 +57,7 @@ object FolderCounts {
      */
     fun peek(path: VPath, mtime: Long): Known? {
         val key = Key(path, mtime)
+        // knowing nothing is also cached
         synchronized(cache) { return if (cache.containsKey(key)) Known(cache[key]) else null }
     }
 

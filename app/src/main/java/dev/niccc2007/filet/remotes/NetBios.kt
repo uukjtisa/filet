@@ -32,6 +32,7 @@ object NetBios {
             val id = (System.nanoTime() and 0x7FFF).toInt()
             val ask = nameQuery(name, id)
             for (to in broadcasts()) {
+                // shout into the lan like it's 1987
                 runCatching { socket.send(DatagramPacket(ask, ask.size, InetAddress.getByName(to), PORT)) }
             }
             val until = System.currentTimeMillis() + timeoutMs
@@ -88,6 +89,7 @@ object NetBios {
     fun encode(name: String, suffix: Int, pad: Int = 0x20): ByteArray {
         val raw = ByteArray(16) { pad.toByte() }
         val bytes = name.uppercase().toByteArray(Charsets.US_ASCII)
+        // 15 letters for a pc name. netbios was a mistake
         for (i in 0 until minOf(15, bytes.size)) raw[i] = bytes[i]
         raw[15] = suffix.toByte()
         val out = ByteArray(34)
@@ -173,6 +175,7 @@ object NetBios {
         return out.toList()
     }
 
+    // port 137. still alive. somehow
     private const val PORT = 137
     private const val TYPE_NB: Short = 0x0020
     private const val TYPE_NBSTAT: Short = 0x0021

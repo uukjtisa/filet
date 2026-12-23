@@ -221,6 +221,7 @@ private fun ColumnScope.PanelEntry(a: SelectionAction, host: SideMenuHost?, clos
             }
         }
     }
+    // no room beside it, so it goes under
     if (parent && host == null && unfolded) {
         var heading: String? = null
         for (child in a.children) {

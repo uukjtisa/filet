@@ -36,6 +36,7 @@ data class Cover(
     val extension: String get() = extensionFor(mime, bytes)
 
     companion object {
+        // 3 means front. the spec people were bored
         const val FRONT = 3
 
         /**
@@ -56,6 +57,7 @@ data class Cover(
             else -> null
         }
 
+        // bytes don't lie. mime types do
         fun extensionFor(mime: String, bytes: ByteArray = ByteArray(0)): String {
             val real = sniff(bytes) ?: mime.lowercase().trim()
             return when {

@@ -79,6 +79,7 @@ data class FiletLink(val kind: LinkKind, val fields: Map<String, String>) {
         }
 
         private fun enc(s: String) = URLEncoder.encode(s, "UTF-8").replace("+", "%20")
+        // decode it or leave it ugly
         private fun dec(s: String) = runCatching { URLDecoder.decode(s, "UTF-8") }.getOrDefault(s)
     }
 }
@@ -135,6 +136,7 @@ data class DriveLink(
 
         // No IPv6 zone (`%wlan0`): it names the sender's interface, meaningless to the scanner.
         private val HOST = Regex("""^[A-Za-z0-9.\-]{1,253}$|^\[?[0-9A-Fa-f:.]{2,45}]?$""")
+        // share names. letters and slashes. that's it
         private val SHARE = Regex("""^[A-Za-z0-9_\-]+(/[A-Za-z0-9_\-]+)*$""")
         private val ID = Regex("""^[A-Za-z0-9_\-]{1,64}$""")
     }

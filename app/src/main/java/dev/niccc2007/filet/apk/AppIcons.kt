@@ -58,6 +58,7 @@ object AppIcons {
         cache.get(packageName)?.let { return it }
         return withContext(Dispatchers.IO) {
             val pm = context.packageManager
+            // some apps ship cursed icons
             val drawable: Drawable = runCatching {
                 pm.getApplicationIcon(packageName)
             }.getOrNull() ?: return@withContext null

@@ -332,6 +332,7 @@ internal class PortalUpload(
             e == null || e is HttpStatusException && e.code < 500 && e.code != 408 -> null
             RetryRule.transient(e) -> {
                 cuts.addLast(Triple(at, host, part))
+                // too many drops in ten seconds means it's bad
                 while (cuts.isNotEmpty() && at - cuts.first().first > CUT_WINDOW_MS) cuts.removeFirst()
                 val mine = cuts.filter { it.second == host }.map { it.third }.distinct().size
                 val elsewhere = cuts.any { it.second != host }
@@ -468,6 +469,7 @@ internal class PortalUpload(
             got.getOrNull()?.let { url ->
                 // A whole piece's rate counts too, times the pieces it shared the line with.
                 val took = clock() - began
+                // best speed so far. frame it
                 if (took > 0) synchronized(lock) { bestBps = maxOf(bestBps, part.length * 1000 / took * going.get().coerceAtLeast(1)) }
                 return url
             }

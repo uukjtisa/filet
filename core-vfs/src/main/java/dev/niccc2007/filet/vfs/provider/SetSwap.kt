@@ -103,6 +103,7 @@ internal object SetSwap {
         val new = if (split >= 0) lines.subList(split + 1, lines.size) else emptyList()
         return when (phase) {
             "aside" -> {
+                // old ones out, one at a time, no sudden moves
                 for (n in old) {
                     val a = "${aside(setName)}/$n"
                     if (fs.exists(a) && !fs.exists(n)) fs.rename(a, n)

@@ -354,6 +354,7 @@ fun HomeOverview(vm: BrowserViewModel, pane: PaneController) {
                     val items by androidx.compose.runtime.produceState<Int?>(null, v.node.path, v.app) {
                         if (v.app != null) {
                             value = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                                // how many things in there. or don't tell me
                                 runCatching { vm.vfs.list(v.node.path).size }.getOrNull()
                             }
                         }
@@ -1113,6 +1114,7 @@ private fun CacheReminder(vm: BrowserViewModel, editing: Boolean, onLongClick: (
     // actually showing, which is the one moment the answer is wanted.
     val bytes by produceState(0L, where) {
         value = withContext(Dispatchers.IO) {
+            // how fat is the cache today
             runCatching { FiletStore.sizeOf(FiletStore.cacheRoot(context, where)) }.getOrDefault(0L)
         }
     }

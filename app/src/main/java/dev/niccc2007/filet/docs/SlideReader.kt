@@ -35,6 +35,7 @@ internal class SlideParts(
 
 internal object SlideReader {
 
+    // a pptx is a zip with commitment issues
     const val PRESENTATION = "ppt/presentation.xml"
     val PRESENTATION_RELS = Ooxml.relsPathOf(PRESENTATION)
     const val SLIDE_PREFIX = "ppt/slides/slide"
@@ -381,6 +382,7 @@ internal object SlideReader {
             }
             val out = ArrayList<Block>()
             titles.forEach { out.addAll(it.blocks) }
+            // put the boxes in reading order. roughly
             sorted.forEach { out.addAll(it.blocks) }
             if (!notes && titles.none { t -> t.blocks.any { it is Block.Para } }) {
                 // No marked title: the first line reads as one, which is true of nearly every

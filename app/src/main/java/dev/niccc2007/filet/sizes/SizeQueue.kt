@@ -35,6 +35,7 @@ class SizeQueue {
      */
     fun demand(cls: SizeClass, roots: List<VPath>) {
         val keep = roots.toHashSet()
+        // nobody wants these any more
         wants.values.removeAll { it.cls == cls && it.root !in keep }
         // Newest demand first: the list's own order, so the first row shown is served first.
         for (root in roots.asReversed()) want(root, cls)
@@ -59,6 +60,7 @@ class SizeQueue {
      * the root needs nothing; a root that needs nothing and has [busy] false is dropped.
      */
     fun next(allowed: Set<SizeClass>, due: (VPath) -> VPath?, busy: (VPath) -> Boolean = { false }): Pick? {
+        // important folders first. they know who they are
         for (cls in SizeClass.entries) {
             if (cls !in allowed) continue
             val roots = wants.values.filter { it.cls == cls }.sortedByDescending { it.seq }

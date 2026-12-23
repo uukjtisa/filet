@@ -167,6 +167,7 @@ internal class VideoFocus(
 
     /** Ask for the sound, which stops other players. Asked again on every start. */
     fun request() {
+        // hey can we have the speakers
         runCatching { audio?.requestAudioFocus(request) }
     }
 
@@ -192,6 +193,7 @@ internal fun noisyWatch(context: Context, onNoisy: () -> Unit): AutoCloseable {
         }
     }
     val filter = IntentFilter(AudioManager.ACTION_AUDIO_BECOMING_NOISY)
+    // headphones out means shut up
     val registered = runCatching {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
             context.registerReceiver(receiver, filter, Context.RECEIVER_NOT_EXPORTED)

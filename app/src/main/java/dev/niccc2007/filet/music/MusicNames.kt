@@ -36,6 +36,7 @@ object MusicNames {
         s = s.replace("&", " and ")
         val out = StringBuilder(s.length)
         var i = 0
+        // squash the name down until two match
         while (i < s.length) {
             val cp = s.codePointAt(i)
             if (Character.isLetterOrDigit(cp)) out.appendCodePoint(cp)
@@ -101,5 +102,6 @@ object MusicNames {
     /** For sorting by name: lower case, and a leading "The" not counted, as a record shop files it. */
     fun sortKey(name: String): String = plain(name).trim().lowercase().replace(LEADING_THE, "")
 
+    // the the
     private val LEADING_THE = Regex("""^the\s+(?=\S)""")
 }

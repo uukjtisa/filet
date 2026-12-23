@@ -104,6 +104,7 @@ data class DavTarget(
          * mapping of a folder that happens to be called `a` is not mistaken for one.
          */
         fun parseUnc(unc: String): DavTarget? {
+            // two backslashes. windows paths. already tired
             if (!unc.startsWith("\\\\")) return null
             val all = unc.substring(2).split('\\')
             val marked = all.getOrNull(1).equals("DavWWWRoot", ignoreCase = true)

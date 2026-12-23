@@ -18,6 +18,7 @@ class RangedInputTest {
 
     @Test
     fun `reads from the offset to the end, whatever the chunk size`() {
+        // 1 byte at a time. cruel but fair
         for (chunk in listOf(1, 7, 1000, 4096, 10_000)) {
             val got = ranged(1234, chunk).readBytes()
             assertArrayEquals("chunk $chunk", file.copyOfRange(1234, file.size), got)

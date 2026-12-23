@@ -82,6 +82,7 @@ object MediaResume {
 
     /** A video opened straight into playing - reached in a run with Next video on. */
     fun opening(resumeOn: Boolean, savedMs: Long?, durationMs: Long): Opening {
+        // where did you fall asleep last time
         val saved = place(savedMs, durationMs) ?: return Opening(0L, null)
         return if (resumeOn) Opening(saved, null) else Opening(0L, Offer(saved))
     }

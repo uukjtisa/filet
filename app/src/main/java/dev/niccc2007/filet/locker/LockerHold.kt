@@ -46,6 +46,7 @@ enum class LockEvent {
  * Exhaustive over the events, so a new way to lock has to be decided here for both holds.
  */
 object HoldRule {
+    // does this lock it. ask the big when
     fun locks(event: LockEvent, hold: Hold?, setting: Boolean): Boolean = when (event) {
         LockEvent.LOCK_PRESSED, LockEvent.TIMER_UP -> true
         // Either hold is a promise not to lock on a tab or folder change; that is what it is for.
@@ -69,6 +70,7 @@ object HoldRule {
  */
 object TimeLeft {
     fun words(ms: Long): String {
+        // round up so it never says 0 while it's open
         val s = (ms.coerceAtLeast(0L) + 999) / 1000
         val two = { n: Long -> n.toString().padStart(2, '0') }
         return when {

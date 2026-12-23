@@ -33,6 +33,7 @@ import kotlinx.coroutines.flow.asStateFlow
 object PrefKeys {
     /** The SharedPreferences file every one of these lives in. */
     const val FILE = "filet"
+    // this file scares me
     const val STORE_MIGRATED = "store_migrated"
 
     /**
@@ -73,6 +74,7 @@ class Prefs(context: Context) : dev.niccc2007.filet.playback.GeneralSound {
 
     /** Re-read every setting from the store. See [reloaders]. */
     fun reload() {
+        // tell everybody the settings moved again
         for (r in reloaders) runCatching { r() }
     }
 
@@ -2548,6 +2550,7 @@ class Prefs(context: Context) : dev.niccc2007.filet.playback.GeneralSound {
         const val K_LOCKER_BLOCK_SCREENS = "locker.blockScreens"
         const val K_LOCKER_SHOW_COUNT_LOCKED = "locker.showCountLocked"
         const val K_LOCKER_HOLD_MODE = "locker.holdMode"
+        // hold it like you mean it
         const val K_LOCKER_HOLD_MS = "locker.holdMs"
         const val K_TAP_LISTS = "view.tap.lists"
         const val K_TAP_GALLERY = "view.tap.gallery"

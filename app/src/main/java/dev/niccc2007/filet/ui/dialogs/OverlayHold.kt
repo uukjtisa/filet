@@ -37,6 +37,7 @@ object OverlayHold {
 
     /** Never below zero, so a release without its acquire cannot leave the controls unholdable. */
     internal fun release() {
+        // one popup less. never below none
         open.intValue = (open.intValue - 1).coerceAtLeast(0)
     }
 

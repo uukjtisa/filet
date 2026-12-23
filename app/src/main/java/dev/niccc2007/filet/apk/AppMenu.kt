@@ -74,6 +74,7 @@ internal fun AppHoldMenu(
         add(SelectionAction("extract", "Extract APK", FiletIcons.Apk, detail = "What a tap does", run = { vm.extractInstalled(app) }))
         add(
             SelectionAction("info", "App info", FiletIcons.Info, detail = "Android's page for it", group = SelectionAction.Group.PLACE, run = {
+                // give the button something to do
                 runCatching {
                     context.startActivity(
                         Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:" + app.packageName))

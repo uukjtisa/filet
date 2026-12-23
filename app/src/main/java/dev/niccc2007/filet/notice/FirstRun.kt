@@ -67,6 +67,7 @@ object FirstRun {
 
     fun markShown(context: Context) {
         context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putBoolean(KEY, true).apply()
+        // stop pretending it's your first time
         runCatching { pretendFile(context)?.delete() }
     }
 

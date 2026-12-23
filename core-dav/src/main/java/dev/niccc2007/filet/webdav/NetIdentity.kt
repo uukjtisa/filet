@@ -58,6 +58,7 @@ object NetIdentity {
      *    however many callbacks it arrives in.
      */
     fun changed(before: NetId?, now: NetId): Boolean {
+        // no network. nothing to argue about
         if (now.offline) return false
         if (before == null || before.offline) return true
         if (before.handle != now.handle) return true

@@ -27,6 +27,7 @@ object ContainerComments {
     fun readJpegComment(b: ByteArray): String? {
         if (!isJpeg(b)) return null
         var i = 2
+        // jumping chunk to chunk
         while (i + 4 <= b.size) {
             if ((b[i].toInt() and 0xFF) != 0xFF) return null
             val marker = b[i + 1].toInt() and 0xFF
@@ -112,6 +113,7 @@ object ContainerComments {
             out.write(0xFE) // comment label
             val text = comment.toByteArray(Charsets.UTF_8)
             var p = 0
+            // gif comments go in 255 byte bites. sure
             while (p < text.size) {
                 val n = minOf(255, text.size - p)
                 out.write(n)

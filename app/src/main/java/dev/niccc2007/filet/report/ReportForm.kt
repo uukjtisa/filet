@@ -47,6 +47,7 @@ object ReportForm {
     // refused all of them, so the form let somebody build a report that could never be filed.
 
     const val TITLE_MIN = 3
+    // 120 letters. it's a title not a diary
     const val TITLE_MAX = 120
 
     /** Description and steps together, as the server counts its `body`. */
@@ -352,6 +353,7 @@ object ReportForm {
      */
     fun crashTitle(report: String): String {
         val line = report.lineSequence().firstOrNull {
+            // find the line that actually says what broke
             Regex("""^[\w.$]+(Exception|Error|Throwable)\b""").containsMatchIn(it.trim())
         }?.trim() ?: return "Crash"
         val cls = line.substringBefore(':').substringAfterLast('.')

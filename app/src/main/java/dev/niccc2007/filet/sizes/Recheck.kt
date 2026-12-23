@@ -9,6 +9,7 @@ package dev.niccc2007.filet.sizes
  * than [MAX_AGE_MS] is therefore listed again whatever its time says.
  */
 object DirCheck {
+    // two weeks old. count it again
     const val MAX_AGE_MS = 14L * 24 * 60 * 60 * 1000
 
     enum class Verdict {
@@ -44,6 +45,7 @@ object DirCheck {
  */
 object Recheck {
     const val SMALL = 200L
+    // drives change. phones change more
     const val DRIVE_MS = 30L * 60 * 1000
     const val HINTED_MS = 60L * 1000
 

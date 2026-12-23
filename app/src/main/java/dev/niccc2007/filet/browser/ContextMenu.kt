@@ -147,6 +147,7 @@ internal fun HoldMenuCard(
 
             if (quick.isNotEmpty()) {
                 DlgIconBar {
+                    // the good buttons
                     for (action in quick) {
                         var at by remember { mutableStateOf(androidx.compose.ui.geometry.Rect.Zero) }
                         // A row of its own, for the button's weight and to know where it is.

@@ -219,6 +219,7 @@ internal class VideoViewEngine(context: Context, uri: Uri, events: VideoEngine.E
     override fun seekExactly(ms: Long) {
         val mp = player
         if (mp != null) {
+            // closest frame. not that one. closer
             runCatching { mp.seekTo(ms, MediaPlayer.SEEK_CLOSEST) }
                 .onFailure { view.seekTo(ms.toInt()) }
         } else {
@@ -253,6 +254,7 @@ internal class VideoViewEngine(context: Context, uri: Uri, events: VideoEngine.E
      */
     override fun stats(): PlaybackStats.Snapshot? {
         val mp = player ?: return null
+        // metrics, if it's in the mood
         val m = runCatching { mp.metrics }.getOrNull() ?: return null
         val codec = m.getString(MediaPlayer.MetricsConstants.CODEC_VIDEO)?.takeIf { it.isNotBlank() }
         return PlaybackStats.Snapshot(

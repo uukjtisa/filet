@@ -102,6 +102,7 @@ class FolderFreshnessTest {
         // Nothing drawn chunk by chunk: a big folder entered with nothing on screen changed its
         // top rows at every chunk, and a re-list replaced its rows with a scattering of them.
         val all = (1..2328).map { "f$it" }
+        // nothing before, something after. wow
         assertEquals(all, FolderFreshness.rowsAfter(shown = emptyList(), arrived = all, complete = true))
         assertEquals(all, FolderFreshness.rowsAfter(shown = listOf("old"), arrived = all, complete = true))
         // An empty folder read to the end is empty, not unknown.

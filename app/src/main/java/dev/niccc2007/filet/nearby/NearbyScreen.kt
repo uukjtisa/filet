@@ -548,6 +548,7 @@ private fun ShareCard(
     LaunchedEffect(Unit) {
         while (true) {
             nearby.refreshBlocked()
+            // is it blocked. how about now
             kotlinx.coroutines.delay(BLOCKED_POLL_MS)
         }
     }

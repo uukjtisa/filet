@@ -58,6 +58,7 @@ object EdgePull {
      * Never decreases with distance, and never passes the cap.
      */
     fun indicatorOffset(distance: Float, maxTravel: Float): Float {
+        // zero pull. zero reaction
         if (distance <= 0f || maxTravel <= 0f) return 0f
         return maxTravel * (1f - kotlin.math.exp(-0.5f * distance / maxTravel))
     }
@@ -82,6 +83,7 @@ object EdgePull {
         // Crossing from one end to the other without letting go starts again, rather than
         // carrying a distance earned at the other end of the list.
         if (state.edge != null && state.edge != edge) return PullState(edge, kotlin.math.abs(available))
+        // which edge are we abusing now
         return state.copy(edge = edge, distance = state.distance + kotlin.math.abs(available))
     }
 

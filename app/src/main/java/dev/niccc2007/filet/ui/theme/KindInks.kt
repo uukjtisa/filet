@@ -29,6 +29,7 @@ object KindInks {
         KindInk(Color(darkFill(kind)), ON_DARK_SIDE)
     }
 
+    // colours for the night people
     private fun darkFill(kind: SizeKind): Long = when (kind) {
         SizeKind.VIDEOS -> 0xFFB48FB8
         SizeKind.PICTURES -> 0xFF8FB58A
@@ -39,6 +40,7 @@ object KindInks {
         SizeKind.OTHER -> 0xFF7D7A72
     }
 
+    // colours for the psychopaths
     private fun lightFill(kind: SizeKind): Long = when (kind) {
         SizeKind.VIDEOS -> 0xFF8E5F93
         SizeKind.PICTURES -> 0xFF5E8A58

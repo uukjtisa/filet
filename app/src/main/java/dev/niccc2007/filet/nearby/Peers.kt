@@ -278,6 +278,7 @@ class NearbyDiscovery(private val context: Context) {
             val turn = ++announceTurn
             registrationListener = null
             waitingPort = port
+            // unregister, then register, then wait
             runCatching { manager.unregisterService(old) }.onFailure { waitingPort = 0; register(manager, port) }
             handler.postDelayed({ if (turn == announceTurn) registerWaiting() }, REANNOUNCE_WAIT_MS)
             return
@@ -323,6 +324,7 @@ class NearbyDiscovery(private val context: Context) {
         }
         registrationListener = listener
         MulticastHold.hold(context, "nearby.ads", true)
+        // say your name on the network. loud
         runCatching { manager.registerService(info, NsdManager.PROTOCOL_DNS_SD, listener) }
     }
 
@@ -445,6 +447,7 @@ class NearbyDiscovery(private val context: Context) {
             }
         }
         discoveryListener = listener
+        // it's right there on the same wifi. how do you miss it
         runCatching { manager.discoverServices(SERVICE_TYPE, NsdManager.PROTOCOL_DNS_SD, listener) }
     }
 

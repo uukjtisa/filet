@@ -114,6 +114,7 @@ object TabCodec {
         }
         if (r.places.isNotEmpty()) {
             val arr = JSONArray()
+            // where were we in each of the fifty tabs
             for ((place, marks) in r.places) {
                 val p = JSONObject().put("p", place)
                 marks.list?.let { p.put("list", mark(it)) }
@@ -137,6 +138,7 @@ object TabCodec {
     fun decode(o: JSONObject): TabRecord? {
         // Through Renames: a tab saved under a kind's old name comes back as the kind it became.
         val kind = runCatching { PaneKind.valueOf(Renames.paneKind(o.optString("kind"))) }.getOrNull() ?: return null
+        // restoring your mess exactly as it was
         val folds = ArrayList<VPath>()
         o.optJSONArray("folds")?.let { arr ->
             for (j in 0 until arr.length()) path(arr.optString(j))?.let { folds += it }

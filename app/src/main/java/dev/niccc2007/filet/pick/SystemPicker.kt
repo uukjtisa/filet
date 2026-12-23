@@ -72,6 +72,7 @@ object SystemPicker {
 
     /** Reads both halves again, for a screen that shows them. */
     suspend fun look(context: Context) = withContext(Dispatchers.IO) {
+        // are we the picker now. are we really
         val on = runCatching { standsIn(aliasOn(context), pickers(context)) }.getOrDefault(false)
         _state.update { it.copy(on = on) }
         if (on) claim(context)
@@ -134,6 +135,7 @@ object SystemPicker {
         val e = FiletApp.graphOf(context).elevated
         if (!e.running) return@withContext Lent.No("Android's file picker is off. Start elevated access to add another app's folder.")
         val user = user()
+        // leave a note so we can put it back
         val ran = runCatching { e.client.exec(PickerMark.on(user, pickers.first().pkg)) }.getOrNull()
         if (ran?.ok != true) Lent.No("Android's file picker didn't switch on.") else Lent.Ready(pickers.first().pkg)
     }

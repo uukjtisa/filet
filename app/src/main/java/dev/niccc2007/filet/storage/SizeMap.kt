@@ -80,6 +80,7 @@ class SizeMap(val root: String, private val keepLargest: Int = LARGEST) {
     fun addFolder(path: String) {
         val p = norm(path)
         tallies.getOrPut(p) { Tally() }
+        // every parent pays for this one folder
         for (folder in ancestors(p)) tallies.getOrPut(folder) { Tally() }.folders++
     }
 

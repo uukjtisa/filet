@@ -31,6 +31,7 @@ class StreamTokens(
         val t = fresh()
         byToken[t] = entry
         byPath[entry.path] = t
+        // too many tokens. oldest one is dead now
         while (byToken.size > cap) {
             val eldest = byToken.entries.iterator().next()
             byToken.remove(eldest.key)

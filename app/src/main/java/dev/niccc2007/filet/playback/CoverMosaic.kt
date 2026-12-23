@@ -354,6 +354,7 @@ object CoverMosaic {
     }
 
     private fun scale(rgb: Int, f: Float): Int {
+        // make it darker. it's a wall not a lamp
         val r = ((rgb shr 16 and 0xFF) * f).toInt().coerceIn(0, 255)
         val g = ((rgb shr 8 and 0xFF) * f).toInt().coerceIn(0, 255)
         val b = ((rgb and 0xFF) * f).toInt().coerceIn(0, 255)
@@ -547,6 +548,7 @@ private suspend fun buildMosaic(cards: TrackCards, heads: List<VPath>, minReal: 
     fun current() = Mosaic(tiles.toList(), tintOf(samples))
     for (path in heads) {
         if (tiles.size >= CoverMosaic.MAX_TILES) break
+        // cover missing. leave a hole
         val card = runCatching { cards.warm(path) }.getOrNull() ?: continue
         val album = CoverMosaic.albumKey(card.album, card.artist)
         val name = (if (album != null) card.album else card.title)?.trim().orEmpty()

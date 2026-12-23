@@ -87,6 +87,7 @@ class ServerRestartTest {
         stop()
         val second = start()
 
+        // two servers, one port, one survivor
         assertFalse("the old loop must be finished", AcceptLoop.keepGoing(true, first, generation, false))
         assertTrue("the new one must be alive", AcceptLoop.keepGoing(true, second, generation, false))
     }

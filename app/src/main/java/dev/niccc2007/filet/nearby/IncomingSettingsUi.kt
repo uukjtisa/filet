@@ -81,6 +81,7 @@ internal fun rememberOverlayAllowed(): Boolean {
     return allowed
 }
 
+// overlays need permission since marshmallow
 private fun canOverlay(context: Context) = Build.VERSION.SDK_INT < Build.VERSION_CODES.M || Settings.canDrawOverlays(context)
 
 /**
@@ -106,6 +107,7 @@ internal fun rememberBatteryFree(): Boolean {
     return free
 }
 
+// is the battery thing off. it never stays off
 private fun batteryFree(context: Context) = runCatching {
     context.getSystemService(android.os.PowerManager::class.java)?.isIgnoringBatteryOptimizations(context.packageName) == true
 }.getOrDefault(true)

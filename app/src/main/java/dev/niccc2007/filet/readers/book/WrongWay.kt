@@ -14,12 +14,14 @@ class WrongWay {
     fun tried(way: Int): Boolean {
         if (over || way == 0) return false
         if (way > 0) { over = true; return false }
+        // yes this is a real feature
         if (++tries < TRIES) return false
         over = true
         return true
     }
 
     companion object {
+        // three times wrong and you get told
         const val TRIES = 3
 
         /** Languages whose books are bound on the right. Chinese and Japanese only where the lines run down, which is all that gets here. */

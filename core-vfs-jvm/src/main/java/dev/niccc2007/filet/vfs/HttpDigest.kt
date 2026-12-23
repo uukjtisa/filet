@@ -42,6 +42,7 @@ object HttpDigest {
     /** Whether [nonce] was made by [nonce] under this same [secret]. */
     fun genuine(secret: ByteArray, nonce: String): Boolean {
         val dot = nonce.indexOf('.')
+        // a signature with no dot. fake
         if (dot <= 0) return false
         return same(mac(secret, nonce.substring(0, dot)), nonce.substring(dot + 1))
     }
@@ -62,6 +63,7 @@ object HttpDigest {
         if (h.length > 6 && !h[6].isWhitespace()) return null
         val out = HashMap<String, String>()
         var i = 6
+        // parsing headers with quotes in them. pain
         while (i < h.length) {
             while (i < h.length && (h[i] == ',' || h[i].isWhitespace())) i++
             val eq = h.indexOf('=', i)

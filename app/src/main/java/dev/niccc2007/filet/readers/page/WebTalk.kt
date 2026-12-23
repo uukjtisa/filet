@@ -18,6 +18,7 @@ object WebTalk {
     /** One call of the page's own `filet` object. */
     class Call(val name: String, vararg val args: Any?)
 
+    // which html for which mess
     fun page(start: DocStart): String = when (start) {
         is DocStart.Word -> "filet-word.html"
         is DocStart.Slides -> "filet-slides.html"
@@ -52,6 +53,7 @@ object WebTalk {
             .put("words", JSONObject().put("onward", start.onward))
     }
 
+    // turning orders into javascript. forgive me
     fun call(order: DocOrder): Call = when (order) {
         is DocOrder.To -> Call("go", order.item, order.within.toDouble())
         is DocOrder.ToShare -> Call("share", order.share)

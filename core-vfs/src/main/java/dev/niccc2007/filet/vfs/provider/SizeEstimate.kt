@@ -81,6 +81,7 @@ object CompressEstimate {
      * bigger than the files, which is a real thing people hit.
      */
     private const val ENTRY_OVERHEAD = 160L
+    // tar uses 512 bytes to say hello
     private const val TAR_ENTRY_OVERHEAD = 512L
 
     /**

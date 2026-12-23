@@ -38,6 +38,7 @@ internal object BigSources {
         val graph = FiletApp.graphOf(context)
         val vfs = graph.vfs
         val path = node.path
+        // don't lock while someone's reading
         val hold = runCatching { graph.lockers.holdFor(listOf(path)) }.getOrNull()
         try {
             LockerFd.reader(context, path)?.let { (reader, _) ->

@@ -197,6 +197,7 @@ internal fun PictureTile(vm: BrowserViewModel, tile: StageTile, modifier: Modifi
     var failed by remember(tile.path) { mutableStateOf(false) }
     LaunchedEffect(node, edge) {
         if (node == null) return@LaunchedEffect
+        // decode it small. it's one tile
         val bmp = withContext(Dispatchers.IO) { runCatching { decodePicture(vm, node, edge.coerceAtMost(2048)) }.getOrNull() }
         if (bmp != null) still = bmp.asImageBitmap() else if (still == null) failed = true
     }

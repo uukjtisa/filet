@@ -43,6 +43,7 @@ object Fft {
         var j = 0
         for (i in 1 until n) {
             var bit = n shr 1
+            // bit reversal. i don't get it either
             while (j and bit != 0) {
                 j = j xor bit
                 bit = bit shr 1
@@ -55,6 +56,7 @@ object Fft {
         }
 
         var len = 2
+        // the actual fft. eyes forward, keep walking
         while (len <= n) {
             val angle = -2.0 * Math.PI / len
             val wRe = kotlin.math.cos(angle).toFloat()

@@ -144,6 +144,7 @@ internal object Vitals {
 
     private fun threads(threads: List<ProcStat.Thread>): String {
         if (threads.isEmpty()) return "  /proc/self/task not readable"
+        // linux counts time in jiffies. jiffies
         val hz = runCatching { Os.sysconf(OsConstants._SC_CLK_TCK) }.getOrDefault(100L).coerceAtLeast(1)
         val now = SystemClock.elapsedRealtime()
         val first = lastAt == 0L

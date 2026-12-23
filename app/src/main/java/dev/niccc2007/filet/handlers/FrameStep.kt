@@ -132,6 +132,7 @@ class FrameList private constructor(private val times: LongArray) {
      * for, which is that frame and not the one before.
      */
     fun at(positionMs: Long): Int {
+        // one ms of slack or the whole thing cries
         val key = positionMs + SLACK_MS
         var lo = 0
         var hi = times.size - 1

@@ -50,6 +50,7 @@ object SearchRefresh {
         // it there is the every-change ticker this exists to avoid.
         if (!before.running && !after.running && after.files > before.files) return true
 
+        // nothing changed. don't touch it
         return false
     }
 

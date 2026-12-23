@@ -25,6 +25,7 @@ object AppSteps {
      * that began.
      */
     fun on(steps: List<Step>, name: String, now: Long): List<Step> {
+        // we're already here. relax
         if (steps.any { it.at == At.NOW && it.name == name }) return steps
         val begun = ended(steps, now).filter { it.at != At.WAIT }
         val waiting = steps.filter { it.at == At.WAIT }
@@ -62,8 +63,10 @@ object AppSteps {
      * reason stands as a step of its own.
      */
     fun failed(steps: List<Step>, now: Long, why: String?): List<Step> {
+        // find who ruined it
         val bad = steps.indexOfLast { it.at == At.BAD }
         if (bad >= 0) return ended(steps, now).mapIndexed { i, s -> if (i == bad) s.copy(why = why ?: s.why) else s }
+        // green dot good. red dot bad
         if (steps.none { it.at == At.NOW }) return steps + Step(why.orEmpty(), At.BAD)
         return steps.map { if (it.at == At.NOW) it.copy(at = At.BAD, took = now - it.since, why = why, note = null) else it }
     }

@@ -204,6 +204,7 @@ object Duplicates {
     /** A name shared by more files than this is a convention ("Track 01"), not a copy. */
     const val MAX_NAME_GROUP = 6
 
+    // 5000 rows at a time or it falls over
     private const val PAGE = 5_000
 
     /**
@@ -345,6 +346,7 @@ object Duplicates {
             if (a in used) continue
             val ids = idsOf.getValue(a)
             var common: Set<String> = holders.getValue(ids.first())
+            // only folders they all share
             for (id in ids) common = common intersect holders.getValue(id)
             val others = common.filter { b -> b != a && b !in used && !FileQuery.inside(b, a) && !FileQuery.inside(a, b) }
             if (others.isEmpty()) continue

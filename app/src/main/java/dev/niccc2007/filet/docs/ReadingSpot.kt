@@ -133,6 +133,7 @@ class ReadingSpots private constructor(context: Context) {
      * @param spot where it is, asked for only when it is going to be kept.
      */
     fun left(path: String, kind: SpotKind, top: Boolean, end: Boolean, spot: () -> ReadingSpot) {
+        // a page number is all i have to remember
         synchronized(this) { lastLeft[path + '\u0000' + kind.name] = if (top) null else spot() }
         when (leaving(kind, top, end)) {
             Leaving.STAY -> Unit
@@ -211,6 +212,7 @@ class ReadingSpots private constructor(context: Context) {
             else -> Leaving.SAVE
         }
 
+        // you're not finishing that one
         fun fresh(spot: ReadingSpot, now: Long): Boolean = now - spot.at <= MAX_AGE_MS
 
         /** Newest first, one row per file and kind, nothing stale, at most [KEEP]. */

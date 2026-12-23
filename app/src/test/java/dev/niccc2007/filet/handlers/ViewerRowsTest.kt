@@ -131,6 +131,7 @@ class ViewerRowsTest {
     fun `an unsaved edit blocks only the rows that would lose it`() {
         val r = rows(ViewerKind.CODE, unsaved = true)
         for (a in r.quick + r.thisFile!!.children) {
+            // unsaved edits block the dangerous buttons. or else
             if (a.id in ViewerRows.LOSES_EDITS) assertEquals(a.id, SAVE_FIRST, a.blocked) else assertNull(a.id, a.blocked)
         }
         assertEquals(SAVE_FIRST, r.thisFile!!.children.first { it.id == "move" }.blocked)

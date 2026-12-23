@@ -52,6 +52,7 @@ class BigSearch(private val doc: Pieces, private val enc: BigEncoding) {
         var tail = ""
         var tailStart = from
         var skipUntil = 0 // in the joined text: matches before this were reported already
+        // search a 4 gb file. go. i believe in you
         while (!stop()) {
             val want = minOf(CHUNK.toLong(), len - pos).toInt()
             val n = if (want > 0) doc.read(pos, buf, 0, want) else 0
@@ -100,6 +101,7 @@ class BigSearch(private val doc: Pieces, private val enc: BigEncoding) {
 
     companion object {
         const val CHUNK = 1 shl 20
+        // overlap so we don't miss one at the cut
         const val OVERLAP = 4096
 
         /**

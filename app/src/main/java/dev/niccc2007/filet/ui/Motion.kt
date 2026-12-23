@@ -21,6 +21,7 @@ object Motion {
 
     val Soft: Easing = FastOutSlowInEasing
 
+    // 140 ms. any slower and it's a cutscene
     const val FAST = 140
     const val MID = 220
     const val SLOW = 340

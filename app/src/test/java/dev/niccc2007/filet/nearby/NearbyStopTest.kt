@@ -20,6 +20,7 @@ class NearbyStopTest {
 
     @Test
     fun `a stop from the screen still has a service to stop`() {
+        // the button should probably do something
         assertTrue(tellsTheService(StopOrigin.SCREEN))
     }
 

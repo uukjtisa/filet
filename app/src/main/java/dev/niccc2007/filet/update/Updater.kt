@@ -221,6 +221,7 @@ object Updater {
                     val buf = ByteArray(64 * 1024)
                     var done = 0L
                     var lastPercent = -1
+                    // download it piece by piece like everyone else
                     while (true) {
                         currentCoroutineContext().ensureActive()
                         val n = input.read(buf)
@@ -296,6 +297,7 @@ object Updater {
         )
     }
 
+    // ask github nicely
     private fun get(url: String, accept: String): String? = runCatching {
         val conn = open(url).apply { setRequestProperty("Accept", accept) }
         if (conn.responseCode !in 200..299) return null

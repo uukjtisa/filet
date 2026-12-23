@@ -65,6 +65,7 @@ object PdfLock {
         } else {
             val u = Unlocker(Bytes(src))
             if (u.encryptDict() != null) return@runCatching false
+            // no root. no pdf. no luck
             val root = u.trailer?.get("Root") as? PRef ?: return@runCatching false
             (u.load(root.num)?.value as? PDict)?.name("Type") == "Catalog"
         }
@@ -76,6 +77,7 @@ object PdfLock {
         override fun write(b: ByteArray, off: Int, len: Int) {}
     }
 
+    // one try catch to rule this file
     private inline fun guarded(block: () -> Result): Result = try {
         block()
     } catch (e: OutOfMemoryError) {

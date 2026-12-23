@@ -336,6 +336,7 @@ object CategoryQuery {
         ) {
             override fun onChange(selfChange: Boolean) = onChange()
         }
+        // let me know when the gallery moves
         runCatching { context.contentResolver.registerContentObserver(uri, true, observer) }
         return AutoCloseable { runCatching { context.contentResolver.unregisterContentObserver(observer) } }
     }
@@ -923,6 +924,7 @@ object CategoryQuery {
      */
     internal fun rowSize(indexed: Long, onDisk: () -> Long): Long {
         if (indexed > 0) return indexed
+        // the gallery says 12. the disk says 9
         val real = runCatching { onDisk() }.getOrDefault(0L)
         return if (real > 0) real else indexed
     }

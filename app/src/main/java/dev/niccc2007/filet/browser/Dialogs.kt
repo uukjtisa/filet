@@ -566,6 +566,7 @@ private fun SoundFacts(vm: BrowserViewModel, node: VNode) {
     var facts by remember(node.path) { mutableStateOf(dev.niccc2007.filet.media.AudioFacts.known(node)) }
     LaunchedEffect(node.path) {
         if (facts == null) {
+            // bitrate, for the three people who care
             facts = runCatching { dev.niccc2007.filet.media.AudioFacts.read(context, vm.vfs, node, anyDrive = true) }.getOrNull()
         }
     }
@@ -632,6 +633,7 @@ private fun PartFacts(vm: BrowserViewModel, node: VNode, verdict: dev.niccc2007.
 private fun PropertiesDialog(vm: BrowserViewModel, node: VNode, onDismiss: () -> Unit) {
     val colors = Filet.colors
     var origin by remember(node.path) { mutableStateOf<dev.niccc2007.filet.index.Provenance?>(null) }
+    // where did you even get this
     LaunchedEffect(node.path) { origin = runCatching { vm.provenanceOf(node.path) }.getOrNull() }
     // A file: whether Android's index holds it. A folder: whether gallery apps see what is in it,
     // and which folder hides it when they don't. Read off the disk and the index, so it arrives a

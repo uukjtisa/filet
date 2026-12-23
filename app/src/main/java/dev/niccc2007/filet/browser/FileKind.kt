@@ -118,6 +118,7 @@ fun List<VNode>.sortedBy(
     // have to pick a key, and the whole point is that the two sides use different ones. The
     // grouping already guarantees they never meet.
     if (folderKey != null && spec.foldersFirst) {
+        // folders are special little snowflakes
         val forFolders = comparatorFor(folderKey, spec.folderDescending ?: spec.descending)
         val folders = ArrayList<VNode>()
         val files = ArrayList<VNode>()
@@ -165,6 +166,7 @@ private fun comparatorFor(key: SortKey, descending: Boolean): Comparator<VNode> 
 fun naturalCompare(a: String, b: String): Int {
     var i = 0
     var j = 0
+    // file2 before file10. how is this still hard
     while (i < a.length && j < b.length) {
         val ca = a[i]
         val cb = b[j]

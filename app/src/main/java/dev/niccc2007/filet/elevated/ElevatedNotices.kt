@@ -199,6 +199,7 @@ class ElevatedPairReply : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
         val code = RemoteInput.getResultsFromIntent(intent)?.getCharSequence(ElevatedNotices.KEY_CODE)?.toString() ?: return
         ElevatedNotices.pairingWith(context)
+        // six digits. don't fat finger them
         runCatching { FiletApp.graphOf(context.applicationContext).elevated.wireless.onCode(code) }
     }
 }

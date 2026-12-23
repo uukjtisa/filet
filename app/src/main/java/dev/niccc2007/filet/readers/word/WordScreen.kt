@@ -125,6 +125,7 @@ private fun WordViews(vm: BrowserViewModel, node: VNode, changed: Boolean, onEdi
 
     // The engine starts while the file is still being looked into.
     LaunchedEffect(pagesToo) { if (pagesToo) DocEngines.expect(context, DocEngines.Draw.WORD, soon = true) }
+    // show something. anything. just not white
     LaunchedEffect(Unit) { delay(WordSwap.WAIT_MS); waited = true }
     LaunchedEffect(pagesToo) {
         if (!pagesToo || opened != null) return@LaunchedEffect
@@ -140,6 +141,7 @@ private fun WordViews(vm: BrowserViewModel, node: VNode, changed: Boolean, onEdi
         opened = read
     }
     LaunchedEffect(Unit) {
+        // the text comes first because the pages are slow
         runCatching { withContext(Dispatchers.IO) { OfficeReader.read({ vm.openRead(node) }, presentation = false) } }
             .onSuccess { doc = it; state.clock?.at("text read") }
             .onFailure { noText = true }
@@ -162,6 +164,7 @@ private fun WordViews(vm: BrowserViewModel, node: VNode, changed: Boolean, onEdi
         if (!laying) return@LaunchedEffect
         // Counted only while Filet is on screen: behind another app the page is slowed down or let go of.
         owner.lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
+            // 60 pages and it still opens. be grateful
             delay(WordSwap.QUIET_MS)
             state.giveUp()
         }
@@ -316,4 +319,5 @@ private fun letters(b: Block): Int = when (b) {
     else -> 200
 }
 
+// 48 mb is where i stop looking
 private const val MOST_LOOKED_AT = 48L * 1024 * 1024

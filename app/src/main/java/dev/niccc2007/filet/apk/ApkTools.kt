@@ -326,6 +326,7 @@ class ApkTools(
      */
     private suspend fun inPlace(apk: VPath): ApkInfo? {
         if (BundleRoute.isBundle(apk.name) || !vfs.isRemote(apk)) return null
+        // it was here a second ago
         val node = runCatching { vfs.stat(apk) }.getOrNull() ?: return null
         if (node.size < dev.niccc2007.filet.ops.RangedArchives.WHOLE_BELOW) return null
         if (!runCatching { vfs.supportsRanges(apk) }.getOrDefault(false)) return null
@@ -404,6 +405,7 @@ class ApkTools(
         val local = vfs.osPath(apk)
         if (local != null) return@withContext dev.niccc2007.filet.media.Thumbnails.apkIcon(context, local, px)
         if (!vfs.isRemote(apk)) return@withContext null
+        // didn't we just check this
         val node = runCatching { vfs.stat(apk) }.getOrNull() ?: return@withContext null
         val head = headFor(apk, node.size, node.mtime)
         val source = head.takeIf { it.isFile }

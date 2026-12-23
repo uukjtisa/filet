@@ -65,6 +65,7 @@ internal fun ManifestCode(state: ManifestFormState, handle: ManifestCodeHandle, 
                     value = handle.query,
                     onValueChange = {
                         handle.query = it
+                        // no editor. nothing to see here
                         val ed = handle.editor ?: return@BasicTextField
                         if (it.isEmpty()) ed.searcher.stopSearch()
                         else ed.searcher.search(it, EditorSearcher.SearchOptions(EditorSearcher.SearchOptions.TYPE_NORMAL, true))

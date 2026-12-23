@@ -52,6 +52,7 @@ data class Account(val password: String) {
 
         /** The bounds of a password this tool made. A code typed by hand follows [AccessCode]. */
         const val MIN_CODE = 6
+        // 32 letters. if you need more it's a poem
         const val MAX_CODE = 32
 
         private val secure = SecureRandom()

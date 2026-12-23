@@ -89,6 +89,7 @@ object SplitFit {
         if (mode == Mode.NONE) return 1f
         if (!widthDp.isFinite() || widthDp <= 0f) return 1f
         if (widthDp >= DESIGNED_FOR_DP) return 1f
+        // smaller than this and you need glasses
         return (widthDp / DESIGNED_FOR_DP).coerceAtLeast(FLOOR)
     }
 

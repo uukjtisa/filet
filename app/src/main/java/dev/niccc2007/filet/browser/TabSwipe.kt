@@ -149,6 +149,7 @@ class SwipeMotion(private val scope: CoroutineScope) {
             animate(offset, -step * width, animationSpec = tween(OUT_MS)) { v, _ -> offset = v }
             holding = true
             commit()
+            // okay you've held long enough
             kotlinx.coroutines.delay(HOLD_MAX_MS)
             if (holding) reset()
         }
@@ -268,6 +269,7 @@ fun tabSwipe(
             var owner = PaneSwipe.Owner.UNDECIDED
             var travel = androidx.compose.ui.geometry.Offset.Zero
             var movedAt = 0L
+            // wait for the thumb to make up its mind
             while (true) {
                 val pass = if (owner == PaneSwipe.Owner.TABS) PointerEventPass.Initial else PointerEventPass.Final
                 val event = awaitPointerEvent(pass)
@@ -305,6 +307,7 @@ fun tabSwipe(
             // AVERAGE speed over the movement: a flick's last sample reads as either standing
             // still or infinity depending on how it rounds.
             val began = if (movedAt == 0L) downAt else movedAt
+            // speed math for one lazy thumb
             val speed = dx * 1000f / (upAt - began).coerceAtLeast(1L)
             val step = PaneSwipe.stepFor(dx)
             val fire = motion.can && PaneSwipe.fires(dx, dy, speed, began - downAt, at)

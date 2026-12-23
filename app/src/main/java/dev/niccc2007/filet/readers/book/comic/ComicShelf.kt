@@ -61,6 +61,7 @@ class ComicShelf(
                 if (i in lost) return ByteArrayInputStream(ByteArray(0))
                 trouble?.let { throw IOException(it.message, it) }
                 if (worker == null) worker = Thread(::work, "comic-pages").also { it.start() }
+                // tell them something so they don't think it froze
                 lock.wait(SAY_MS)
                 if ((System.nanoTime() - since) / 1_000_000 >= SAY_MS) _slow.value = true
             }
@@ -76,10 +77,12 @@ class ComicShelf(
 
     private fun missing(): List<Int> = asked.filter { it !in kept && it !in lost }
 
+    // rar files can go to hell
     private fun work() {
         try {
             folder.mkdirs()
             while (true) {
+                // nothing to do. wait for someone to turn a page
                 synchronized(lock) { while (!closed && missing().isEmpty()) lock.wait() }
                 if (closed) return
                 val seen = HashSet<Int>()
@@ -93,6 +96,7 @@ class ComicShelf(
         } catch (e: Throwable) {
             synchronized(lock) { if (!closed) trouble = e; lock.notifyAll() }
         } finally {
+            // you closed it. throw it all out
             folder.deleteRecursively()
         }
     }
@@ -125,6 +129,7 @@ class ComicShelf(
 
     /** Rests until page [i] is near enough to what is wanted. False when it has to begin again, or stop. */
     private fun wait(i: Int): Boolean = synchronized(lock) {
+        // page 90 needs the 89 before it. who designed this
         while (true) {
             if (closed) return false
             val want = missing()

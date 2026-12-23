@@ -9,6 +9,7 @@ package dev.niccc2007.filet.script
  * name from the start, a rename changes both, and an old timestamp file is renamed once. Pure.
  */
 object ScriptNames {
+    // old names looked like license plates
     private val LEGACY = Regex("""s\d{10,}""")
     private val BAD = Regex("""[\\/:*?"<>|\u0000-\u001f]""")
 
@@ -17,6 +18,7 @@ object ScriptNames {
 
     /** [name] as a file name, without the extension: the characters no file system takes are dropped. */
     fun fileName(name: String): String {
+        // clean the name. people put slashes in it
         val clean = name.replace(BAD, " ").replace(Regex("""\s+"""), " ").trim().trim('.').take(MAX)
         return clean.ifEmpty { "Script" }
     }

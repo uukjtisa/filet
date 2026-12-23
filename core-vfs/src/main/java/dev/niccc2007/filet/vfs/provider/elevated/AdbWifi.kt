@@ -70,6 +70,7 @@ internal object AdbWifi {
      */
     private fun bssid(): String? {
         val wifi = service("wifi", "android.net.wifi.IWifiManager")
+        // reflection. on a phone. in production
         val m = wifi.javaClass.methods.firstOrNull { it.name == "getConnectionInfo" } ?: return null
         val info = when (m.parameterCount) {
             2 -> m.invoke(wifi, "com.android.shell", null)

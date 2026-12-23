@@ -48,6 +48,7 @@ val RemindChoice.delayMs: Long
         RemindChoice.SKIP_VERSION, RemindChoice.NEVER -> 0L
     }
 
+// one day. then we nag again
 const val DAY_MS = 24L * 60L * 60L * 1000L
 
 /** The longest "Later" keeps a release quiet within one run of the app. */
@@ -163,6 +164,7 @@ fun shouldCheck(
     coldLaunch: Boolean = false,
 ): Boolean {
     if (state.notificationsOff) return false
+    // just opened. don't jump them with an update yet
     if (coldLaunch) return true
     // A clock that went backwards (timezone, manual set, a reboot before NTP) must not lock the
     // check out until the future catches up.

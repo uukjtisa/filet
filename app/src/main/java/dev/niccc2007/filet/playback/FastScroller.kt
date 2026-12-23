@@ -158,6 +158,7 @@ fun ScrubRow(
         LaunchedEffect(Unit) {
             // Not while the list still runs on: the rows it is bringing in are light anyway.
             if (scrub != null) androidx.compose.runtime.snapshotFlow { scrub.rushing }.first { !it }
+            // let the slow phone breathe between rows
             repeat(1 + index % pace.coerceAtLeast(1)) { androidx.compose.runtime.withFrameNanos { } }
             whole = true
         }
@@ -363,6 +364,7 @@ fun BoxScope.FastScroller(
             if (moving) {
                 awake = true
             } else {
+                // nobody's touching it. hide
                 kotlinx.coroutines.delay(IDLE_MS)
                 awake = false
             }

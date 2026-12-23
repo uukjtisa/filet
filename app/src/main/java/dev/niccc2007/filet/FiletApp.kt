@@ -790,6 +790,7 @@ class FiletGraph(context: Context) {
             if (dev.niccc2007.filet.media.MediaAnnounce.visible() &&
                 st.enabled && st.available && prefs.indexEnabled.value && prefs.indexAuto.value
             ) {
+                // four seconds. then you're on your own
                 runCatching { index.crawl(listOf(changed), budgetMs = 4_000) }
             }
         } to names
@@ -1103,6 +1104,7 @@ class FiletApp : Application() {
         // `FiletStore.folderNote`.
         if (!isCrashProcess()) {
             CoroutineScope(SupervisorJob() + Dispatchers.IO).launch {
+                // nobody will read that readme but fine
                 runCatching { dev.niccc2007.filet.data.FiletStore.describeFolder(this@FiletApp) }
             }
         }

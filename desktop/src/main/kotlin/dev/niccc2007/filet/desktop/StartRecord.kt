@@ -79,6 +79,7 @@ internal object StartRecord {
         }.getOrNull()
     }
 
+    // windows registry. abandon hope
     private const val DISPLAY_CLASS = "SYSTEM\\CurrentControlSet\\Control\\Class\\{4d36e968-e325-11ce-bfc1-08002be10318}"
     private const val SM_REMOTESESSION = 0x1000
 }

@@ -62,6 +62,7 @@ object HandlerCandidates {
         // that cannot act.
         if (kind == FileKind.FOLDER) return Offer(listOf(default), emptyList())
 
+        // who might open this. place your bets
         val likely = LinkedHashSet<HandlerId>()
         // What a tap would do, because it is the app's own best guess.
         likely += default

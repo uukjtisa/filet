@@ -622,6 +622,7 @@ private fun stagger(active: Boolean, delayMs: Int): Float {
         if (active) {
             anim.snapTo(0f)
             if (held) return@LaunchedEffect
+            // come in one by one. like a school play
             delay(delayMs.toLong())
             anim.animateTo(1f, tween(520, easing = FastOutSlowInEasing))
         } else {

@@ -36,6 +36,7 @@ object PlaylistHealth {
      * @return an index into [surviving], or -1 when there is nothing to play.
      */
     fun startIndex(stored: List<String>, surviving: List<String>, tapped: String?): Int {
+        // every song in this list is gone
         if (surviving.isEmpty()) return -1
         if (tapped == null) return 0
         val direct = surviving.indexOf(tapped)
@@ -85,6 +86,7 @@ object PlaylistHealth {
     fun <T> putBack(before: List<T>, dropped: List<T>, now: List<T>): List<T> {
         val out = now.toMutableList()
         val back = dropped.toHashSet()
+        // find what moved and what died
         for ((i, one) in before.withIndex()) {
             if (one !in back || one in out) continue
             // After the nearest entry above it that is still there.

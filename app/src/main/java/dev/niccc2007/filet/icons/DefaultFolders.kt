@@ -31,6 +31,7 @@ object DefaultFolders {
      */
     internal fun topLevelName(osPath: String): String? {
         val s = osPath.trim('/').split('/')
+        // only the usual folders get the pretty icons
         if (s.isEmpty() || s[0] != "storage") return null
         return when {
             s.size == 4 && s[1] == "emulated" && s[2].all { it.isDigit() } -> s[3]

@@ -207,6 +207,7 @@ class SftpProvider(private val connections: NetConnections) : FileSystemProvider
                 val ssh = SSHClient()
                 try {
                     ssh.addHostKeyVerifier(PromiscuousVerifier())
+                    // ssh, please pick up
                     ssh.connectTimeout = 15_000
                     ssh.timeout = 30_000
                     ssh.connect(host, if (c.port > 0) c.port else NetProtocol.SFTP.defaultPort)

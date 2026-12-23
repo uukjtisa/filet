@@ -37,6 +37,7 @@ data class AccessGrant(
     /** Revoke after this many minutes with no request, or 0 for "never" - the default. */
     val idleRevokeMinutes: Int = 0,
 ) {
+    // a link with a secret in it. don't lose it
     fun urlFor(address: String, port: Int) = "http://$address:$port/a/$token/"
 
     /** A grant is dead only if the user asked for a rule that has now fired. */
@@ -137,6 +138,7 @@ class AccessGrants(private val prefs: Prefs) {
 
     private fun load(): List<AccessGrant> {
         val raw = prefs.getString(KEY) ?: return emptyList()
+        // access list is broken, so nobody has access
         return runCatching {
             val arr = JSONArray(raw)
             (0 until arr.length()).map { i ->

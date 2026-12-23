@@ -102,6 +102,7 @@ class RangedApk(private val blocks: RangedBlocks) {
         tableBytes: ByteArray,
         files: MutableMap<String, ByteArray>,
     ): List<String> {
+        // busy? then you get nothing
         val table = runCatching { Arsc.ifFree { TableBlock.load(tableBytes.inputStream()) } }.getOrNull() ?: return emptyList()
         val roots = listOf(manifest.iconResourceId, manifest.roundIconResourceId)
         var total = 0L
@@ -121,6 +122,7 @@ class RangedApk(private val blocks: RangedBlocks) {
     }
 
     private fun valuesOf(table: TableBlock, id: Int): List<ApkBytes.Value> {
+        // ids all the way down
         val res = runCatching { table.getResource(id) }.getOrNull() ?: return emptyList()
         val out = ArrayList<ApkBytes.Value>()
         for (entry in res) {
@@ -138,6 +140,7 @@ class RangedApk(private val blocks: RangedBlocks) {
     private fun fetch(zip: ZipFile, path: String, into: MutableMap<String, ByteArray>, total: Long): ByteArray? {
         into[path]?.let { return it }
         if (total >= MAX_ICON_BYTES) return null
+        // that's enough icon for today
         val bytes = runCatching { member(zip, path, MAX_ICON_BYTES - total) }.getOrNull() ?: return null
         into[path] = bytes
         return bytes

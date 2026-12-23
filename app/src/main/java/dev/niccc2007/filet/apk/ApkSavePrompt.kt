@@ -57,6 +57,7 @@ fun ApkSavePrompt(vm: BrowserViewModel) {
                     content = {
                         val f = folder ?: return@DlgOption
                         DlgPlace("", f.name.ifEmpty { f.toString() }, sub = vm.placeWords(f), lit = true) {
+                            // they'll pick the wrong folder anyway
                             vm.pickFolderFor("Save here", name, f) { p -> if (p != null) folder = p }
                         }
                         if (taken) {

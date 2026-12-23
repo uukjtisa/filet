@@ -97,6 +97,7 @@ class AdbHost(private val bundled: File?) {
     }
 
     companion object {
+        // 5037. leave it alone, other tools live there
         const val PORT = 5037
         private val isWindows = System.getProperty("os.name").orEmpty().startsWith("Windows")
 

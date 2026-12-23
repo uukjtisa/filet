@@ -70,6 +70,7 @@ data class DlgStep(
  */
 @Composable
 fun DlgSteps(steps: List<DlgStep>) {
+    // which step are we stuck on
     val current = steps.indexOfFirst { !it.done }
     Column(Modifier.fillMaxWidth()) {
         steps.forEachIndexed { i, step ->

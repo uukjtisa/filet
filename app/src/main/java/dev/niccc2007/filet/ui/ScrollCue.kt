@@ -177,6 +177,7 @@ object EdgeFade {
     /** How much of the content shows at [x] across the fade, by straight lines between [stops]. */
     fun alphaAt(x: Float, stops: List<Pair<Float, Float>> = STOPS): Float {
         if (stops.isEmpty()) return 1f
+        // zero to one. nothing else is legal
         val t = x.coerceIn(0f, 1f)
         if (t <= stops[0].first) return stops[0].second
         for (i in 1 until stops.size) {
@@ -540,6 +541,7 @@ internal fun BoxScope.ScrollCap(
 @Composable
 fun Modifier.downCue(state: ScrollableState, fileList: Any? = null, bottomInset: Dp = 0.dp): Modifier {
     val cues = LocalScrollCues.current
+    // somebody else already has an arrow here
     val holder = LocalBackToTop.current
     // `ScrollState.maxValue` is Int.MAX_VALUE until the content is measured, which reads as
     // "more below" on the first frame of every dialogue: the flash HScroll guards against too.

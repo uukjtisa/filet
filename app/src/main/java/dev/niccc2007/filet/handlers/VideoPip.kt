@@ -122,6 +122,7 @@ internal fun PipEffects(
             context, receiver, IntentFilter(VideoPip.ACTION_TOGGLE), ContextCompat.RECEIVER_NOT_EXPORTED,
         )
         onDispose {
+            // already gone. fine
             runCatching { context.unregisterReceiver(receiver) }
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
                 runCatching { activity.setPictureInPictureParams(PictureInPictureParams.Builder().setAutoEnterEnabled(false).build()) }
@@ -149,6 +150,7 @@ private fun pipParams(
     // Where the picture is on screen, so the window grows out of it rather than out of the middle.
     sourceRect?.takeIf { !it.isEmpty }?.let { b.setSourceRectHint(it) }
     b.setActions(listOf(toggleAction(context, playing)))
+    // auto enter pip or do it like peasants
     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
         b.setAutoEnterEnabled(autoEnter)
         // A video is not a layout that reflows: a resize is the picture scaled, not redrawn.

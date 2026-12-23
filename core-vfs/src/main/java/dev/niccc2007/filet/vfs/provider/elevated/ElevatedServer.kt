@@ -57,6 +57,7 @@ object ElevatedServer {
             exitProcess(2)
         }
         replaceOlder()
+        // port zero means surprise me
         val server = runCatching { ServerSocket(0, 50, InetAddress.getByName("127.0.0.1")) }.getOrElse {
             println("filet-elevated: could not listen: ${it.message}")
             exitProcess(3)
@@ -66,6 +67,7 @@ object ElevatedServer {
         println("${ElevatedStart.RUNNING} as uid $selfUid for $pkg (uid $filetUid), started by $source")
         announce(pkg, source, server.localPort, token)
         watchInstall(pkg, source)
+        // please don't break this. please
         while (true) {
             val socket = runCatching { server.accept() }.getOrNull() ?: continue
             Thread({ serve(socket, filetUid, selfUid, source, server.localPort, token) }, "filet-elevated-call").apply { isDaemon = true }.start()

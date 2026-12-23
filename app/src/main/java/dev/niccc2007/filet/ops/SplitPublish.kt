@@ -55,6 +55,7 @@ internal class SplitPublish(private val vfs: Vfs) {
     /** Remove a zip volume set from scratch: `name.zip` and every `name.zNN` beside it. */
     suspend fun dropZipScratch(built: VPath) {
         val from = built.parent ?: return
+        // delete the crumbs in the temp folder
         for (name in zipParts(from, built.name)) runCatching { vfs.delete(from.child(name)) }
         runCatching { vfs.delete(built) }
     }
@@ -83,6 +84,7 @@ internal class SplitPublish(private val vfs: Vfs) {
 
     /** Delete every part this job wrote. For a failure or a cancel: nothing half-made is left. */
     suspend fun abandon() {
+        // all the parts or none of the parts
         for (part in written) runCatching { vfs.delete(part) }
         written.clear()
     }

@@ -64,6 +64,7 @@ class FiletBridgeProvider : ContentProvider() {
         return when (matcher.match(uri)) {
             CODE_PROVENANCE_ONE -> {
                 val path = uri.lastPathSegment?.let { Uri.decode(it) } ?: return null
+                // garbage in, null out
                 val vpath = runCatching { VPath.parse(path) }.getOrNull() ?: return null
                 val record = runBlocking { graph.index.provenanceOf(vpath) }
                 MatrixCursor(BridgeContract.Provenance.ALL).apply {

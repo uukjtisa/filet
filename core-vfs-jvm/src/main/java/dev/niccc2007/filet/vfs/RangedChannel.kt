@@ -75,6 +75,7 @@ class RangedBlocks(
         if (pos >= length) return -1
         var done = 0
         var at = pos
+        // read, read, read, done
         while (done < len && at < length) {
             val index = at / block
             val data = blockAt(index)

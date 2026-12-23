@@ -55,6 +55,7 @@ internal object SystemThumbs {
      * folder is seen, then a read of a small file.
      */
     fun load(context: Context, os: String, size: Long, mtime: Long, px: Int, square: Boolean): Bitmap? {
+        // old android. draw your own damn thumbnail
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) return null
         if (!os.startsWith("/storage/")) return null
         val file = File(os)
@@ -68,6 +69,7 @@ internal object SystemThumbs {
         }
         val box = ThumbSize.boxFor(row.width, row.height, px, square)
         if (box <= 0) return null
+        // the system already drew this one. steal it
         val bitmap = runCatching {
             context.contentResolver.loadThumbnail(ContentUris.withAppendedId(base, row.id), Size(box, box), null)
         }.getOrNull() ?: return null

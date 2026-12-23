@@ -68,6 +68,7 @@ data class TapSet(val file: Map<Tap, TapDo>, val folder: Map<Tap, TapDo>) {
 enum class TapPreset(val label: String) { FILET("Filet"), WINDOWS("Windows-like"), XPLORER("Xplorer"), CUSTOM("Custom") }
 
 object TapPlan {
+    // one tap two taps three taps hold. enough
     private fun row(one: TapDo, two: TapDo, three: TapDo, hold: TapDo) =
         mapOf(Tap.ONE to one, Tap.TWO to two, Tap.THREE to three, Tap.HOLD to hold)
 
@@ -183,6 +184,7 @@ object TapPlan {
         if (was == null || was == at || !TreeBranch.under(at, was)) return open
         // The child of [at] on the way down to [was].
         var child: dev.niccc2007.filet.vfs.VPath = was
+        // up and out, folder by folder
         while (true) {
             // Out of an archive at its root, as everywhere else in the tree.
             val up = dev.niccc2007.filet.vfs.MountBoundary.up(child) ?: return open

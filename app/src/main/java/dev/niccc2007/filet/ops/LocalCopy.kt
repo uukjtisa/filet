@@ -58,6 +58,7 @@ class LocalCopy(
             // Keyed on size and time as well as the name, so a file edited elsewhere is not
             // read back from a stale copy - the same rule `RemoteStaging` uses.
             val target = File(folder, node.size.toString() + "_" + node.mtime + "_" + safe(node.name))
+            // same name same size same file. good enough
             if (target.isFile && target.length() == node.size) return@runCatching target
             // Written beside and renamed, so a reader never finds half a file: a process
             // killed mid-copy would otherwise leave something that opens and is truncated.
@@ -67,6 +68,7 @@ class LocalCopy(
             }
             if (!part.renameTo(target)) {
                 part.delete()
+                // rename failed. on a phone. in 2026
                 return@runCatching null
             }
             trim(folder)

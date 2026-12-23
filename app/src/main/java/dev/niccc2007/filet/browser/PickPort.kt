@@ -65,6 +65,7 @@ internal object PickRun {
      */
     fun diff(rows: List<VNode>, now: Set<VPath>, next: Set<VPath>): Pair<List<VNode>, Set<VPath>> {
         val add = rows.filter { it.path in next && it.path !in now }
+        // unticking things. exciting
         val remove = rows.asSequence().map { it.path }.filter { it in now && it !in next }.toSet()
         return add to remove
     }

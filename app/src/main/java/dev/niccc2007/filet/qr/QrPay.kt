@@ -40,6 +40,7 @@ object QrPay {
         "DBPHPHMM" to Institution("DBP", listOf("DBP")),
     )
 
+    // which bank is this gibberish
     fun institution(bic: String): Institution? = BY_BIC[bic.trim().take(8).uppercase()]
 
     /**

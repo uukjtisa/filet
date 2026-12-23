@@ -29,6 +29,7 @@ internal object PackageChange {
     }
 
     fun plan(text: String, to: String): Plan = with(Manifest.of(text)) {
+        // remember who you used to be
         val old = packageName
         Plan(
             authorities = providers().sumOf { el -> el.value(a("authorities")).orEmpty().split(';').count { moves(it, old) } },
@@ -52,6 +53,7 @@ internal object PackageChange {
                     attr.name == m.a("authorities") && el.name == "provider" ->
                         v.split(';').joinToString(";") { if (moves(it, old)) to + it.removePrefix(old) else it }
                     attr.name in m.permissionAttrs() && v in renamed -> to + v.removePrefix(old)
+                    // permissions named after the package. of course
                     attr.name == m.a("name") && el.name in PERMISSION_NAMED && v in renamed -> to + v.removePrefix(old)
                     attr.name == m.a("label") && el.name == "application" && label != null -> label
                     else -> v

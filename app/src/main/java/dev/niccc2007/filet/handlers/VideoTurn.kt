@@ -28,6 +28,7 @@ internal object VideoTurn {
      * @param quarters quarter turns clockwise, any count.
      */
     fun layer(boxW: Int, boxH: Int, videoW: Int, videoH: Int, quarters: Int, mirrored: Boolean): Layer {
+        // spin it as much as you like, it's still four
         val q = ((quarters % 4) + 4) % 4
         val fit = if (q % 2 == 1) sidewaysFit(boxW, boxH, videoW, videoH) else 1f
         val flipX = if (mirrored && q % 2 == 0) -1f else 1f
@@ -42,6 +43,7 @@ internal object VideoTurn {
      */
     fun sidewaysFit(boxW: Int, boxH: Int, videoW: Int, videoH: Int): Float {
         if (boxW <= 0 || boxH <= 0 || videoW <= 0 || videoH <= 0) return 1f
+        // make the video fit the box without crying
         val k = minOf(boxW.toFloat() / videoW, boxH.toFloat() / videoH)
         val w = videoW * k
         val h = videoH * k

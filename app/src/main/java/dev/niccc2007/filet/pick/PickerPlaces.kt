@@ -47,6 +47,7 @@ internal object PickerPlaces {
         val lockers = graph.lockers.roster.value.entries.filter { graph.lockers.of(it.id)?.made == true }.map {
             PickerPlace(LockerPaths.rootOf(it.id).toString(), it.name, PickerPlace.Kind.LOCKER, writable = true)
         }
+        // drives first, lockers last
         return drives.sortedBy { it.kind } + lockers
     }
 
@@ -59,6 +60,7 @@ internal object PickerPlaces {
      */
     @OptIn(FlowPreview::class)
     fun watch(context: Context, graph: FiletGraph) {
+        // one watcher is plenty
         if (!watching.compareAndSet(false, true)) return
         val app = context.applicationContext
         val tell = { app.contentResolver.notifyChange(DocumentsContract.buildRootsUri(FiletDocuments.authority(app)), null) }

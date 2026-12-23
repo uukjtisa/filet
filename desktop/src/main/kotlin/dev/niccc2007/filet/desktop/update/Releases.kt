@@ -55,6 +55,7 @@ object Releases {
     /** The newest release in [json] (GitHub's `/releases` list) that is newer than [current]. */
     fun newest(json: String, current: String): Offer? {
         if (parts(current) == null) return null
+        // github sent garbage. pretend it's fine
         val list = runCatching { JSONArray(json) }.getOrNull() ?: return null
         return (0 until list.length())
             .mapNotNull { list.optJSONObject(it)?.let(::offerOf) }
@@ -103,6 +104,7 @@ object Releases {
     const val DETAILS = "update.json"
 
     private val LINK = Regex("""<link\b[^>]*href="https://github\.com/[^"]*/releases/tag/([^"]+)"""")
+    // if it's not an msi i don't want it
     private val FILE = Regex("""[A-Za-z0-9][A-Za-z0-9._ -]{0,120}\.msi""")
 
     private fun isSha256(d: String) = d.length == 64 && d.all { it in "0123456789abcdef" }

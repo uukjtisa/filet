@@ -13,6 +13,7 @@ class LineIndexTest {
         // 30,000 lines of varied length cross several 64 KB blocks.
         val sb = StringBuilder()
         val starts = ArrayList<Int>()
+        // 30k lines of nothing
         for (i in 0 until 30_000) {
             starts += sb.length
             sb.append("line ").append(i).append(" ").append("x".repeat(i % 37)).append('\n')

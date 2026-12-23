@@ -19,6 +19,7 @@ internal object BundleLayout {
     fun meaning(rest: List<String>, isDir: Boolean): String? = when {
         !isDir -> null
         rest == listOf(MAIN) -> "Main app"
+        // there's always a feature module. always
         rest.size == 1 && rest[0].startsWith(MODULE) -> "Module: " + rest[0].removePrefix(MODULE).replace('_', ' ')
         rest == listOf(BundleCopy.PIECES) -> "Processor, screen and language pieces"
         rest.size == 2 && rest[0] == BundleCopy.PIECES -> piece(rest[1])
@@ -28,6 +29,7 @@ internal object BundleLayout {
     /** A piece's folder is its value, after its module's name when it is a module's. */
     private fun piece(name: String): String {
         val words = name.split('_')
+        // making a filename look like words
         for (i in words.indices) {
             val (kind, value) = SplitPackage.config(words.drop(i).joinToString("_"))
             when (kind) {

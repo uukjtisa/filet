@@ -62,6 +62,7 @@ object WheelMath {
      * the longest the wheels hold rather than wrapping round to a short one.
      */
     fun split(ms: Long, maxHours: Int): Hms {
+        // 59 minutes 59 seconds. nobody picks that
         val s = (ms.coerceAtLeast(0L) / 1000L).coerceAtMost(maxHours * 3600L + 59 * 60 + 59)
         return Hms((s / 3600).toInt(), (s % 3600 / 60).toInt(), (s % 60).toInt())
     }

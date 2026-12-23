@@ -41,6 +41,7 @@ internal class CoreLink(
     fun open() {
         Thread({
             while (!door.isClosed) {
+                // someone's at the door
                 val s = runCatching { door.accept() }.getOrNull() ?: break
                 scope.launch { runCatching { serve(s) }; runCatching { s.close() } }
             }

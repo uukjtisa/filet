@@ -71,6 +71,7 @@ object BundleMerge {
 
     private class Ready(val manifest: ByteArray, val table: ByteArray?, val files: Map<String, Source>, val dexes: Int, val minSdk: Int, val clashes: List<String>)
 
+    // glue. it's all just glue
     private fun join(apks: List<File>, zips: MutableList<ZipFile>, modules: MutableList<ApkModule>, watch: Watch): Ready {
         for (f in apks) {
             val m = ApkModule.loadApkFile(f, f.name)
@@ -98,6 +99,7 @@ object BundleMerge {
         var dexes = 0
         for (zip in zips) {
             val held = HashSet<String>()
+            // first one wins. i don't care who
             for (e in zip.entries().asSequence().filter { !it.isDirectory && held.add(it.name) }.sortedBy { dexNumber(it.name) }) {
                 when {
                     e.name == TABLE || e.name == WorkingCopy.MANIFEST || WorkingCopy.isSignature(e.name) -> Unit
@@ -145,6 +147,7 @@ object BundleMerge {
             val name = e.searchAttributeByResourceId(NAME)?.valueAsString.orEmpty()
             val told = e.name == "meta-data" && SPLIT_META.any(name::startsWith)
             val waits = (e.name == "activity" || e.name == "service") && SPLIT_CODE.any(name::startsWith)
+            // store apps love to complain. shut it up
             if (told || waits) e.removeSelf()
         }
         for (e in listOf(root) + all) {

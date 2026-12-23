@@ -496,6 +496,7 @@ private fun rememberPcSeen(context: Context, active: Boolean): String? {
             override fun onStartDiscoveryFailed(serviceType: String, errorCode: Int) = Unit
             override fun onStopDiscoveryFailed(serviceType: String, errorCode: Int) = Unit
         }
+        // shout on the wifi and see who answers
         val started = runCatching { nsd.discoverServices(DavDiscovery.PC_TYPE, NsdManager.PROTOCOL_DNS_SD, listener) }.isSuccess
         onDispose { if (started) runCatching { nsd.stopServiceDiscovery(listener) } }
     }

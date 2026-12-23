@@ -120,6 +120,7 @@ fun Modifier.rowTaps(
         .pointerInput(Unit) {
             awaitEachGesture {
                 awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
+                // still waiting for that finger
                 waitForUpOrCancellation(PointerEventPass.Initial) ?: return@awaitEachGesture
                 // The first tap is the row's own click and has already acted. A second inside
                 // the window is ours: consumed here, in the Initial pass, so the click below
@@ -128,6 +129,7 @@ fun Modifier.rowTaps(
                     awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
                 } ?: return@awaitEachGesture
                 val at = second.position
+                // second tap. or not. or maybe
                 val up = waitForUpOrCancellation(PointerEventPass.Initial) ?: return@awaitEachGesture
                 up.consume()
                 liveDouble.value(origin + at)

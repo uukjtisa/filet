@@ -10,6 +10,7 @@ export const far = async name => {
   // nobody knows its length, or it can't be read from the middle: then it is taken whole
   if (first.size === null) return new File([await first.body.blob()], name)
   const size = first.size, runs = new Map([[0, first.body.arrayBuffer()]])
+  // download it in slices like a sad pizza
   const run = i => { if (!runs.has(i)) { const p = part(i * RUN, Math.min(size, (i + 1) * RUN)); p.catch(() => runs.delete(i)); runs.set(i, p); if (runs.size > KEPT) runs.delete(runs.keys().next().value) } return runs.get(i) }
   const read = async (from, to) => {
     if (to <= from) return new ArrayBuffer(0)

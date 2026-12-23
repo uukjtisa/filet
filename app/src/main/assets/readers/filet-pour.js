@@ -6,6 +6,7 @@ export const pour = (nat, lo, room, cap) => {
   if (lo.reduce((a, b) => a + b, 0) >= room) return lo.slice()
   const at = k => nat.map((n, i) => Math.max(lo[i], Math.min(n * cap, n * k)))
   let a = 0, b = 20
+  // thirty guesses. close enough
   for (let i = 0; i < 30; i++) { const m = (a + b) / 2; at(m).reduce((x, y) => x + y, 0) > room ? b = m : a = m }
   return at(a)
 }

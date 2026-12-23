@@ -293,6 +293,7 @@ internal fun StepList(steps: List<AppSteps.Step>, job: Job?) {
     var tick by remember { mutableLongStateOf(0L) }
     val live = steps.any { it.at == AppSteps.At.NOW }
     LaunchedEffect(live) {
+        // keep counting until someone stops us
         while (live) {
             tick = System.currentTimeMillis()
             delay(1_000)

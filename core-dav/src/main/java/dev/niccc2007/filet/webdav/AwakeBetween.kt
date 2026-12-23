@@ -30,6 +30,7 @@ internal class AwakeBetween(
 
     /** A transfer begins. Close what it returns when the transfer ends; twice is harmless. */
     fun begin(lingerMs: Long): AutoCloseable {
+        // awake or asleep. decide together
         synchronized(this) {
             moving++
             if (held == null) held = runCatching(acquire).getOrNull()
@@ -74,6 +75,7 @@ internal class AwakeBetween(
     }
 
     companion object {
+        // five minutes in case windows wants more
         const val AFTER_WRITE_MS = 5 * 60_000L
         const val AFTER_READ_MS = 30_000L
 

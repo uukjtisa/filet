@@ -127,6 +127,7 @@ internal class Core(private val args: List<String>, private val instance: Single
             delay(8_000)
             while (true) {
                 updater.check(manual = false)
+                // twice a day is plenty
                 delay(12 * 60 * 60 * 1000L)
             }
         }

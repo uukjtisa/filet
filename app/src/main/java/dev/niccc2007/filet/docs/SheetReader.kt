@@ -304,6 +304,7 @@ object SheetReader {
      * may be percent-encoded - a sheet part with a space in its name is written `%20`.
      */
     internal fun resolvePart(dir: String, target: String): String {
+        // url encoded sheet names. cursed
         val decoded = runCatching { java.net.URLDecoder.decode(target.replace("+", "%2B"), "UTF-8") }
             .getOrDefault(target)
         val joined = if (decoded.startsWith("/")) decoded.drop(1) else dir + decoded
@@ -907,6 +908,7 @@ object SheetReader {
                 }
                 // A run of spaces is one element with a count, because XML collapses them.
                 "s" -> if (inParagraph > 0 && inAnnotation == 0) {
+                    // the file says a space comes 256 times. it can have 256
                     repeat((attr(a, "c")?.toIntOrNull() ?: 1).coerceIn(1, 256)) { text.append(' ') }
                 }
                 "tab" -> if (inParagraph > 0 && inAnnotation == 0) text.append('\t')
@@ -1037,6 +1039,7 @@ object SheetReader {
         // entities for one is the XXE hole - opening a spreadsheet could read a file off the
         // phone or make a network request.
         runCatching { factory.setFeature("http://xml.org/sax/features/external-general-entities", false) }
+        // same nonsense as in the word reader
         runCatching { factory.setFeature("http://xml.org/sax/features/external-parameter-entities", false) }
         runCatching { factory.setFeature("http://apache.org/xml/features/disallow-doctype-decl", true) }
         return factory

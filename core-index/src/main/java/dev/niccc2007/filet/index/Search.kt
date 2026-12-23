@@ -247,6 +247,7 @@ class NodeCandidate(val node: VNode, private val originOf: String? = null) : Can
  * the ranking will budget for it.
  */
 object Frecency {
+    // two weeks and i forget you opened it
     private const val TAU_MS = 14.0 * 24 * 3600 * 1000
 
     fun boost(

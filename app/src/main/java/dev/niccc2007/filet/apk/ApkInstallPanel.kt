@@ -141,6 +141,7 @@ internal fun ApkInstallPanel(vm: BrowserViewModel, node: VNode, held: ApkInstall
             val (words, ink) = when {
                 stage is AppWork.Stage.Done -> (if (held.doneAt == 0L) listOf("Installed") else listOf("Installed " + date(held.doneAt), "Installed")) to colors.good
                 stage == AppWork.Stage.Failed -> listOf("Couldn't install") to colors.bad
+                // you pressed cancel. well done
                 stage == AppWork.Stage.Retry -> listOf("Cancelled") to colors.warn
                 waiting -> listOf("Waiting for Android") to quiet
                 run == null && blocked != null -> listOf("Can't install from here") to colors.warn

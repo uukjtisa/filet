@@ -23,6 +23,7 @@ object NameElide {
         val dot = if (isFile) name.lastIndexOf('.') else -1
         val ext = if (dot > 0 && name.length - dot <= 6) name.substring(dot) else ""
         val stem = if (ext.isNotEmpty()) name.substring(0, dot) else name
+        // chop the name until it fits
         for (n in stem.length - 1 downTo 2) {
             val front = if (isFile) max(2, ceil(n * 0.45).toInt()).coerceAtMost(n) else n
             val tail = n - front

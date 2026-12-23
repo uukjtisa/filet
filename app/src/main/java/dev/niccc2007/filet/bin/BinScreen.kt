@@ -104,6 +104,7 @@ fun BinScreen(
     val query = dev.niccc2007.filet.ui.LocalPaneQuery.current
     var drive by remember { mutableStateOf<VPath?>(null) }
     val loaded = shelves.orEmpty().filter { it.items != null }
+    // everything you regret, newest first
     val all = remember(shelves) { loaded.flatMap { it.items!! }.sortedByDescending { it.deletedAt } }
     val shown = remember(all, drive, query) {
         all.filter { drive == null || VPath.parse(it.top) == drive }

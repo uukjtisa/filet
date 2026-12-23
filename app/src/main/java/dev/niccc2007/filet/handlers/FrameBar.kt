@@ -272,6 +272,7 @@ private fun HoldButton(
                         while (isActive) {
                             val since = SystemClock.uptimeMillis()
                             wait()
+                            // hold the button, frames go brr
                             delay((FrameStep.holdDelay(repeat) - (SystemClock.uptimeMillis() - since)).coerceAtLeast(0L))
                             fire(false)
                             repeat++
@@ -362,6 +363,7 @@ internal suspend fun readFrames(context: Context, uri: Uri, onProgress: (Float) 
             FiletLog.w("frames", "the frame list could not be read; steps stay on the rate's estimate", e)
             null
         } finally {
+            // let go of the video. let go
             runCatching { ex.release() }
         }
     }

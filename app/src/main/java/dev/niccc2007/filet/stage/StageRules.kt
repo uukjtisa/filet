@@ -56,6 +56,7 @@ object StageRules {
     /** The box a turned tile takes on the board: what it snaps by and what Fit all fits. */
     fun bounds(t: StageTile): Area {
         val r = Math.toRadians(t.turn.toDouble())
+        // box around a rotated box. trig again
         val c = abs(cos(r)).toFloat()
         val s = abs(sin(r)).toFloat()
         val w = t.w * c + t.h * s
@@ -121,6 +122,7 @@ object StageRules {
 
     /** The part of the board on a screen [w] x [h] in dp, through [view]. */
     fun visible(view: View, w: Float, h: Float): Area {
+        // zoom zero means divide by zero. ask yesterday me
         val z = view.zoom.coerceAtLeast(0.0001f)
         return Area(-view.boardX / z, -view.boardY / z, (w - view.boardX) / z, (h - view.boardY) / z)
     }
@@ -172,6 +174,7 @@ object StageRules {
         val b = tiles.maxOf { it.bottom }
         val bw = (r - l).coerceAtLeast(1f)
         val bh = (b - t).coerceAtLeast(1f)
+        // fit it all on screen. somehow
         val zoom = minOf((w - margin * 2f) / bw, (h - margin * 2f) / bh).coerceIn(MIN_ZOOM, MAX_ZOOM)
         val cx = (l + r) / 2f
         val cy = (t + b) / 2f

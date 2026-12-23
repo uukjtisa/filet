@@ -39,6 +39,7 @@ internal class CoreTray(private val now: () -> TrayItems.Now, act: (String) -> U
                 }
             })
         }
+        // no tray on this desktop. fine. be like that
         runCatching { SystemTray.getSystemTray().add(icon) }.onFailure { icon = null; System.err.println("tray: $it") }
     }
 

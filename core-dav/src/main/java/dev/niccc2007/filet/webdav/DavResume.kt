@@ -58,6 +58,7 @@ object DavResume {
      * appending at the wrong place makes a file that is wrong without any error anywhere.
      */
     fun startOf(contentRange: String?, declared: Long?): Long? {
+        // content-range from windows. deep breath
         val h = contentRange?.trim() ?: return 0L
         if (!h.startsWith("bytes ", ignoreCase = true)) return null
         val spec = h.substring(6).trim()

@@ -48,6 +48,7 @@ internal object DriveBusy {
     fun waitMs(path: VPath, now: Long = now()): Long {
         val drive = keyOf(path)
         val clip = noted[drive]?.let { it + QUIET_MS - now } ?: 0L
+        // is someone watching a movie on this drive
         val playing = open.filter { it.drive == drive && !it.held }.maxOfOrNull { it.last + TAKING_MS - now } ?: 0L
         return maxOf(clip, playing, 0L)
     }
@@ -63,6 +64,7 @@ internal object DriveBusy {
 
     private fun now() = System.nanoTime() / 1_000_000
 
+    // quiet for a second and a half. ok go
     const val QUIET_MS = 1_500L
 
     /**

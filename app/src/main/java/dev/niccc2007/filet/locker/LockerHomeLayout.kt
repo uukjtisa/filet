@@ -70,6 +70,7 @@ data class LockerHomeLayout(
 
         /** What [json] holds; anything unreadable is left at the default, never thrown. */
         fun decode(json: String?): LockerHomeLayout {
+            // layout is broken. have the normal one
             val o = runCatching { JSONObject(json ?: return DEFAULT) }.getOrNull() ?: return DEFAULT
             fun strings(key: String): List<String> {
                 val a = o.optJSONArray(key) ?: return emptyList()

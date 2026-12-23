@@ -28,6 +28,7 @@ object BinClock {
     suspend fun run(bins: Bins, tops: List<VPath>): Int {
         val local = tops.filter { it.scheme == "local" }
         var n = bins.expire(local)
+        // trash day
         for (t in local) n += runCatching { bins.trim(t) }.getOrDefault(0)
         return n
     }
@@ -41,6 +42,7 @@ object BinClock {
                     .build(),
             )
             .build()
+        // once a day. if android feels like it
         WorkManager.getInstance(context).enqueueUniquePeriodicWork(WORK_NAME, ExistingPeriodicWorkPolicy.KEEP, req)
     }
 

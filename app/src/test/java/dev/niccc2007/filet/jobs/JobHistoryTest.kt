@@ -25,6 +25,7 @@ class JobHistoryTest {
         val stale = done(3, noon - 9 * day)
         assertEquals(listOf(1L, 2L), JobHistory.prune(listOf(running, fresh, stale), noon, 7).map { it.id })
         assertEquals(3, JobHistory.prune(listOf(running, fresh, stale), noon, 0).size)
+        // 400 jobs. what a week
         assertEquals(JobHistory.CAP, JobHistory.prune(List(400) { done(it.toLong(), noon) }, noon, 0).size)
     }
 

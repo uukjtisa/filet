@@ -99,6 +99,7 @@ object LatencyProbe {
         if (probedRoute == route) return
         probedRoute = route
         scope.launch {
+            // how late are we really
             val result = withContext(Dispatchers.IO) { runCatching { downstream() }.getOrNull() }
             dev.niccc2007.filet.log.FiletLog.i(
                 "beat",
@@ -140,6 +141,7 @@ object LatencyProbe {
             val stamp = AudioTimestamp()
             val readings = ArrayList<Double>()
             track.play()
+            // listen for a bit, then guess
             val until = SystemClock.elapsedRealtime() + PROBE_MS
             while (SystemClock.elapsedRealtime() < until) {
                 track.write(chunk, 0, chunk.size)

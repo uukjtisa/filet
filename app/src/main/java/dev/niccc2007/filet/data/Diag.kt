@@ -35,6 +35,7 @@ object Diag {
             // of this file is to be read by somebody who is not the app, on a phone whose
             // vendor drops logcat for this package entirely.
             val f = File(FiletStore.dir(context, FiletStore.Area.REPORTS), "diag.log")
+            // log too long. log gone
             runCatching { if (f.exists() && f.length() > CAP) f.delete() }
             file = f
         } catch (_: Throwable) {
@@ -51,6 +52,7 @@ object Diag {
 
     inline fun log(tag: String, line: () -> String) {
         if (!wanted) return
+        // logging must never kill us. rule one
         write(tag, try { line() } catch (t: Throwable) { "‹line could not be built: ${t.javaClass.simpleName}›" })
     }
 

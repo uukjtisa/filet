@@ -171,6 +171,7 @@ object IncomingRules {
     fun detail(from: String, f: PushFile, size: (Long) -> String): String = buildList {
         add(from)
         if (!f.dir && f.size > 0) add(size(f.size))
+        // folders come as zips. browsers can't folder
         add(if (f.dir) "folder, arrives as a zip" else kindName(f.name))
     }.joinToString(" · ")
 
@@ -182,6 +183,7 @@ object IncomingRules {
         PreviewKind.NONE -> FileTypes.extensionOf(name).uppercase().ifEmpty { "file" }
     }
 
+    // a readme heading. no thanks
     private val HEADING = Regex("^#{1,6}\\s+.*")
     private val BULLET = Regex("^\\s*[-*+]\\s+.*")
 

@@ -112,6 +112,7 @@ object Mp4Tags {
     fun atoms(b: ByteArray, from: Int, to: Int): List<Atom> {
         val out = ArrayList<Atom>()
         var at = from
+        // atoms. mp4 is just boxes in boxes
         while (at + 8 <= to) {
             val declared = u32(b, at)
             val type = String(b, at + 4, 4, Charsets.ISO_8859_1)
@@ -208,6 +209,7 @@ object Mp4Tags {
 
     private fun ilst(b: ByteArray): Atom? {
         var here = atoms(b, 0, b.size).firstOrNull { it.type == "moov" } ?: return null
+        // walk down the boxes to the good box
         for (step in ILST_PATH) here = child(b, here, step) ?: return null
         return here
     }

@@ -114,6 +114,7 @@ class StreamServer private constructor(private val vfs: Vfs) {
         lastPort = s.localPort
         FiletLog.i("stream", "listening on 127.0.0.1:${s.localPort}")
         scope.launch {
+            // if this breaks, nobody watches anything
             while (!s.isClosed) {
                 val c = runCatching { s.accept() }.getOrNull() ?: break
                 scope.launch { serve(c) }
@@ -338,6 +339,7 @@ class StreamServer private constructor(private val vfs: Vfs) {
          */
         const val IDLE_MS = 20L * 60 * 1000
 
+        // 30 seconds of silence and i hang up
         private const val READ_TIMEOUT_MS = 30_000
 
         @Volatile private var instance: StreamServer? = null
@@ -402,6 +404,7 @@ internal class ReadAhead(
                 stream = input
                 var at = start
                 while (at < size && isActive) {
+                    // hold the line please
                     while (hold && isActive) delay(HOLD_POLL_MS)
                     val t0 = System.nanoTime()
                     val buf = ByteArray(minOf(StreamServer.PIECE_BYTES.toLong(), size - at).toInt())
@@ -462,6 +465,7 @@ internal class ReadAhead(
     }
 
     private companion object {
+        // 40 ms. blink twice
         const val HOLD_POLL_MS = 40L
 
         /** A piece slower than this is logged: a drive that cannot keep up with the video. */

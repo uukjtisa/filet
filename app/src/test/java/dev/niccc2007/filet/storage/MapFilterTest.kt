@@ -15,6 +15,7 @@ class MapFilterTest {
     @Test fun `a choice becomes the query, and the query reads back as the same choice`() {
         val c = MapFilterChoice(MapAge.YEAR, MapSize.MB_100, setOf(SizeKind.VIDEOS))
         val q = MapFilter.query(FileQuery(here), c, now)
+        // a year is 365 days here. leap years can sue
         assertEquals(now - 365 * day, q.changedBefore)
         assertEquals(100L shl 20, q.atLeast)
         assertEquals(setOf(SizeKind.VIDEOS), q.kinds)

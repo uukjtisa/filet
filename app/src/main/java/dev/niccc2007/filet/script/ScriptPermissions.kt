@@ -86,6 +86,7 @@ data class ScriptPermissions(
             val read = ArrayList<VPath>()
             val write = ArrayList<VPath>()
             var network = false
+            // 15 seconds is a lot for a script
             var timeout = 15_000L
             var pick = PickGrant.NONE
             var elevated = false

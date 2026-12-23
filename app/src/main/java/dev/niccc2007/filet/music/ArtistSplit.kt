@@ -24,6 +24,7 @@ object ArtistSplit {
      */
     fun parts(credit: String, known: (String) -> Boolean): List<Part> {
         val out = ArrayList<Part>()
+        // feat. ft. featuring. shut up
         for (span in always(credit)) {
             val text = credit.substring(span.first, span.last + 1)
             val split = conditional(credit, span, ALL_JOINS, known) ?: conditional(credit, span, COMMA_ONLY, known)
@@ -99,6 +100,7 @@ object ArtistSplit {
     private fun trimmed(s: String, from: Int, until: Int): IntRange {
         var a = from
         var b = until
+        // trim both ends
         while (a < b && s[a].isWhitespace()) a++
         while (b > a && s[b - 1].isWhitespace()) b--
         val inner = s.substring(a, b)

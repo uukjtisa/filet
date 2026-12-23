@@ -354,6 +354,7 @@ class IncomingOverlay(private val context: Context, private val prefs: Prefs) {
     }
 
     private fun remove(s: Shown) {
+        // remove it now. not later. now
         runCatching { wm.removeViewImmediate(s.view) }
         s.owner.stop()
     }
@@ -568,6 +569,7 @@ internal object IncomingPeek {
     }.getOrNull()
 
     private fun open(url: String) = (URL(url).openConnection() as HttpURLConnection).apply {
+        // four seconds to answer a neighbour
         connectTimeout = 4_000
         readTimeout = 8_000
     }

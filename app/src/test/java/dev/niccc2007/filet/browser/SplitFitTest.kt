@@ -18,6 +18,7 @@ class SplitFitTest {
         // A 720dp tablet split in two gives 360dp panes, which need nothing. A 600dp foldable
         // gives 300dp, which shrinks in proportion.
         assertEquals(1f, SplitFit.scaleFor(360f), 0f)
+        // 300 of 320. somebody's tiny phone
         assertEquals(300f / 320f, SplitFit.scaleFor(300f), 0.0001f)
         assertTrue(SplitFit.shrinks(300f))
     }

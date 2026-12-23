@@ -47,6 +47,7 @@ const val SHARE_OTHER = "Other"
  *   because a share that quietly serves four of six is worse than one that is not offered.
  */
 fun shareTargets(files: Int, folders: Int = 0, local: Boolean = true): List<ShareTarget> {
+    // sharing nothing with nobody
     if (files + folders <= 0) return emptyList()
     return ShareTarget.entries.filter { t ->
         when (t) {

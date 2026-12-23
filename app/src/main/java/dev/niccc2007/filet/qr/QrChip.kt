@@ -44,6 +44,7 @@ fun QrChip(node: VNode, vm: BrowserViewModel, modifier: Modifier = Modifier) {
 
     LaunchedEffect(key) {
         if (QrCache.known(key)) return@LaunchedEffect
+        // stop moving the camera for one second
         delay(SETTLE_MS)
         val text = withContext(Dispatchers.Default) {
             // Stopped between attempts once the picture is swiped away: the answer would be

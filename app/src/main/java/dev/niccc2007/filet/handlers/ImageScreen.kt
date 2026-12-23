@@ -202,6 +202,7 @@ private fun ImageViewerContent(
 
     fun keep(previous: Bitmap) {
         history.add(previous)
+        // you can't undo forever. ram is ram
         while (history.size > UNDO_DEPTH) history.removeAt(0).recycle()
         dirty = true
     }
@@ -212,6 +213,7 @@ private fun ImageViewerContent(
         scope.launch {
             busy = true
             val next = withContext(Dispatchers.Default) {
+                // if the filter blows up, keep the photo
                 runCatching { op(current.toPixels()).toBitmap() }.getOrNull()
             }
             busy = false

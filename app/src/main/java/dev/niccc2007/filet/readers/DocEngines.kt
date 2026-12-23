@@ -54,6 +54,7 @@ object DocEngines {
     /** Whether it is a comic: pictures in an archive. */
     fun isComic(name: String): Boolean = bookKind(name) == ".cbz"
 
+    // pick an engine by its ending. what could go wrong
     fun drawFor(name: String): Draw = when {
         isBook(name) -> Draw.BOOK
         else -> when (name.substringAfterLast('.', "").lowercase()) {
@@ -82,6 +83,7 @@ object DocEngines {
     fun likely(names: List<String>): Draw? =
         names.asSequence().take(MOST_NAMES).map(::drawFor).filter { it != Draw.PLAIN }.groupingBy { it }.eachCount().maxByOrNull { it.value }?.key
 
+    // 500 names is enough to judge you
     private const val MOST_NAMES = 500
 
     /** An add-on's engine when there is one and it draws this kind, and otherwise the built-in. Pure. */

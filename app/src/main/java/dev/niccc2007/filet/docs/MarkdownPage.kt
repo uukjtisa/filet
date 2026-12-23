@@ -47,6 +47,7 @@ fun MarkdownPage(
     var shown by remember(key) { mutableStateOf<Doc?>(null) }
     LaunchedEffect(key, source) {
         shown = withContext(Dispatchers.Default) {
+            // bad markdown is still text
             runCatching { MarkdownReader.read(source) }.getOrNull()
                 // Shown as its source rather than as nothing: a page that fails to parse still
                 // has words on it.

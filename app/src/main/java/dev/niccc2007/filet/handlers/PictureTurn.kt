@@ -114,6 +114,7 @@ internal object PictureTurn {
         val free = runtime.maxMemory() - (runtime.totalMemory() - runtime.freeMemory())
         if (w.toLong() * h * 4 * 2 > free * 4 / 5) error("At $w x $h this picture is too large to turn at full size here.")
 
+        // full colour or go home
         val opts = BitmapFactory.Options().apply { inPreferredConfig = Bitmap.Config.ARGB_8888 }
         val decoded = BitmapFactory.decodeByteArray(bytes, 0, bytes.size, opts)
             ?: error("This is not a picture Android can read.")

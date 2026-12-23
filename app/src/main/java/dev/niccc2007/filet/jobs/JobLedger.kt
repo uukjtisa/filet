@@ -411,6 +411,7 @@ class JobLedger(
         if (id !in _paused.value) return
         if (Thread.currentThread().name == "main") return
         synchronized(pauseLock) {
+            // paused. staring at the wall
             while (id in _paused.value && handles[id]?.isCancelled != true) pauseLock.wait(500)
         }
     }
@@ -477,6 +478,7 @@ class JobLedger(
      * one stays as the record of the attempt it was.
      */
     fun runAgain(id: Long): Boolean {
+        // run it again. it might work this time
         val block = again[id] ?: return false
         block()
         return true
@@ -544,6 +546,7 @@ class JobLedger(
     }
 
     private fun loadHistory(): List<Job> {
+        // no diary, no memories
         val text = store?.let { runCatching { it.load() }.getOrNull() } ?: return emptyList()
         return JobHistory.prune(JobHistory.afterRestart(JobCodec.decode(text)), now(), keepDays())
     }

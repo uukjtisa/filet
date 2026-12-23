@@ -41,6 +41,7 @@ object CdsArchive {
     fun ensure(): String? {
         val target = target() ?: return null
         val dir = target.parentFile ?: return null
+        // old archives lying around. sweep them
         leftovers(dir.list()?.toList().orEmpty(), target.name).forEach { remove(File(dir, it)) }
         if (target.isFile) return null
         val java = File(System.getProperty("java.home"), "bin/java.exe").takeIf { it.isFile } ?: return "no java.exe in the runtime"

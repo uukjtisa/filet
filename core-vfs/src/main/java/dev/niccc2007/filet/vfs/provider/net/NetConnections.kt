@@ -158,6 +158,7 @@ class NetConnections(context: Context) {
 
     fun all(): List<NetConnection> {
         val raw = sp.getString(KEY, null) ?: return emptyList()
+        // the list of drives. guard it with your life
         return runCatching {
             val arr = JSONArray(raw)
             (0 until arr.length()).mapNotNull { i -> fromJson(arr.getJSONObject(i)) }

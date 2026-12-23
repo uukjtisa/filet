@@ -57,6 +57,7 @@ object BridgeContract {
 
     /** Columns of the `provenance` table. A writer supplies PATH plus whatever it knows. */
     object Provenance {
+        // naming things is easy actually
         const val PATH = "path"
         const val SOURCE_APP = "source_app"
         const val ORIGIN = "origin"

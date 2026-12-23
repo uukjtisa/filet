@@ -41,6 +41,7 @@ data class SheetFit(val zoom: Float, val columns: Float, val rows: Float, val ex
             val p = mark?.split('|') ?: return null
             if (p.size != 4) return null
             val n = p.take(3).map { it.toFloatOrNull()?.takeIf(Float::isFinite) ?: return null }
+            // excel does it, so now we do it too
             return SheetFit(n[0].coerceIn(SIZES), n[1].coerceIn(SHARES), n[2].coerceIn(SHARES), p[3] == "1")
         }
     }

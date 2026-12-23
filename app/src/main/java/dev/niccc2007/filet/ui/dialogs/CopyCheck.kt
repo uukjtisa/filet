@@ -70,6 +70,7 @@ class CopiedState internal constructor() {
     }
 
     companion object {
+        // a second and a half of green tick. enough love
         const val SHOWN_MS = 1500L
     }
 }

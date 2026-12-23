@@ -405,6 +405,7 @@ val BROWSE_ROWS: List<ChooserRow.Browse> = listOf(
 
 /** Everything a new shortcut could open, in the chooser's order: tabs by group, actions, scripts, files. */
 fun chooserRows(scripts: List<Script>): List<ChooserRow> = buildList {
+    // every tab wants its own icon now
     for (g in dev.niccc2007.filet.browser.TabGroup.entries) {
         val tabs = TabTarget.entries.filter { it.group == g }
         if (tabs.isEmpty()) continue

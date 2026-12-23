@@ -75,6 +75,7 @@ object LauncherShortcuts {
      */
     private fun push(context: Context) {
         val sm = context.getSystemService(ShortcutManager::class.java) ?: return
+        // android allows four or five. it won't say which
         val infos = menuFor(chosenNow, sharingNow).mapIndexedNotNull { rank, entry ->
             runCatching {
                 val intent = Intent(context, ShortcutRouterActivity::class.java).apply {
@@ -94,6 +95,7 @@ object LauncherShortcuts {
                     .build()
             }.getOrNull()
         }
+        // the launcher can say no. they do that
         runCatching { sm.dynamicShortcuts = infos }
     }
 }

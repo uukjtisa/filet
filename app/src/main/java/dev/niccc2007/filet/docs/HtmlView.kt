@@ -119,6 +119,7 @@ object HtmlOrigin {
             if (raw.isEmpty()) continue
             val seg = decode(raw) ?: return null
             if (seg == "." || seg == ".." || '/' in seg || '\\' in seg || '\u0000' in seg) return null
+            // walk down the path one crumb at a time
             at = runCatching { at.child(seg) }.getOrNull() ?: return null
         }
         // Belt and braces: `child` already refuses traversal, and this says so a second time
@@ -619,6 +620,7 @@ private class PageClient(
         val url = request?.url?.toString() ?: return refuse(403, "Forbidden")
         if (HtmlOrigin.isSelfContained(url)) return null
         if (!HtmlOrigin.isOurs(folder, url)) return refuse(403, "Forbidden")
+        // 404 but on your own phone
         val path = HtmlOrigin.resolve(folder, url) ?: return refuse(404, "Not Found")
         val stream = if (buffer != null && path == entry) {
             ByteArrayInputStream(buffer.toByteArray(Charsets.UTF_8))

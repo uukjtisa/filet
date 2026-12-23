@@ -119,6 +119,7 @@ internal fun SeekPanel(
                         awaitEachGesture {
                             val down = awaitFirstDown()
                             down.consume()
+                            // a finger becomes a percentage
                             fun share(x: Float) = (x / size.width).coerceIn(0f, 0.9999f)
                             var q = share(down.position.x)
                             held = q
@@ -139,6 +140,7 @@ internal fun SeekPanel(
                 val round = CornerRadius(5.dp.toPx())
                 drawRoundRect(colors.high, Offset(0f, y), Size(size.width, tall), round)
                 drawRoundRect(colors.accent, Offset(0f, y), Size(size.width * at, tall), round)
+                // a tick for every chapter. there's a lot
                 for (m in marks) drawRect(scheme.background.copy(alpha = 0.75f), Offset(size.width * m, y), Size(2.dp.toPx(), tall))
                 val thumb = size.width * at
                 drawRoundRect(scheme.background, Offset(thumb - 5.dp.toPx(), y - 7.dp.toPx()), Size(10.dp.toPx(), tall + 14.dp.toPx()), CornerRadius(4.dp.toPx()))

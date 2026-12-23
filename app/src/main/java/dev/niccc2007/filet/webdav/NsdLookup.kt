@@ -46,9 +46,11 @@ object NsdLookup {
         }
     }
 
+    // one lookup at a time because android said so
     private fun next(app: Context) {
         val turn = line.next { it.wanted() } ?: return
         val limit = Runnable {
+            // it never answers. so we stop waiting
             if (!line.end(turn, LookupLine.End.SILENT)) return@Runnable
             FiletLog.i("nsd") { "a lookup got no answer, going on with a new client" }
             client = null
@@ -61,6 +63,7 @@ object NsdLookup {
             if (how == LookupLine.End.REFUSED) client = null
             next(app)
         }
+        // android won't time out so i do it
         main.postDelayed(limit, LIMIT_MS)
         val manager = client ?: fresh(app).also { client = it }
         if (manager == null) { over(LookupLine.End.FAILED); return }
@@ -121,6 +124,7 @@ class LookupLine<T> {
         if (now !== turn) return false
         now = null
         if (how == End.SILENT) silent += turn.key else silent -= turn.key
+        // failed. two more chances
         val again = (how == End.FAILED || how == End.REFUSED) && turn.tries + 1 < TRIES
         if (again) waiting.putIfAbsent(turn.key, Waiting(turn.ask, turn.tries + 1))
         return true

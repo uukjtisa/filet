@@ -35,6 +35,7 @@ object NightMode {
     fun apply(context: Context, choice: ThemeChoice) {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S) return
         val ui = context.getSystemService(UiModeManager::class.java) ?: return
+        // tell android we're dark now
         runCatching { ui.setApplicationNightMode(modeOf(choice)) }
     }
 

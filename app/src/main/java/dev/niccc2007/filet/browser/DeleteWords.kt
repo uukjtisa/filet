@@ -18,6 +18,7 @@ object DeleteWords {
      * [forGood]: every ticked item skips the bin (ticked Delete permanently, or none can go).
      */
     fun title(picked: Int, total: Int, forGood: Boolean, one: String? = null): String {
+        // delete what exactly
         if (picked == 0) return "Nothing ticked to delete"
         val what = when {
             total == 1 && one != null -> one
@@ -25,6 +26,7 @@ object DeleteWords {
             picked == 1 -> "1 of $total items"
             else -> "$picked of $total items"
         }
+        // bin or oblivion
         return if (forGood) "Delete $what for good?" else "Move $what to the bin?"
     }
 

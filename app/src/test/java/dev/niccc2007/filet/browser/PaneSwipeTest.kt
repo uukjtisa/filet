@@ -45,6 +45,7 @@ class PaneSwipeTest {
 
     @Test
     fun `a short slow drift is not a swipe`() {
+        // 45 dp is a twitch not a swipe
         assertFalse(PaneSwipe.fires(-45f, 4f, 90f, 100L, normal))
     }
 

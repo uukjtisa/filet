@@ -103,6 +103,7 @@ object JobActions {
         if (job.app.isNotEmpty() && job.state == JobState.DONE) add(JobAction.OPEN_APP)
         // Two buttons reading Open would leave it to luck which is which.
         if (job.opened.isNotEmpty()) addAll(results(job).filter { job.page == null || it != JobAction.OPEN })
+        // failed? there's a button for that
         if (job.canRunAgain) {
             val retry = job.state == JobState.FAILED || job.state == JobState.CANCELLED
             add(if (retry) JobAction.RETRY else JobAction.RUN_AGAIN)

@@ -75,6 +75,7 @@ object ServerStartPolicy {
         // off that Filet has "stopped trying" hides the thing they can actually fix.
         if (blockedReason != null) return Decision.Refuse(blockedReason)
 
+        // failed a while ago. maybe it's better now
         val stale = lastFailureAt > 0L && now - lastFailureAt >= COOLDOWN_MS
         val failures = if (stale) 0 else consecutiveFailures
         if (failures >= MAX_ATTEMPTS) {

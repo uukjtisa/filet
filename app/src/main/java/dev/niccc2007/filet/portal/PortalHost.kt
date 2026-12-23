@@ -358,6 +358,7 @@ enum class PortalHost(
         /** Whether [url] is on any Portal host, the only places a scanned Portal link may send Filet. */
         fun anyOwns(url: String): Boolean = entries.any { it.owns(url) }
 
+        // find the url in whatever they answered
         private val URL_IN = Regex("""https://[^\s"'<>\\]+""")
         private val DOWNLOAD_LINK = Regex(""""downloadLink"\s*:\s*"(https://[^"\s]+)"""")
         private val EASYSEND_FILE = Regex(""""download_url"\s*:\s*"(/api/v1/download/[A-Za-z0-9_-]+)"""")
@@ -369,6 +370,7 @@ enum class PortalHost(
     }
 }
 
+// an hour. the host's hour. could be less
 const val HOUR = 60L * 60 * 1000
 const val DAY = 24 * HOUR
 

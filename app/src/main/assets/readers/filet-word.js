@@ -128,6 +128,7 @@ page(async options => {
   for (const t of ['touchstart', 'touchmove', 'touchend', 'touchcancel']) box.addEventListener(t, stir, { passive: true })
   const lift = e => { if (!two || both(e).every(Boolean)) return; const t = two; two = null; now.at.style.transform = ''; zoomTo(t.scale * t.k, t.x, t.y); if (e.touches.length > 1) begin(e); else if (e.touches.length) { const [q] = e.touches; alone = { id: q.identifier, x: q.clientX, y: q.clientY } } }
   box.addEventListener('touchend', lift); box.addEventListener('touchcancel', lift)
+  // one click, five possible meanings
   box.addEventListener('click', e => { if (!now) return; const x = e.clientX, y = e.clientY; if (pick.on) return pick.drop(); if (tapped) { clearTimeout(tapped); tapped = null; return zoomTo(now.v.getScale() < now.fit * 1.25 ? now.fit * 2.5 : now.fit, x, y) } const link = linkAt(x, y); if (link) { if (link.kind === 'external') say('link', { address: link.url }); else jump(link.ref); return } tapped = setTimeout(() => { tapped = null; say('tap', { x: clamp(x / innerWidth, 0, 1), y: clamp(y / innerHeight, 0, 1) }) }, 240) })
 
   /** Until every page in sight has its picture, or long enough. */
@@ -157,6 +158,7 @@ page(async options => {
       still = calm(pause) && !fingers && !pick.on && a.scrollTop === y && a.scrollLeft === x && Math.abs(now.v.getScale() / now.fit - zoom) < .01; if (!still) await new Promise(r => setTimeout(r, 60))
     }
     if (gone) return drop(full)
+    // swap them and act natural
     const old = now; now = full; full.at.className = ''; watch(full); drop(old); rested(); setTimeout(() => doing(null), 400)
   } else take(full)
   now.all = full.v.layoutComplete

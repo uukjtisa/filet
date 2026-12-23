@@ -49,6 +49,7 @@ object AllMusicFilter {
 
     /** The bounds the controls may be dragged between. */
     const val FLOOR_MS = 0L
+    // an hour long song is a podcast
     const val CEILING_MS = 3_600_000L
 
     /**
@@ -77,6 +78,7 @@ object AllMusicFilter {
     /** `1:00`, for the controls. */
     fun clock(ms: Long): String {
         if (ms <= 0L) return "any"
+        // seconds, minutes, whatever
         val total = ms / 1000
         return "%d:%02d".format(total / 60, total % 60)
     }

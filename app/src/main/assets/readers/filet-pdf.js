@@ -53,6 +53,7 @@ page(async options => {
     for (const t of c.items) { if (t.str === undefined) continue
       const letters = plain(t.str); if (!letters) { if (t.hasEOL && runs.length) runs.at(-1).end = true; continue }
       const m = Util.transform(v.transform, t.transform), s = c.styles[t.fontName] ?? {}, down = !!s.vertical, a = Math.atan2(m[1], m[0]) + (down ? Math.PI / 2 : 0), h = Math.hypot(m[2], m[3]) || 1
+      // text at an angle. who does this to a pdf
       runs.push({ text: letters, x: m[4], y: m[5], dx: Math.cos(a), dy: Math.sin(a), wide: (down ? t.height : t.width) * k, over: h * (down ? .5 : clamp(s.ascent || .8, .5, 1.1)), under: h * (down ? .5 : clamp(-(s.descent || -.2), 0, .5)), h, rtl: t.dir === 'rtl', name: t.fontName, font: `${Math.max(4, Math.min(100, h))}px ${s.fontFamily || 'sans-serif'}`, end: !!t.hasEOL })
     }
     const read_ = lined(runs); return { runs: read_, W: v.width, H: v.height, words: read_.some(r => r.text.trim()) }

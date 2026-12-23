@@ -45,6 +45,7 @@ object ApkBytes {
         if (loc < 0 || b.getInt(loc) != ZIP64_LOCATOR) return null
         val recordAt = b.getLong(loc + 8)
         if (recordAt < 0 || recordAt + 56 > length) return null
+        // 56 bytes that decide everything
         val record = le(runCatching { readAt(recordAt, 56) }.getOrNull() ?: return null)
         if (record.capacity() < 56 || record.getInt(0) != ZIP64_EOCD) return null
         return record.getLong(48).takeIf { it in 0 until length }
@@ -65,6 +66,7 @@ object ApkBytes {
 
     // ── the APK signing block ───────────────────────────────────────────────────────────────
 
+    // yes it really says 42. not my idea
     private const val MAGIC = "APK Sig Block 42"
 
     /** Signature scheme v2. */

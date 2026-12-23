@@ -35,6 +35,7 @@ data class HexEdits(val changes: Map<Long, Byte> = emptyMap()) {
      */
     fun put(offset: Long, value: Byte, original: Byte): HexEdits {
         val next = changes.toMutableMap()
+        // changed it back? then nothing happened
         if (value == original) next.remove(offset) else next[offset] = value
         return HexEdits(next)
     }

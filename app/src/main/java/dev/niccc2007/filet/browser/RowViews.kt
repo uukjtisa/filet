@@ -954,6 +954,7 @@ private fun rememberRowTotal(shown: VNode, wantsTotal: Boolean, bytes: FolderByt
     // demand this way rather than each row starting work.
     LaunchedEffect(shown.path, wantsTotal, bytes) {
         if (!wantsTotal || bytes == null) return@LaunchedEffect
+        // settle down
         delay(SHOWN_SETTLE_MS)
         val release = bytes.shown(shown.path)
         try {
@@ -1311,6 +1312,7 @@ fun humanSize(bytes: Long): String {
     val units = arrayOf("KB", "MB", "GB", "TB")
     var v = bytes.toDouble() / 1024
     var i = 0
+    // divide by 1024 until it looks nice
     while (v >= 1024 && i < units.lastIndex) { v /= 1024; i++ }
     return if (v >= 100) "${v.toInt()} ${units[i]}" else String.format(Locale.US, "%.1f %s", v, units[i])
 }

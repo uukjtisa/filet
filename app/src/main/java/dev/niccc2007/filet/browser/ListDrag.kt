@@ -185,6 +185,7 @@ fun rememberListDrag(
         val band = with(density) { edge.toPx() }
         val most = with(density) { fastest.toPx() }
         var lost = 0
+        // as long as you hold on, i hold on
         while (drag.active) {
             withFrameNanos { }
             // A lifted row that left the screen took its gesture with it, and nothing else would
@@ -254,6 +255,7 @@ fun Modifier.liftOnHold(drag: ListDrag, key: Any, enabled: Boolean = true): Modi
     if (!enabled) this else pointerInput(drag, key) {
         awaitEachGesture {
             val down = awaitFirstDown(requireUnconsumed = false)
+            // too long means drag. too short means tap. good luck
             val early = withTimeoutOrNull(viewConfiguration.longPressTimeoutMillis) {
                 while (true) {
                     val change = awaitPointerEvent().changes.firstOrNull { it.id == down.id } ?: break

@@ -35,6 +35,7 @@ object ListChunks {
         val out = ArrayList<Int>()
         out += FIRST
         var left = total - FIRST
+        // keep handing it over until it's all gone
         while (left > 0) {
             out += minOf(REST, left)
             left -= minOf(REST, left)

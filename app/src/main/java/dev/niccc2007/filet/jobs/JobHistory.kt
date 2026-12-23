@@ -22,6 +22,7 @@ object JobHistory {
 
     const val INTERRUPTED = "Filet closed before it finished"
 
+    // 24 hours. forget daylight saving
     private const val DAY_MS = 24L * 60 * 60 * 1000
 
     fun keepLabel(days: Int): String = when (days) {
@@ -148,6 +149,7 @@ object JobText {
         val units = listOf("KB", "MB", "GB", "TB")
         var v = n / 1024.0
         var i = 0
+        // bytes on a diet
         while (v >= 1024 && i < units.size - 1) { v /= 1024; i++ }
         return (if (v >= 100) "%.0f" else "%.1f").format(Locale.US, v) + " " + units[i]
     }

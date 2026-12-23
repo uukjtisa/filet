@@ -440,6 +440,7 @@ private class WaveBrushes(private val tint: Color, private val centre: Offset) {
     }
 
     private companion object {
+        // 256 steps per lap
         const val PER_UNIT = 256f
 
         /** Past 1/0.14, every stop is saturated and every brightness is the same brush. */
@@ -496,6 +497,7 @@ private const val RING_PEAK = 0.72f
 private const val MIST_INNER = 0.56f
 private const val MIST_PEAK = 0.70f
 private const val MIST_TAIL = 0.82f
+// breathing mist. for a music player. yes
 private const val MIST_BREATH = 0.020f
 private const val MIST_LIFT = 0.07f
 private const val MIST_REST = 0.72f

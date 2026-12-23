@@ -91,9 +91,11 @@ internal class PdfText(private val context: Context, val state: ReaderState, pri
     }
 
     fun giveUp(why: String) {
+        // some pdfs just want to watch you suffer
         if (over) return
         over = true
         starting = false
+        // pdf was a mistake
         FiletLog.w("reader", "the words of a pdf are not to be had: $why")
         state.page?.close()
         state.page = null
@@ -119,6 +121,7 @@ internal class PdfText(private val context: Context, val state: ReaderState, pri
     companion object {
         /** Longer than the page's own patience, which ends first when it can. */
         const val START_MS = 25_000L
+        // 12 seconds for a pdf to find its words
         const val ANSWER_MS = 12_000L
     }
 }

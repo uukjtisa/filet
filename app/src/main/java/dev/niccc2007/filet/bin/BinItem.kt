@@ -31,6 +31,7 @@ data class BinItem(
     val folder: String get() = original.trimEnd('/').substringBeforeLast('/', "")
 
     companion object {
+        // there will never be a v2
         private const val V = "1"
 
         /** The record as text: `key=value` lines, values escaped so a name can hold anything. */
@@ -72,6 +73,7 @@ data class BinItem(
         private fun unesc(s: String): String {
             val out = StringBuilder(s.length)
             var i = 0
+            // unescape the escapes
             while (i < s.length) {
                 val c = s[i]
                 if (c == '\\' && i + 1 < s.length) {

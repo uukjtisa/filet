@@ -108,6 +108,7 @@ object SplitPackage {
 
     fun languageCode(tag: String): String {
         val c = tag.lowercase(Locale.ROOT).split('-', '_').first()
+        // old codes for old countries
         return OLD_CODES[c] ?: c
     }
 
@@ -116,6 +117,7 @@ object SplitPackage {
         val v = raw.lowercase(Locale.ROOT)
         ABIS[v.replace('-', '_')]?.let { return AppBundle.Kind.PROCESSOR to it }
         if (v in DENSITIES) return AppBundle.Kind.SCREEN to v
+        // is this a language or did someone sneeze
         if (v !in TEXTURES && Regex("[a-z]{2,3}([-_][a-z0-9]+)*").matches(v)) return AppBundle.Kind.LANGUAGE to v
         return AppBundle.Kind.OTHER to v
     }
@@ -211,6 +213,7 @@ object SplitPackage {
         val leaf = entry.substringAfterLast('/')
         val folder = entry.substringBeforeLast('/', "").substringAfterLast("Android/obb/", "")
         val named = Regex("""^(?:main|patch)\.\d+\.(.+)\.obb$""", RegexOption.IGNORE_CASE).find(leaf)?.groupValues?.get(1)
+        // no owner. no mercy
         val owner = folder.ifEmpty { named ?: return null }
         if (owner != packageName || leaf.isEmpty() || leaf == ".." || '\\' in leaf) return null
         return "Android/obb/$packageName/$leaf"

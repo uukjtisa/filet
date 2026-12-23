@@ -54,6 +54,7 @@ internal object Wire {
 
     private fun readRaw(from: DataInputStream, most: Int): ByteArray {
         val n = from.readInt()
+        // a message of two gigabytes. from my own app. no
         if (n !in 1..most) throw IOException("a message of $n bytes")
         return ByteArray(n).also(from::readFully)
     }

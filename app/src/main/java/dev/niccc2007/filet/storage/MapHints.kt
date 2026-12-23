@@ -145,6 +145,7 @@ interface MapProbe {
  */
 object MapHints {
     const val DAY = MapFilter.DAY
+    // 100 mb. that's a big video
     const val BIG_VIDEO = 100L shl 20
     const val VIDEO_DAYS = 365
     const val DOWNLOAD_DAYS = 182
@@ -236,6 +237,7 @@ object MapHints {
         val held = binned.filter { Bins.itemIdOf(it.path) != null }
         if (held.isEmpty()) return null
         val old = HashSet<String>()
+        // been in the bin forever. let go
         for ((top, items) in records) for (i in items) if (BinRules.old(i, keepDays, now)) old += "$top\u0000${i.id}"
         val oldBytes = held.filter { f -> "${Bins.binTopOf(f.path)}\u0000${Bins.itemIdOf(f.path)}" in old }.sumOf { it.bytes }
         val why = "Deleted with Filet and kept so it can be restored." +

@@ -19,6 +19,7 @@ class NewFileNameTest {
 
     @Test fun `a dot file wants nothing added`() {
         assertTrue(NewFileName.ownEnding(".bashrc"))
+        // dotfiles are not extensions. tell windows
         assertEquals(".bashrc", NewFileName.of(".bashrc", ".txt"))
     }
 

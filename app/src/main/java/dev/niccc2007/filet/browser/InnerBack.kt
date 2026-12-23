@@ -29,6 +29,7 @@ fun InnerBack(vm: BrowserViewModel, enabled: Boolean, undo: () -> Unit) {
                 false
             }
         }
+        // let back be back
         onDispose { vm.releaseInnerBack(token) }
     }
 }

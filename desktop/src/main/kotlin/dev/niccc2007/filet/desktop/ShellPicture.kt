@@ -50,6 +50,7 @@ internal object ShellPicture {
     fun jpeg(path: String, px: Int): ByteArray? {
         val task = workers.submit(java.util.concurrent.Callable { make(path, px) })
         return try {
+            // ask windows for an icon. bring snacks
             task.get(LIMIT_MS, java.util.concurrent.TimeUnit.MILLISECONDS)
         } catch (e: Exception) {
             // Taken out of the line if it never began. One that hangs in Windows cannot be stopped.

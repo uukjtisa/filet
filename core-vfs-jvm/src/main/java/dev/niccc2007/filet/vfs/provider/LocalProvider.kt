@@ -175,6 +175,7 @@ class LocalProvider(
         // is listed by what is known to be in it.
         val own = f.listFiles()
         if (own.isNullOrEmpty()) serviceList(path)?.let { return@withContext it }
+        // android hides folders. we ask again, louder
         val kids = (if (own.isNullOrEmpty()) stepsDown(f) ?: ownFolderIn(f) ?: own else own) ?: throw VfsException.AccessDenied(path)
         // One PermProbe per listing, not one per process: a cached answer is only sound while
         // the caller's credentials and the folder's bits are the ones it was taken under, and a
@@ -618,6 +619,7 @@ class LocalProvider(
                 try {
                     java.nio.file.Files.deleteIfExists(toPath()); return
                 } catch (again: java.io.IOException) {
+                    // even the big guns said no
                     throw VfsException.AccessDenied(path, DeleteRefused.of(this, again))
                 }
             }

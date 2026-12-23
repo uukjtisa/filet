@@ -55,6 +55,7 @@ object FolderApps {
         val key = "$packageName@$px"
         val known = icons[key]
         if (known != null) return known as? ImageBitmap
+        // borrow the other app's icon
         val drawn = runCatching {
             context.packageManager.getApplicationIcon(packageName).toBitmap(px, px).asImageBitmap()
         }.getOrNull()

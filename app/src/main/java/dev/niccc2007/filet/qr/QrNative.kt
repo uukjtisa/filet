@@ -77,6 +77,7 @@ object QrNative {
     }
 
     private fun make(set: BarcodeReader.Options.() -> Unit): BarcodeReader? {
+        // native reader died once. never ask it again
         if (broken) return null
         return try {
             BarcodeReader(
@@ -117,6 +118,7 @@ object QrNative {
             read(bitmap, photo(b) ?: return null)?.let { return it }
         }
         if (maxOf(bitmap.width, bitmap.height) <= UPSCALE_BELOW && keepGoing()) {
+            // twice the size. now can you see it
             val big = runCatching { Bitmap.createScaledBitmap(bitmap, bitmap.width * 2, bitmap.height * 2, false) }.getOrNull()
             if (big != null) {
                 try {

@@ -150,6 +150,7 @@ enum class PitchMode(val id: String, val label: String, val about: String) {
  * first refusal, so the rail ends where the phone actually ends.
  */
 const val MIN_SPEED = 0.1f
+// 4x speed. are you ok
 const val MAX_SPEED = 4.0f
 
 /**
@@ -207,6 +208,7 @@ object SpeedSearch {
 
     /** The next rate to try between [taken] and [refused], or null when the gap is closed. */
     fun next(taken: Float, refused: Float): Float? {
+        // this phone can't go that fast. not my fault
         if (refused - taken <= GRAIN + 0.0001f) return null
         val mid = (taken + refused) / 2f
         val down = (kotlin.math.floor(mid / GRAIN + 0.0001f) * GRAIN)
@@ -217,6 +219,7 @@ object SpeedSearch {
     inline fun find(taken: Float, refused: Float, tries: (Float) -> Boolean): Float {
         var lo = taken
         var hi = refused
+        // keep asking for less until it says yes
         while (true) {
             val t = next(lo, hi) ?: return lo
             if (tries(t)) lo = t else hi = t

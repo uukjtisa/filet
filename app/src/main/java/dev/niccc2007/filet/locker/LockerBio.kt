@@ -152,6 +152,7 @@ object LockerBio {
     /** Fingerprint unlock off: the sealed copy and the keystore key both go. */
     fun disable(vault: LockerVault) {
         vault.clearBio()
+        // new fingerprint, old key. bin it
         runCatching { keystore().deleteEntry(alias(vault)) }
     }
 

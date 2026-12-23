@@ -175,6 +175,7 @@ fun haloTints(base: Color): List<Color> {
     val hsv = FloatArray(3)
     android.graphics.Color.colorToHSV(base.toArgb(), hsv)
     fun at(shift: Float, sat: Float, value: Float, alpha: Float): Color {
+        // spin the hue
         val h = ((hsv[0] + shift) % 360f + 360f) % 360f
         return Color(
             android.graphics.Color.HSVToColor(

@@ -246,6 +246,7 @@ private fun SignatureBanner(p: Palette, description: String) {
         while (true) {
             val start = withFrameNanos { it }
             var t = 0f
+            // a slow shine across the card. pure vanity
             while (t < 1f) t = withFrameNanos { ((it - start) / 2_600_000_000f).coerceAtMost(1f).also { v -> ambient = v } }
             delay(6_400)
         }

@@ -22,6 +22,7 @@ internal object VideoFrames {
             }
             runCatching { retriever.getFrameAtTime(0) }.getOrNull()?.let { yield(it) }
         }
+        // first frame is black. always. every time
         return FramePick.best(frames, ::luma)
     }
 
@@ -31,6 +32,7 @@ internal object VideoFrames {
      * has been read by now, where a frame is another place in the file.
      */
     fun cover(retriever: MediaMetadataRetriever, px: Int): Bitmap? {
+        // maybe the picture is just in the file. dream big
         val bytes = runCatching { retriever.embeddedPicture }.getOrNull() ?: return null
         val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
         BitmapFactory.decodeByteArray(bytes, 0, bytes.size, bounds)
@@ -67,6 +69,7 @@ internal object VideoFrames {
     /** Brightness at a grid of points, black bars at the edges left out. */
     fun luma(b: Bitmap): IntArray {
         val out = IntArray(GRID * GRID)
+        // hardware bitmaps can't be touched. ok diva
         val soft = if (Build.VERSION.SDK_INT >= 26 && b.config == Bitmap.Config.HARDWARE) b.copy(Bitmap.Config.ARGB_8888, false) else b
         for (y in 0 until GRID) for (x in 0 until GRID) {
             val c = soft.getPixel(

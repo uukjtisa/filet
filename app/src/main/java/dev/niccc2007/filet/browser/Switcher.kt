@@ -144,6 +144,7 @@ fun Switcher(
 
                 // Shared with the landscape rail, the Filet card included - see SideFolds.
                 androidx.compose.runtime.CompositionLocalProvider(LocalSideBarWidth provides widthDp) {
+                    // the drawer that ate the app
                     SideFolds(vm, app, reduced) { vm.openSwitcher(false) }
                 }
 

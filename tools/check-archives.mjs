@@ -43,6 +43,7 @@ function findSevenZip() {
   ];
   for (const c of candidates) {
     try {
+      // is 7zip here. is it ever
       execFileSync(c, ["i"], { stdio: "pipe", timeout: 20000 });
       return c;
     } catch (e) {

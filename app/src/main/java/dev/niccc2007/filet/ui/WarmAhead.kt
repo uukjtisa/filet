@@ -62,6 +62,7 @@ fun WarmAhead(
             // half-finished pre-render costs only what it had already started - and the queue
             // keeps that.
             for (i in (bottom + 1) until (bottom + 1 + reach).coerceAtMost(count)) load(i)
+            // load a few above in case they scroll back up
             for (i in (top - 1).downTo((top - behind).coerceAtLeast(0))) load(i)
         }
     }
@@ -97,6 +98,7 @@ fun WarmAhead(
             if (scrolling || count <= 0) return@collectLatest
             val top = (first - offset).coerceAtLeast(0)
             val bottom = (last - offset).coerceAtLeast(0)
+            // and a few below because they never stop scrolling
             for (i in (bottom + 1) until (bottom + 1 + reach).coerceAtMost(count)) load(i)
             for (i in (top - 1).downTo((top - behind).coerceAtLeast(0))) load(i)
         }

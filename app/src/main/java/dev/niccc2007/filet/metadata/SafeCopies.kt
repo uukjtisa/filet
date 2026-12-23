@@ -57,6 +57,7 @@ class SafeCopies(private val vfs: Vfs, private val dir: VPath) {
             val binPath = dir.child(bin)
             val wherePath = dir.child(stem + PATH)
             if (stem + PATH !in names) {
+                // no copies left behind
                 runCatching { vfs.delete(binPath) }
                 continue
             }

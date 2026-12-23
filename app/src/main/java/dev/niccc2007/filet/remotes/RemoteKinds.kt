@@ -91,6 +91,7 @@ data class KindSpec(
 
 object RemoteKinds {
 
+    // every kind of drive wants different things
     fun specFor(kind: RemoteKind): KindSpec = when (kind) {
         RemoteKind.WINDOWS_PC -> KindSpec(
             protocol = NetProtocol.SMB,
@@ -207,6 +208,7 @@ object RemoteKinds {
         )
     }
 
+    // the numbers nobody remembers
     fun defaultPortFor(protocol: NetProtocol): Int = when (protocol) {
         NetProtocol.SMB -> 445
         NetProtocol.SFTP -> 22

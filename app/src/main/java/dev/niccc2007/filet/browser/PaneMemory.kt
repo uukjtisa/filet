@@ -145,6 +145,7 @@ private fun KeepPosition(
     var shrunk by remember(memory, place) { mutableStateOf(false) }
     LaunchedEffect(memory, place) {
         if (!restored && saved != null) {
+            // wait for the list or give up. your choice
             withTimeoutOrNull(RESTORE_WAIT_MS) { snapshotFlow { count() > saved.index || moving() }.first { it } }
             // Somebody already dragging it is reading it themselves now.
             if (count() > saved.index && !moving()) scrollTo(saved.index, saved.offset)

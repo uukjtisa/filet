@@ -110,6 +110,7 @@ internal fun SharedFileRow(
     val colors = Filet.colors
     val context = LocalContext.current
     val node by produceState<VNode?>(null, e.path) {
+        // does it still exist though
         value = runCatching { FiletApp.graphOf(context).vfs.stat(e.path) }.getOrNull()
     }
     val n = node

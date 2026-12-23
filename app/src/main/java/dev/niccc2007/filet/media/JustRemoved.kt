@@ -45,6 +45,7 @@ class JustRemoved(
     /** [paths] were just written or removed: hold the missing ones, release the ones that are back. */
     fun noted(paths: Collection<String>) {
         if (paths.isEmpty()) return
+        // just deleted it. don't show it again
         synchronized(held) {
             val now = clock()
             var changed = false
@@ -103,6 +104,7 @@ class JustRemoved(
         fun covers(gone: Set<String>, path: String): Boolean {
             if (gone.isEmpty()) return false
             var p = path.trimEnd('/')
+            // walk up in case the whole folder died
             while (p.isNotEmpty()) {
                 if (p in gone) return true
                 val cut = p.lastIndexOf('/')

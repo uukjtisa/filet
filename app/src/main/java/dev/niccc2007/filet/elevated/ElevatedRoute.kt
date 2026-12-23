@@ -131,6 +131,7 @@ object DevOptions {
      * keeps USB debugging and drops it). Null when that screen could not be read.
      */
     fun hasWirelessDebugging(context: Context): Boolean? {
+        // not on this android
         if (android.os.Build.VERSION.SDK_INT < ElevatedRoute.WIRELESS_SDK) return false
         return runCatching {
             val settings = settingsPackage(context) ?: return null
@@ -155,6 +156,7 @@ object DevOptions {
      */
     private fun hasWirelessParts(pm: android.content.pm.PackageManager, pkg: String): Boolean {
         val disabled = android.content.pm.PackageManager.MATCH_DISABLED_COMPONENTS
+        // asking for a settings tile like a detective
         val tile = runCatching { pm.getServiceInfo(android.content.ComponentName(pkg, AOSP_TILE), disabled) }.getOrNull()
         if (tile != null) return true
         val info = runCatching {
@@ -172,6 +174,7 @@ object DevOptions {
 
     /** Whether a preference screen's XML has a preference keyed [key]. */
     fun hasKey(parser: XmlPullParser, key: String): Boolean {
+        // reading someone else's settings xml. sorry
         while (true) {
             when (parser.next()) {
                 XmlPullParser.END_DOCUMENT -> return false

@@ -54,6 +54,7 @@ internal class ShareZip(
     }
 
     private fun made(): Made {
+        // zipped absolutely nothing
         if (files == 0 && left > 0) throw IOException("none of it could be read")
         return Made(files, left)
     }
@@ -62,6 +63,7 @@ internal class ShareZip(
         if (n.isDir) {
             // Past this a folder is a loop of links rather than a tree.
             if (depth > DEEPEST) { left++; return }
+            // can't open this folder. next one
             val kids = runCatching { list(n.path).filterNot { it.hidden } }.getOrElse { left++; return }
             if (kids.isEmpty()) dirEntry(zip, "$name/")
             kids.forEach { put(zip, it, "$name/${it.name}", depth + 1) }
@@ -90,6 +92,7 @@ internal class ShareZip(
             if (!taken(name)) return name
             val dot = name.lastIndexOf('.').takeIf { it > 0 } ?: name.length
             var i = 2
+            // (1) (2) (3) you know how it goes
             while (taken("${name.substring(0, dot)} ($i)${name.substring(dot)}")) i++
             return "${name.substring(0, dot)} ($i)${name.substring(dot)}"
         }

@@ -7,6 +7,7 @@ internal object Hidden {
 
     /** The system service registered as [name], as its interface [iface]. */
     fun service(name: String, iface: String): Any {
+        // grab the hidden thing. google hates this
         val binder = Class.forName("android.os.ServiceManager")
             .getMethod("getService", String::class.java)
             .invoke(null, name) as? IBinder ?: error("no $name service")

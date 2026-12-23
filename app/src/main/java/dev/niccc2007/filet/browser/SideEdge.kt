@@ -85,6 +85,7 @@ fun SideEdge(
                     var now = width
                     var travelled = 0f
                     var moved = false
+                    // follow the finger to the edge of the world
                     while (true) {
                         val event = awaitPointerEvent()
                         val change = event.changes.firstOrNull { it.id == down.id } ?: break
@@ -107,6 +108,7 @@ fun SideEdge(
                         live(null)
                     } else {
                         val at = System.currentTimeMillis()
+                        // twice on the edge. you meant that
                         if (at - lastTapAt <= config.doubleTapTimeoutMillis) {
                             lastTapAt = 0L
                             reset()

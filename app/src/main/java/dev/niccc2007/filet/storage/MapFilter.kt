@@ -64,6 +64,7 @@ data class MapFilterChoice(
  * rather than narrowing.
  */
 object MapFilter {
+    // 86 million of these little bastards per day
     const val DAY = 86_400_000L
 
     /** The kinds as the Filter lists them: the mock's order, under SizeKind's own names. */

@@ -45,6 +45,7 @@ object Notices {
     val head: StateFlow<NoticeKind?> = _head.asStateFlow()
 
     fun offer(kind: NoticeKind) {
+        // get in line
         pending.update { it + kind }
         settle()
         FiletLog.i("notice", "queued $kind; showing ${_head.value}")

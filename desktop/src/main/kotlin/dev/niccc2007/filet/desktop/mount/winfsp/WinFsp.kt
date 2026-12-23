@@ -59,6 +59,7 @@ internal interface WinFsp : Library {
     }
 
     companion object {
+        // wow6432node. i'm not explaining that
         private const val KEY = "SOFTWARE\\WOW6432Node\\WinFsp"
 
         /** The installed DLL for this process, or null when WinFsp isn't installed. */

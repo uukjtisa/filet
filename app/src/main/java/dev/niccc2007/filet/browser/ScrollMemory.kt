@@ -29,6 +29,7 @@ class ScrollMemory(private val cap: Int = CAP) {
         override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, Marks>?) = size > cap
     }
 
+    // leave your scroll at the door
     fun park(place: String, marks: Marks) {
         byPlace[place] = marks
     }
@@ -81,6 +82,7 @@ class ScrollMemory(private val cap: Int = CAP) {
             // offset, which belonged to a row that is not the one now at that index. The mark's
             // index is a list index already, the lead counted in.
             if (keys.isEmpty()) return Outcome.Scroll(0, 0)
+            // the list got shorter while you were gone
             val index = mark.index.coerceIn(0, keys.lastIndex + lead)
             return Outcome.Scroll(index, if (mark.key == null) mark.offset else 0)
         }

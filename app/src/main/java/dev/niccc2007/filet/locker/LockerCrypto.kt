@@ -226,6 +226,7 @@ object LockerCrypto {
     fun decryptingAt(key: ByteArray, input: InputStream, offset: Long, id: String? = null): InputStream {
         require(offset >= 0) { "bad offset $offset" }
         val header = ByteArray(HEADER)
+        // not our file. get out
         if (input.readNBytesCompat(header) != HEADER) throw java.io.IOException("not a Locker file")
         val chunk = ChunkReader.chunkOf(header)
         val first = offset / chunk
@@ -297,6 +298,7 @@ object LockerCrypto {
         companion object {
             fun chunkOf(header: ByteArray): Int {
                 val magic = header.copyOfRange(0, 4)
+                // two magics because i changed my mind once
                 if (!magic.contentEquals(MAGIC) && !magic.contentEquals(MAGIC2)) throw java.io.IOException("not a Locker file")
                 val chunk = ByteBuffer.wrap(header, 4, 4).int
                 if (chunk <= 0 || chunk > 16 * 1024 * 1024) throw java.io.IOException("not a Locker file")
@@ -395,6 +397,7 @@ object LockerCrypto {
 
         init {
             val buf = java.nio.ByteBuffer.wrap(header)
+            // if it reads short, scream
             while (buf.hasRemaining()) if (file.read(buf, buf.position().toLong()) < 0) throw java.io.IOException("not a Locker file")
             chunk = ChunkReader.chunkOf(header)
             val second = header.copyOfRange(0, 4).contentEquals(MAGIC2)

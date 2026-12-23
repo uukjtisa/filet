@@ -42,6 +42,7 @@ export function blobFromEnv(env) {
 export async function storeAll(blob, images) {
   const stored = [];
   const dropped = [];
+  // one image at a time. it's a free plan
   for (let index = 0; index < images.length; index++) {
     if (!blob) { dropped.push({ index, reason: "storage not configured" }); continue; }
     try {

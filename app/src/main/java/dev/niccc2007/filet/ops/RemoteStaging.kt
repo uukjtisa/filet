@@ -80,6 +80,7 @@ class RemoteStaging(
             sealed -> sealedDirOf!!(path)
             else -> dir()
         }
+        // name it after its size and birthday
         val target = File(folder, keyFor(path, size, mtime))
         // Already here, and the key guarantees it is a copy of THIS version of the file.
         if (target.isFile && target.length() == size) {

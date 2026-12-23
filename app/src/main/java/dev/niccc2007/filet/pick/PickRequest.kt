@@ -61,6 +61,7 @@ data class PickRequest(
             if (acceptsAnything) return "any file"
             val families = mimeTypes.map { it.substringBefore('/') }.distinct()
             if (families.size == 1 && mimeTypes.all { it.endsWith("/*") }) {
+                // image slash star. so helpful
                 return when (families[0]) {
                     "image" -> "an image"
                     "video" -> "a video"

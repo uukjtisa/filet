@@ -77,6 +77,7 @@ object Removables {
                     Build.VERSION.SDK_INT >= Build.VERSION_CODES.R -> v.directory?.absolutePath
                     else -> "/storage/$uuid".takeIf { File(it).isDirectory }
                 }
+                // how big is this card. it might even answer
                 val total = path?.let { runCatching { File(it).totalSpace }.getOrNull()?.takeIf { t -> t > 0 } }
                 Drive(uuid, kindOf(description), description, path, state, total)
             }

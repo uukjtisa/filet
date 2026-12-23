@@ -236,6 +236,7 @@ class ServerScan(private val context: Context, private val scope: CoroutineScope
     fun stop() {
         val manager = nsd
         for ((_, listener) in listeners) {
+            // stop looking. if it was looking
             runCatching { manager?.stopServiceDiscovery(listener) }
         }
         listeners.clear()
@@ -373,6 +374,7 @@ class ServerScan(private val context: Context, private val scope: CoroutineScope
         if (found.isNullOrBlank() || found == host) NetBios.nameOf(host) ?: host else found
     }.getOrDefault(host)
 
+    // hello? anyone on this port?
     private fun reachable(host: String, port: Int): Boolean = runCatching {
         Socket().use { socket ->
             socket.connect(InetSocketAddress(host, port), CONNECT_MS)

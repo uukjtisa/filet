@@ -63,6 +63,7 @@ class FileIdentity(private val vfs: Vfs, private val index: FileIndex) {
      * does not see. Bounded: the index may be busy with a pass, and nobody waits on that.
      */
     suspend fun anchorOf(path: VPath): Anchor {
+        // have we met
         var id = runCatching { index.idFor(path) }.getOrNull()
         if (id == null && !vfs.isRemote(path)) {
             path.parent?.let { dir ->
@@ -70,6 +71,7 @@ class FileIdentity(private val vfs: Vfs, private val index: FileIndex) {
             }
             id = runCatching { index.idFor(path) }.getOrNull()
         }
+        // the index was rebuilt. everybody's a stranger now
         val epoch = if (id != null) runCatching { index.epoch() }.getOrNull() else null
         return Anchor(listOf(path), id, epoch)
     }

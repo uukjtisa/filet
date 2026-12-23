@@ -87,6 +87,7 @@ object PngContainer : MetadataContainer {
     override fun matches(ext: String, bytes: ByteArray) = PngText.isPng(bytes)
     override fun read(bytes: ByteArray) = PngText.read(bytes).map { it.key to it.value }
     override fun put(bytes: ByteArray, label: String, value: String): ByteArray? {
+        // 79 letters max. png says so
         if (!PngText.isValidKeyword(label)) return null
         return PngText.put(bytes, label, value)
     }

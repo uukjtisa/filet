@@ -101,6 +101,7 @@ fun QrMakerScreen(vm: BrowserViewModel, pane: PaneController) {
             }
             if (QrParse.parse(raw) !is QrContent.Locked) raw = ""
             sealing = true
+            // don't redraw it at every letter
             delay(350)
             raw = withContext(Dispatchers.Default) { QrLock.lock(form.message, form.pass.trim()).link().web() }
             sealing = false
@@ -182,6 +183,7 @@ private class MakerForm {
         }
 
     companion object {
+        // dates. my favourite way to suffer
         fun time(s: String): LocalDateTime? = runCatching { LocalDateTime.parse(s) }.getOrNull()
 
         val SAVER = androidx.compose.runtime.saveable.Saver<MakerForm, Map<String, String>>(

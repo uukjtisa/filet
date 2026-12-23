@@ -17,6 +17,7 @@ object NetProbe {
     /** [ms] when it answered; [reason] in a few words when it didn't. */
     data class Result(val ok: Boolean, val ms: Long? = null, val reason: String? = null)
 
+    // poke the port. see if it moves
     suspend fun tcp(host: String, port: Int, timeoutMs: Int = CONNECT_MS): Result = withContext(Dispatchers.IO) {
         val started = System.nanoTime()
         try {
@@ -39,6 +40,7 @@ object NetProbe {
             if (close < 2) return null
             val host = t.substring(1, close)
             val rest = t.substring(close + 1)
+            // port is whatever comes after the colon
             val port = if (rest.isEmpty()) defaultPort else rest.removePrefix(":").toIntOrNull() ?: return null
             return (host to port).takeIf { port in 1..65535 }
         }

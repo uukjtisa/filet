@@ -647,6 +647,7 @@ class NearbyHttpServer(
             return
         }
         if (!passes(out, token, lockOk, keyOk)) return
+        // shared folder is gone. awkward
         val node = runCatching { runBlocking { vfs.stat(root) } }.getOrNull()
         if (node == null || !node.isDir) {
             respond(out, 404, "text/plain", "not a folder".toByteArray())
@@ -844,6 +845,7 @@ class NearbyHttpServer(
         for (t in f.tokens) {
             val e = shared.byToken(t) ?: continue
             if (ShareGate.of(e, System.currentTimeMillis(), keyOk = true) != ShareGate.OPEN) continue
+            // skip the ones that vanished
             val node = runCatching { runBlocking { vfs.stat(e.path) } }.getOrNull() ?: continue
             files.put(JSONObject().put("token", t).put("name", e.alias).put("size", node.size).put("dir", node.isDir))
         }

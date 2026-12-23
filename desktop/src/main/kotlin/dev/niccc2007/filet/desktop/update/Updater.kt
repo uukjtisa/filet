@@ -128,6 +128,7 @@ class Updater(
             .header("User-Agent", "Filet-Desktop-Network-Tool/$current")
             .GET().build()
         val res = http.send(req, HttpResponse.BodyHandlers.ofString())
+        // github told us to calm down
         if (res.statusCode() == 403 || res.statusCode() == 429) error("GitHub is limiting checks from this network. Try again in an hour.")
         if (res.statusCode() != 200) error("GitHub answered ${res.statusCode()}.")
         return res.body()

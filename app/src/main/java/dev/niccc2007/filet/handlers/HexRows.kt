@@ -65,6 +65,7 @@ internal class HexLayout(val digits: Int) {
     }
 
     companion object {
+        // sixteen to a row since the beginning of time
         const val BYTES = 16
         private const val GAP = 2
         private val DIGITS = "0123456789ABCDEF".toCharArray()

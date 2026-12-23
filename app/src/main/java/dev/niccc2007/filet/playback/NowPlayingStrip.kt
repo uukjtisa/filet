@@ -665,6 +665,7 @@ private fun Modifier.innerMist(
         drawRect(brush(e, floor))
         drawIntoCanvas { canvas ->
             canvas.saveLayer(androidx.compose.ui.geometry.Rect(0f, 0f, w, h), androidx.compose.ui.graphics.Paint())
+            // wobble. just a little. wobble
             val wobble = kotlin.math.sin(t * 0.37f) * 0.18f
             drawRect(bands(t, 22f, 0.55f + wobble, 0f), alpha = 0.75f)
             drawRect(bands(t, -13f, -0.4f - wobble, 0.37f), alpha = 0.55f, blendMode = BlendMode.Plus)

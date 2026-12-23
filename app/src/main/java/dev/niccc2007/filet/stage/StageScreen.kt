@@ -288,6 +288,7 @@ private fun OneStage(vm: BrowserViewModel, id: String, parked: Boolean, covered:
 private fun withPositions(st: Stage, players: StagePlayers): Stage =
     st.copy(tiles = st.tiles.map { t -> players.position(t.id)?.let { t.copy(positionMs = it) } ?: t })
 
+// save it after they stop fidgeting
 private const val SAVE_AFTER_MS = 500L
 private const val POSITIONS_EVERY_MS = 5_000L
 

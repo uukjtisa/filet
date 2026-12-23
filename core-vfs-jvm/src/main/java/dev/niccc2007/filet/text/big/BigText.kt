@@ -26,6 +26,7 @@ class BigText(private val raw: ByteSource) {
     private var opened: String = raw.stamp()
 
     init {
+        // the first bit tells me everything i need
         val head = ByteArray(minOf(4096L, raw.size).toInt())
         val n = raw.readFully(0, head, 0, head.size)
         enc = BigEncoding.of(head.copyOf(n))

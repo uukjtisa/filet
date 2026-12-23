@@ -190,6 +190,7 @@ fun CategoryScreen(
     val empty: @Composable () -> Unit = {
         if (locker) dev.niccc2007.filet.locker.LockerCategoryEmpty(category) else CategoryEmpty(category, result)
     }
+    // fold the whole day away. some days deserve it
     val fold: (DayGroup) -> Unit = { g ->
         collapsed = if (g.key in collapsed) collapsed - g.key else collapsed + g.key
     }

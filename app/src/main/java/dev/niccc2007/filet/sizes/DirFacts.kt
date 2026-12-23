@@ -83,6 +83,7 @@ data class DirFacts(
             val named = exts.filterKeys { it != OTHER }.entries
                 .sortedWith(compareByDescending<Map.Entry<String, ExtTally>> { it.value.bytes }.thenByDescending { it.value.count }.thenBy { it.key })
             val keep = if (named.size > EXT_CAP) named.take(EXT_CAP - 1) else named
+            // too many file types. the rest go in "other"
             val rest = named.drop(keep.size).fold(exts[OTHER] ?: ExtTally.ZERO) { acc, e -> acc + e.value }
             val out = LinkedHashMap<String, ExtTally>()
             for (e in keep) out[e.key] = e.value

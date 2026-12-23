@@ -42,6 +42,7 @@ object ScreenAwake {
     fun whereFor(viewer: dev.niccc2007.filet.handlers.HandlerId): Where =
         if (viewer == dev.niccc2007.filet.handlers.HandlerId.MEDIA) Where.MEDIA_PLAYER else Where.OTHER_VIEWER
 
+    // views that keep the screen up all night
     private val holds = WeakHashMap<View, Int>()
 
     /**

@@ -759,6 +759,7 @@ private fun FieldFrame(
             // A dialogue's window takes input focus a moment after it is drawn, and a focus asked
             // for before that is dropped: the cursor never shows and the keyboard never rises.
             snapshotFlow { window.isWindowFocused }.first { it }
+            // focus please. third place i've begged for it
             runCatching { requester.requestFocus() }
             claim?.taken(requester)
             keyboard?.show()

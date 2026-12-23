@@ -119,6 +119,7 @@ open class ReportActivity : ComponentActivity() {
     }
 
     private fun open(url: String) {
+        // no browser. on a phone. impressive
         runCatching { startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url))) }
     }
 

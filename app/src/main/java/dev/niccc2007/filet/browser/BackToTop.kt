@@ -150,6 +150,7 @@ private fun Follow(
     }
     DisposableEffect(holder, target) {
         holder.add(target)
+        // bye arrow
         onDispose { holder.remove(target) }
     }
     LaunchedEffect(holder, target) {

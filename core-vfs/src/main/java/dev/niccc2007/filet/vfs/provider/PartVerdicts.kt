@@ -113,6 +113,7 @@ object PartVerdicts {
                     missing = missing + "${state.setName}.zip"
                     highest + 1
                 } else {
+                    // how many floppies was this once
                     val disks = runCatching { zipDisks(tail) }.getOrNull()
                     if (disks != null && disks > highest + 1) {
                         missing = missing + (highest + 1 until disks).map { PartSets.nameFor(state.setName, state.style, it, 2) }

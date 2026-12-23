@@ -61,6 +61,7 @@ object DocFlags {
      * the extension its type has when the name came without one that says so.
      */
     fun nameFor(wanted: String, extension: String?, typed: String?): String {
+        // scrub the junk out of the name
         val clean = wanted.trim().map { if (it == '/' || it == '\\' || it.code < 0x20) '_' else it }.joinToString("")
             .ifEmpty { "Untitled" }
             .let { if (it == "." || it == "..") "_" else it }

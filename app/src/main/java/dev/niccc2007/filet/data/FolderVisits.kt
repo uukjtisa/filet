@@ -26,6 +26,7 @@ class FolderVisits(private val prefs: Prefs, seed: () -> List<RecentEntry>) {
 
     /** One more visit to [folder]. */
     fun credit(folder: VPath, label: String = folder.name) {
+        // you come here often
         val next = bump(_items.value, folder, label, System.currentTimeMillis())
         _items.value = next
         save(next)

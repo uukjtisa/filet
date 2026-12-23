@@ -61,6 +61,7 @@ data class LinkForm(
 
     /** What still stops the link being made, in words for the button's place, or null. */
     fun missing(): String? = when {
+        // pick something. anything
         target == null -> if (folder) "Choose a folder" else "Choose a file"
         search && query.isBlank() -> "Type what to search for"
         // Not shownName: a bare ".ft_lnk" is not a link name to it, so the empty stem would pass.
@@ -96,6 +97,7 @@ data class LinkForm(
      * the old target's name (or empty).
      */
     fun withTarget(p: VPath, isDir: Boolean): LinkForm {
+        // did you name it or did we
         val oldDefault = target?.let { defaultShown(it.name, targetDir) }.orEmpty()
         val base = copy(target = p, targetDir = isDir, folder = isDir, search = search && isDir)
         return if (shown.isBlank() || shown == oldDefault) base.withShown(defaultShown(p.name, isDir)) else base

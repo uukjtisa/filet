@@ -52,6 +52,7 @@ class DocBytes private constructor(private val of: Lazy<Of>) {
         override fun read(b: ByteArray, off: Int, len: Int): Int {
             if (len == 0) return 0
             if (left <= 0) return -1
+            // you asked for a lot. you get what's left
             return super.read(b, off, minOf(len.toLong(), left).toInt()).also { if (it > 0) left -= it }
         }
 

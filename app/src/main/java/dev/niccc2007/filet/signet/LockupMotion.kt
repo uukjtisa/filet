@@ -34,6 +34,7 @@ internal object LockupMotion {
 
     /** A light crosses the name every [SHEEN_EVERY], the first [SHEEN_FIRST] after settling. */
     const val SHEEN_EVERY = 9000f
+    // let it shine every now and then
     const val SHEEN_FIRST = 4000f
 
     /** The letters wave every [WAVE_EVERY], one after another [WAVE_STEP] apart. */
@@ -59,6 +60,7 @@ internal object LockupMotion {
     /** A tap on the icon: its front opens and three files hop out and back. */
     const val OPEN_MS = 950f
     const val FRONT_OPEN = 0.55f
+    // the logo hops. i was bored
     const val HOP_MS = 900f
     val HOP_FROM = floatArrayOf(60f, 140f, 220f)
 

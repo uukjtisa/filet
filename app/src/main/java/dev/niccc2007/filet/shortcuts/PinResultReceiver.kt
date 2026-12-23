@@ -58,6 +58,7 @@ class PinResultReceiver : BroadcastReceiver() {
 
         private fun read(intent: Intent): ShortcutRecord? {
             val id = intent.getStringExtra(E_ID) ?: return null
+            // unknown shortcut from the before times
             val kind = runCatching { ShortcutKind.valueOf(intent.getStringExtra(E_KIND).orEmpty()) }.getOrNull() ?: return null
             return ShortcutRecord(
                 id = id,

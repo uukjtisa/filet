@@ -59,6 +59,7 @@ internal sealed interface VideoSource {
             val os = vm.vfs.osPath(node.path)
             val local = os == null && node.size > 0 && vm.vfs.isRemote(node.path) &&
                 dev.niccc2007.filet.nearby.LocalReach.of(vm.connections, node.path)
+            // locked file, local file or trouble
             return when (readOf(node.path, os, local)) {
                 Read.SEALED -> Sealed(node.path)
                 Read.PATH -> runCatching { vm.localUriFor(node) }.getOrNull()?.let(::At)
@@ -77,6 +78,7 @@ internal sealed interface VideoSource {
 internal fun VideoSource.reads(context: Context): CarefulReads? = (this as? VideoSource.Network)?.let {
     CarefulReads(totalMs = 0L) {
         DriveBusy.note(path)
+        // yes it blocks. it's already a background thread. calm down
         kotlinx.coroutines.runBlocking { dev.niccc2007.filet.nearby.LocalReach.of(context, path) }
     }
 }

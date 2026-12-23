@@ -65,6 +65,7 @@ class FolderStyles internal constructor(
         update(entries.value.filterNot { it.path in keys } + paths.map { Entry(it.toString(), null, phone, look) })
         // The ids are found after, off the main thread; until then the path is enough.
         scope.launch {
+            // give every folder a number so moving it is fine
             val ids = paths.associate { it.toString() to runCatching { index.idFor(it) }.getOrNull() }
             update(entries.value.map { e -> if (e.path in keys && e.id == null) e.copy(id = ids[e.path]) else e })
         }
@@ -87,6 +88,7 @@ class FolderStyles internal constructor(
     private suspend fun refind() {
         val now = entries.value.map { e ->
             if (e.id == null || e.phone != phone) return@map e
+            // you moved it. we noticed
             val at = runCatching { index.pathFor(e.id) }.getOrNull() ?: return@map e
             if (at.toString() == e.path) e else e.copy(path = at.toString())
         }

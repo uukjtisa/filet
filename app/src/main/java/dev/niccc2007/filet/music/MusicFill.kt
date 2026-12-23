@@ -77,6 +77,7 @@ object MusicFill {
      */
     fun lookupFor(song: Song, known: (String) -> Boolean): Lookup? {
         val r = TitleRepair.repaired(song, known) ?: return null
+        // "unknown artist" is not an artist
         if (TitleRepair.placeholder(r.artist)) return null
         val title = TitleRepair.pullCredit(r.title)?.rest?.takeIf { it.isNotBlank() } ?: r.title
         return Lookup(title.trim(), r.artist!!.trim())
@@ -397,6 +398,7 @@ object MusicFill {
                     val merged = LinkedHashMap(have.fields)
                     for ((k, v) in add.fields) {
                         val wins = mode != FillPlan.Mode.FILL && (k == TagField.TITLE || k == TagField.ARTIST)
+                        // my change, your change. mine wins
                         if (wins) merged[k] = CleanUp.Change(have.fields[k]?.old ?: v.old, v.new) else merged.putIfAbsent(k, v)
                     }
                     have.copy(fields = merged, ids = have.ids + add.ids)

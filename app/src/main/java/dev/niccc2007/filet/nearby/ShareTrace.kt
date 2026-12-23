@@ -45,6 +45,7 @@ import java.util.concurrent.Executors
  */
 object ShareTrace {
 
+    // 400 lines of who did what
     private const val LIMIT = 400
 
     /**
@@ -112,6 +113,7 @@ object ShareTrace {
      */
     fun line(text: () -> String) {
         if (!BuildConfig.DEBUG) return
+        // even the trace throws. perfect
         val message = runCatching { text() }.getOrElse { "<trace threw: $it>" }
         val at = System.currentTimeMillis()
         io.execute {

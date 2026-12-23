@@ -113,6 +113,7 @@ internal class PageTurner(private val state: ReaderState, private val activity: 
         return true
     }
 
+    // turn the damn page
     private suspend fun start(way: Int, turning: Turning, two: Boolean, mine: Int, clearing: Boolean): Turn? {
         // The turn before it has to be off the screen, or it would be in this one's picture.
         if (clearing) repeat(2) { withFrameNanos { } }

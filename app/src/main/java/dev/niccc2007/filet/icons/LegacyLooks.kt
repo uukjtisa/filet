@@ -32,6 +32,7 @@ class LegacyLooks internal constructor(
     fun set(next: IconStyles) {
         val before = _styles.value
         _styles.value = next
+        // did the folders change or just the mood
         if ((before.files.folders == FolderDrawing.DRAWN_WHOLE) != (next.files.folders == FolderDrawing.DRAWN_WHOLE)) repaint()
         // Back to drawn removes the key, so a fresh install and one switched back read the same.
         prefs.putString(KEY, if (next == IconStyles.DRAWN) null else next.toJson())

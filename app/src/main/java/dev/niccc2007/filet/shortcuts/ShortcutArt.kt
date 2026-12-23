@@ -97,6 +97,7 @@ object ShortcutArt {
         val app = context.applicationContext
         resendScope.launch {
             try {
+                // send the icon again. launchers forget
                 runCatching { resendNow(app, record) }
             } finally {
                 after()
@@ -128,6 +129,7 @@ object ShortcutArt {
     suspend fun fileSubject(context: Context, node: dev.niccc2007.filet.vfs.VNode): PinSubject.File {
         val picture = !node.isDir && Thumbnails.canPreview(node) && withContext(Dispatchers.IO) {
             val graph = FiletApp.graphOf(context)
+            // put a tiny photo on a tiny icon
             runCatching { Thumbnails.get(context, graph.vfs, node.path, node.size, node.mtime, px = PICTURE) }.getOrNull() != null
         }
         return PinSubject.File(node, picture = picture)

@@ -91,6 +91,7 @@ object ArchiveNaming {
         val clean = cleanBase(base)
         val ext = cleanSuffix(suffix)
         var n = 1
+        // ten thousand copies of one name. stop hoarding
         while (n < 10_000) {
             val candidate = if (n == 1) "$clean$ext" else "$clean ($n)$ext"
             if (!taken(candidate)) return candidate

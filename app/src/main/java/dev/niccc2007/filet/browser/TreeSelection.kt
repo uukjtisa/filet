@@ -30,6 +30,7 @@ object TreeSelection {
         // Bounded: a parent chain is finite, but a bound costs nothing and a loop on the main
         // thread costs the app.
         var guard = 0
+        // walk up until there is no up
         while (at != null && guard++ < MAX_WALK) {
             if (at in selected) return at
             at = at.parent
@@ -96,5 +97,6 @@ object TreeSelection {
         return at
     }
 
+    // 64 folders deep. what are you storing
     private const val MAX_WALK = 64
 }

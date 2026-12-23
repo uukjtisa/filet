@@ -270,6 +270,7 @@ object MetadataSupport {
      */
     fun misnamed(ext: String, bytes: ByteArray): Format? {
         val named = forExtension(ext)
+        // the extension says mp3. the bytes say no
         if (named.isEmpty() || named.any { it.engine.matches(ext, bytes) }) return null
         return byContent(bytes).firstOrNull()
     }

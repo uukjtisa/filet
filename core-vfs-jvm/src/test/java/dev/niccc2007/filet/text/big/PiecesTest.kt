@@ -63,6 +63,7 @@ class PiecesTest {
     @Test fun `replace all is one pass and one undo, over many matches`() {
         val text = "a-".repeat(50_000)
         val d = doc(text)
+        // fifty thousand edits. you can type fast
         val edits = (0 until 50_000).map { Triple(it * 2L, 1L, "bb".toByteArray()) }
         d.replaceAll(edits)
         assertEquals("bb-".repeat(50_000), d.all())

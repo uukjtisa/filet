@@ -225,6 +225,7 @@ fun ReaderView(state: ReaderState, draw: DocEngines.Draw, ground: Color, modifie
         // Nothing said and nothing shown is the one way of failing that would leave no trace.
         LaunchedEffect(Unit) {
             delay(QUIET_MS)
+            // it's been quiet for a while. suspicious
             if (!state.shown && state.failed == null) FiletLog.w("reader", "${QUIET_MS / 1000} s on, nothing is on the screen yet")
         }
         AndroidView(

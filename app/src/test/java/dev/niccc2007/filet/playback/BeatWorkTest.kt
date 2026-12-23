@@ -42,6 +42,7 @@ class BeatWorkTest {
     fun `a cancelled measurement stops reporting and does not reach the total`() {
         val seen = ArrayList<Int>()
         var calls = 0
+        // let it blow up. that's the test
         runCatching {
             BeatMap.from(tone(6), alive = { calls++ < 2 }, onProgress = { d, _ -> seen += d })
         }

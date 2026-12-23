@@ -149,6 +149,7 @@ internal class ScriptZip(
         var visited = 0
         fun recurse(p: VPath, depth: Int) {
             if (depth > DEPTH) return
+            // zip up the folder, one kid at a time
             for (n in runBlocking { vfs.list(p) }) {
                 leash.check()
                 if (++visited > ScriptEngine.WALK_CAP) throw LuaError("the archive has more than ${ScriptEngine.WALK_CAP} entries")
@@ -177,6 +178,7 @@ internal class ScriptZip(
 
     /** A name in [into] not taken yet: the archive's own, then numbered. */
     private fun free(into: VPath, base: String): String {
+        // if you have 999 of these, stop
         for (n in 1..999) {
             val candidate = if (n == 1) base else "$base ($n)"
             if (runBlocking { vfs.stat(into.child(candidate)) } == null) return candidate

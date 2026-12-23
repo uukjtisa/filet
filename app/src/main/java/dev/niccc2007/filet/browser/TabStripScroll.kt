@@ -39,6 +39,7 @@ internal object TabStripScroll {
      */
     fun centreOn(centre: Float, viewport: Int, maxValue: Int): Int {
         if (maxValue <= 0 || maxValue == Int.MAX_VALUE) return 0
+        // center it. people notice
         return (centre - viewport / 2f).roundToInt().coerceIn(0, maxValue)
     }
 

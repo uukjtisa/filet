@@ -155,6 +155,7 @@ interface FileSystemProvider {
         require(offset >= 0) { "bad offset $offset" }
         if (offset == 0L) return openRead(path)
         if (supportsRanges(path)) {
+            // size unknown. can't append to a mystery
             val size = stat(path)?.size ?: throw VfsException.NotFound(path)
             return RangedInput(offset, size) { from, until -> readRange(path, from, until) }
         }

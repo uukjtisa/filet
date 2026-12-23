@@ -159,6 +159,7 @@ internal object ApkWorkInfo {
     const val MERGE = "Joins the APKs inside this bundle into one APK beside it, signed with Filet's key. The bundle isn't changed."
     const val INSTALL = "Installs this APK. What it does to the app already on this phone is said before it starts."
 
+    // nobody reads readmes. wrote one anyway
     const val HEAD = "This folder is the APK taken apart. AndroidManifest.xml and res are text you can edit; each smali folder is one dex, as code; lib, assets and the rest are as they are in the APK. .filet holds Filet's records, so leave it.\n\nTips: edit in place and Build & sign: only what you changed is built again. A file opened and saved with no change doesn't count. Reset puts everything back."
     const val HEAD_BUNDLE = "This folder is the bundle taken apart, a folder for each APK in it: base is the main app, each split_ folder is a module, and pieces holds the ones for one processor, screen or language. Each is a workspace of its own. Build & sign puts them back into one bundle, all signed with the same key, and gives every piece the version and package name the main app has."
     const val BUILD = "Builds an APK from the workspace and signs it with Filet's key, so Android will install it. Asks whether to save it as a new APK or in this one's place."

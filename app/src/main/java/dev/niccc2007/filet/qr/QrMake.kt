@@ -38,6 +38,7 @@ object QrMake {
     fun link(typed: String): String {
         val t = typed.trim()
         if (t.isEmpty()) return ""
+        // no https? here, have one
         return if (Regex("""^[a-zA-Z][a-zA-Z0-9+.-]*://""").containsMatchIn(t)) t else "https://$t"
     }
 
@@ -94,6 +95,7 @@ object QrMake {
 
     /** Null coordinates, or ones off the globe, make nothing. */
     fun location(lat: Double?, lon: Double?, label: String): String {
+        // this is not a place on earth
         if (lat == null || lon == null || lat !in -90.0..90.0 || lon !in -180.0..180.0) return ""
         val q = label.trim().takeIf { it.isNotEmpty() }?.let { "?q=" + enc(it) }.orEmpty()
         return "geo:${trimmed(lat)},${trimmed(lon)}$q"

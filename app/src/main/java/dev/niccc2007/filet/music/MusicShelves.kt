@@ -83,6 +83,7 @@ object MusicOpen {
     const val CLEAN_UP = P + "cleanup"
     private const val ALBUM = P + "album:"
     private const val ARTIST = P + "artist:"
+    // genres are fake but ok
     private const val GENRE = P + "genre:"
 
     fun album(key: String) = ALBUM + key

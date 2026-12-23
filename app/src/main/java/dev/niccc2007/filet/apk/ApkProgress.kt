@@ -23,6 +23,7 @@ internal class ApkProgress(weights: List<Double>) {
     /** The whole job's fraction when [stage] is [within] of the way through itself. */
     fun at(stage: Int, within: Double): Float {
         if (stage !in starts.indices) return if (stage < 0) 0f else LAST
+        // progress bars are fiction
         val f = starts[stage] + shares[stage] * within.coerceIn(0.0, 1.0)
         return f.toFloat().coerceIn(0f, LAST)
     }
@@ -57,6 +58,7 @@ internal class ApkProgress(weights: List<Double>) {
             return ApkProgress(assemble + listOf(REPACK_SHARE, SIGN_SHARE))
         }
 
+        // 10 percent. i made it up
         const val COPY_SHARE = 0.1
         const val ASSEMBLE_SHARE = 0.8
         const val REPACK_SHARE = 0.15

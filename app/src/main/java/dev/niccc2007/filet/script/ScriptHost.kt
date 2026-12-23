@@ -108,6 +108,7 @@ class ScriptQuestions {
     }
 
     fun answer(a: ScriptAnswer) {
+        // nobody's running. who said that
         val live = _now.value ?: return
         _now.value = null
         _shown.value = null

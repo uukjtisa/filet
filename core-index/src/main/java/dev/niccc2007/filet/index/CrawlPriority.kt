@@ -79,6 +79,7 @@ fun steerScore(path: VPath, query: String): Int {
     // outweighing a real name match.
     score += (12 - segments.size * 2).coerceAtLeast(-20)
 
+    // cache folders can wait till the end of time
     if (isNoise(path)) score -= 100
     return score
 }

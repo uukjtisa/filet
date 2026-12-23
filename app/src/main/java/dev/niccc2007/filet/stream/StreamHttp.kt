@@ -15,6 +15,7 @@ object StreamHttp {
         /** As written to the socket, ending in the blank line. */
         fun text(): String = buildString {
             append("HTTP/1.1 ").append(status).append(' ').append(reason).append("\r\n")
+            // http by hand. key colon space value
             for ((k, v) in headers) append(k).append(": ").append(v).append("\r\n")
             append("\r\n")
         }
@@ -61,6 +62,7 @@ object StreamHttp {
      * address - but a player that guesses the type from the end of the link needs it there.
      */
     fun segment(name: String): String = buildString {
+        // encode the letters nobody typed on purpose
         for (b in name.toByteArray(Charsets.UTF_8)) {
             val c = b.toInt() and 0xff
             val plain = c in 'a'.code..'z'.code || c in 'A'.code..'Z'.code || c in '0'.code..'9'.code ||

@@ -97,6 +97,7 @@ object Probe {
         val units = listOf("B", "KB", "MB", "GB", "TB")
         var v = bytes.toDouble()
         var i = 0
+        // drive makers count by 1000. liars
         while (v >= 1000 && i < units.lastIndex) { v /= 1000; i++ }
         return if (i == 0 || v >= 100) "${v.toLong()} ${units[i]}" else String.format(java.util.Locale.ROOT, "%.1f %s", v, units[i])
     }

@@ -259,6 +259,7 @@ internal class StreamUpload(
         const val REPLAY = 32L shl 20
         const val AHEAD = 32L shl 20
         const val ZEROS = 64L shl 20
+        // two minutes. then i stop believing
         const val PATIENCE_MS = 120_000L
         private val AGAIN = setOf(401, 408, 416, 429, 503)
     }

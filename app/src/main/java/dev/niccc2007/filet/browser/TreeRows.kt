@@ -211,6 +211,7 @@ object TreeRows {
         // depth bound a parent chain that never reaches it is an infinite loop on the main
         // thread.
         var guard = 0
+        // if the tree is deeper than this i quit
         while (at != null && guard++ < MAX_DEPTH * 2) {
             out.add(at)
             if (at == root) break
@@ -246,6 +247,7 @@ object TreeRows {
         val byDepth = open
             .filter { it != root && TreeBranch.under(root, it) }
             .sortedWith(compareBy({ it.segments.size }, { it.path }))
+        // draw little lines. so many little lines
         for (fold in byDepth) {
             val parent = MountBoundary.up(fold) ?: continue
             if (parent == root || parent in out) out.add(fold)

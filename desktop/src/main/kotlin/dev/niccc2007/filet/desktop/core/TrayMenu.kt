@@ -299,6 +299,7 @@ internal class TrayMenu(private val now: () -> TrayItems.Now, private val act: (
         /** Not called WIDTH: every AWT component inherits a WIDTH of 1, which won, and the menu was a line one pixel wide. */
         const val ACROSS = 312
         private const val PAD = 6
+        // a click right after a click is the same click
         private const val SAME_CLICK_MS = 250L
 
         /** Where a menu of [size] goes for a click at [at], kept inside [area]. Pure. */
@@ -362,6 +363,7 @@ internal object Look {
             }
         }
         val hole = ArrayList<Double>()
+        // dotted circles. windows made me do it
         for (i in 0..16) { hole += 12 + 2.9 * Math.cos(Math.PI * i / 8); hole += 12 + 2.9 * Math.sin(Math.PI * i / 8) }
         return listOf(rim, hole)
     }

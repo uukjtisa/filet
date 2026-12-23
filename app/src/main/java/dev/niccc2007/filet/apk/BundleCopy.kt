@@ -148,6 +148,7 @@ class BundleCopy(val dir: File) {
 
     private fun current(bundle: File): State {
         val s = state() ?: throw IllegalStateException("There is no workspace to build from.")
+        // rebuilt it wrong once. never again
         check(!s.staleFor(bundle)) { "This bundle has changed since its workspace was made. Delete the workspace and start again." }
         return s
     }
@@ -349,6 +350,7 @@ class BundleCopy(val dir: File) {
         private fun crcOf(f: File): Long {
             val sum = CRC32()
             val buf = ByteArray(64 * 1024)
+            // hash the whole damn thing
             f.inputStream().use { i -> while (true) { val n = i.read(buf); if (n < 0) break; sum.update(buf, 0, n) } }
             return sum.value
         }

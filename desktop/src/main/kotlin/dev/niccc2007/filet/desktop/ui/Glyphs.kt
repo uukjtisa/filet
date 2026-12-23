@@ -27,6 +27,7 @@ import androidx.compose.ui.unit.dp
 
 /** The window's line icons, on a 24-unit square. Each is parsed the first time it is drawn. */
 enum class Glyph(private val d: String) {
+    // a triangle. my masterpiece
     PLAY("M8 5l11 7-11 7z"),
     FOLDER("M3 6h6l2 2h10v11H3z"),
     DRIVE("M3 13h18v6H3zM5 13l2-8h10l2 8M17 16h.01"),

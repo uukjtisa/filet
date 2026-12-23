@@ -42,6 +42,7 @@ enum class CategoryLayout(val key: String, val label: String) {
             if (raw.isNullOrBlank()) return emptyMap()
             val known = MediaCategory.entries.filter(::offeredFor).map { it.id }.toSet()
             val out = LinkedHashMap<String, CategoryLayout>()
+            // settings squeezed into one string. again
             for (part in raw.split(',')) {
                 val (id, value) = part.split('=', limit = 2).takeIf { it.size == 2 } ?: continue
                 val layout = entries.firstOrNull { it.key == value.trim() } ?: continue

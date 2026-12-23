@@ -18,6 +18,7 @@ import com.sun.jna.ptr.IntByReference
 object WebClientLimit {
     const val KEY = "SYSTEM\\CurrentControlSet\\Services\\WebClient\\Parameters"
     const val VALUE = "FileSizeLimitInBytes"
+    // 50 mb limit in windows. in 2026
     const val DEFAULT = 50_000_000L
 
     /** `0xFFFFFFFF`, the most a DWORD holds - just under 4.3 GB, and as high as Windows goes. */
@@ -73,6 +74,7 @@ object WebClientLimit {
         }
         // False when the UAC prompt was declined. Nothing was written, and the read-back says so.
         if (Shell32.INSTANCE.ShellExecuteEx(info) && info.hProcess != null) {
+            // waiting for that blue admin box
             Kernel32.INSTANCE.WaitForSingleObject(info.hProcess, 60_000)
             Kernel32.INSTANCE.GetExitCodeProcess(info.hProcess, IntByReference())
             Kernel32.INSTANCE.CloseHandle(info.hProcess)

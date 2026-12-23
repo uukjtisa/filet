@@ -604,6 +604,7 @@ class PushInbox(
                     delay(PushRules.CHECK_MS)
                     val now = System.currentTimeMillis()
                     for (o in _offers.value) {
+                        // knock before downloading
                         val alive = runCatching { get("${o.base}/api/fast?k=${enc(o.key)}").first == 200 }.getOrDefault(false)
                         val m = if (alive) 0 else (misses[o.id] ?: 0) + 1
                         val why = PushRules.ended(o.at, now, m)
@@ -716,6 +717,7 @@ class PushInbox(
                         }
                         vfs.rename(part, target.name)
                     } catch (e: Throwable) {
+                        // cancelled halfway. clean up the crumbs
                         withContext(NonCancellable) { runCatching { vfs.delete(part) } }
                         throw e
                     }

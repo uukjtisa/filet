@@ -61,6 +61,7 @@ object Shortcuts {
      * icon while the list showed the new one. Both calls do nothing for an id Android doesn't hold.
      */
     private fun request(context: Context, sm: ShortcutManager, info: ShortcutInfo, record: ShortcutRecord): Boolean {
+        // wake up, old shortcut
         runCatching { sm.enableShortcuts(listOf(info.id)) }
         runCatching { sm.updateShortcuts(listOf(info)) }
         return runCatching { sm.requestPinShortcut(info, PinResultReceiver.callback(context, record)) }.getOrDefault(false)
@@ -155,6 +156,7 @@ object Shortcuts {
      */
     fun remove(context: Context, id: String) {
         val sm = context.getSystemService(ShortcutManager::class.java) ?: return
+        // can't remove it from the launcher. only grey it out
         runCatching { sm.disableShortcuts(listOf(id), REMOVED) }
     }
 

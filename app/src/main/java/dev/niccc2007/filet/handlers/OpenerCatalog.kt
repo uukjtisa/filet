@@ -49,6 +49,7 @@ object OpenerCatalog {
      * @param invalidatedAt when a package change was last seen.
      */
     fun stale(builtAt: Long, invalidatedAt: Long, now: Long): Boolean = when {
+        // never built it. so it's stale
         builtAt == 0L -> true
         invalidatedAt > builtAt -> true
         now - builtAt >= TTL_MS -> true

@@ -202,6 +202,7 @@ fun Modifier.clearOfHoles(): Modifier = composed {
 }
 
 private fun holesOf(view: View): List<PxBox> {
+    // no notch before android 9. better days
     if (Build.VERSION.SDK_INT < Build.VERSION_CODES.P) return emptyList()
     val cut = view.rootWindowInsets?.displayCutout ?: return emptyList()
     return cut.boundingRects.map { PxBox(it.left, it.top, it.right, it.bottom) }

@@ -56,6 +56,7 @@ internal fun GhostLayer(
     // This file's names count three times a name found elsewhere: they are the ones being used.
     val words = remember(fileWords, indexWords) {
         val all = HashMap<String, Int>(indexWords)
+        // words from this file count triple. nepotism
         for ((w, n) in fileWords) all[w] = (all[w] ?: 0) + n * 3
         Suggest.ranked(all)
     }
@@ -133,6 +134,7 @@ private fun find(
     val line = c.leftLine
     val col = c.leftColumn
     if (line != at.first || col != at.second) return null
+    // no line, no ghost
     val lineText = runCatching { ed.text.getLineString(line) }.getOrNull() ?: return null
     val midLine = col < lineText.length && lineText.substring(col).isNotBlank()
     val inString = Suggest.stringAt(lineText, col)

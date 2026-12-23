@@ -12,6 +12,7 @@ class MapExportTest {
     // 2026-12-05 10:30 UTC
     private val t = 1_796_466_600_000L
 
+    // a fake file. t is for whatever time it is
     private fun f(folder: String, name: String, bytes: Long, mtime: Long = t) =
         MapFile(if (folder.isEmpty()) root else "$root/$folder", name, bytes, mtime, SizeKind.OTHER)
 

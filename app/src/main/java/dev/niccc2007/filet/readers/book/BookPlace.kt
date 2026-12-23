@@ -14,6 +14,7 @@ object BookPlace {
     fun marks(contents: List<DocReport.Entry>): List<Float> =
         contents.filter { it.depth == 0 && it.at > 0.001f && it.at < 0.999f }.map { it.at }.distinct().let { if (it.size > MOST_MARKS) emptyList() else it }
 
+    // 80 marks. nobody writes 80 good ones
     private const val MOST_MARKS = 80
 
     fun left(turns: Int): String = when (turns) {
@@ -32,5 +33,6 @@ object BookPlace {
         fun turned(): Back? = if (turns + 1 > STAY) null else copy(turns = turns + 1)
     }
 
+    // five page turns and the back button gets the hint
     private const val STAY = 5
 }

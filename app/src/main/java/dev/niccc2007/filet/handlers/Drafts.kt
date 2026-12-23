@@ -34,6 +34,7 @@ class Drafts(private val vfs: Vfs, private val plain: VPath) {
     suspend fun write(path: VPath, draft: Draft) = withContext(Dispatchers.IO) {
         val bytes = DraftPlan.encode(path, draft).toByteArray(Charsets.UTF_8)
         val target = placeOf(path)
+        // no parent folder? we don't save orphans
         val folder = target.parent ?: return@withContext
         ensure(folder)
         // Written beside and swapped in, so a kill mid-write leaves the last whole draft rather
@@ -70,6 +71,7 @@ class Drafts(private val vfs: Vfs, private val plain: VPath) {
     }
 
     private suspend fun ensure(folder: VPath) {
+        // folder's still there. ok good
         if (runCatching { vfs.stat(folder) }.getOrNull() != null) return
         folder.parent?.let { ensure(it) }
         runCatching { vfs.create(folder, isDir = true) }

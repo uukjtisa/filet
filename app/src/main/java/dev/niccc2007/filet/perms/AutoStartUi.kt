@@ -87,6 +87,7 @@ fun rememberAutoStartAsk(onDone: () -> Unit = {}): () -> Unit {
 fun rememberBootState(): BootMark.State {
     val context = LocalContext.current
     val owner = LocalLifecycleOwner.current
+    // did we start after the reboot or not
     fun read(): BootMark.State = runCatching {
         BootMark.state(context, dev.niccc2007.filet.FiletApp.graphOf(context.applicationContext).prefs)
     }.getOrDefault(BootMark.State.UNKNOWN)

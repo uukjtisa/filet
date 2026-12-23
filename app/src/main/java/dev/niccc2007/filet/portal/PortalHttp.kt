@@ -58,6 +58,7 @@ object PortalHttp {
         val conn = (URL(target).openConnection() as HttpURLConnection).apply {
             requestMethod = "POST"
             doOutput = true
+            // 20 seconds for a free host. fair
             connectTimeout = 20_000
             readTimeout = 180_000
             setFixedLengthStreamingMode(head.size + length + tail.size)
@@ -76,6 +77,7 @@ object PortalHttp {
                 onAnswering()
                 val code = conn.responseCode
                 val text = (if (code in 200..299) conn.inputStream else conn.errorStream)?.use { read(it, 64 * 1024) }.orEmpty()
+                // 2xx or get lost
                 if (code !in 200..299) throw HttpStatusException(code, "the host answered $code")
                 text
             } catch (e: IOException) {

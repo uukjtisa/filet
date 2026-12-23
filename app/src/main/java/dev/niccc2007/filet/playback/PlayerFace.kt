@@ -171,6 +171,7 @@ enum class PlayerFace(val id: String, val label: String, val about: String) {
          * works whatever wrote the value - a restored backup or a settings import included.
          */
         fun of(stored: String?): PlayerFace {
+            // renamed it twice. this maps the old ones
             val id = LEGACY_IDS[stored] ?: stored
             return entries.firstOrNull { it.id == id } ?: DEFAULT
         }

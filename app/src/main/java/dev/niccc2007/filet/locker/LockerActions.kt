@@ -26,6 +26,7 @@ object LockerSetupRun {
 fun BrowserViewModel.setUpLocker(vault: LockerVault, password: CharArray, tie: Boolean, done: (String?) -> Unit) {
     LockerSetupRun.finishing.value = true
     viewModelScope.launch {
+        // make the locker. don't tell anyone
         val error = withContext(Dispatchers.Default) { runCatching { vault.create(password, tie) }.exceptionOrNull() }
         password.fill(' ')
         if (error != null) LockerSetupRun.finishing.value = false
@@ -46,6 +47,7 @@ fun BrowserViewModel.finishLockerSetUp() {
  */
 fun BrowserViewModel.resetLockerPassword(vault: LockerVault, code: String, password: CharArray, tie: Boolean, done: (Boolean) -> Unit) {
     viewModelScope.launch {
+        // forgot the password on day one. classic
         val ok = withContext(Dispatchers.Default) { runCatching { vault.resetPassword(code, password, tie) }.getOrDefault(false) }
         password.fill(' ')
         if (ok) {

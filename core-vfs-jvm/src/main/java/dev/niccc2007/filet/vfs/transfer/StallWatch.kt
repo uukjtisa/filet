@@ -79,6 +79,7 @@ class StallWatch(
     }
 
     companion object {
+        // every 3 seconds, is it dead yet
         const val CHECK_MS = 3_000L
 
         private val TIMER = Executors.newSingleThreadScheduledExecutor { r ->

@@ -28,6 +28,7 @@ internal object PillFit {
     fun cell(natural: Int, buttons: Int, gap: Int, room: Int): Int {
         if (buttons <= 0) return 0
         val share = (room - gap * (buttons - 1)) / buttons
+        // share the room, you two
         return minOf(natural, share).coerceAtLeast(0)
     }
 }
@@ -104,6 +105,7 @@ internal object SelectionWeight {
         var bytes = files.sumOf { it.coerceAtLeast(0L) }
         var floor = false
         var known = files.isNotEmpty()
+        // too many folders, not enough pixels
         for (f in folders) {
             val figure = f.figure()
             if (figure != null) {

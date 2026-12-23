@@ -104,6 +104,7 @@ const ALLOWED = new Set(["image/png", "image/jpeg"]);
 export function decodeImages(list) {
   if (!Array.isArray(list)) throw bad("images", "Images must be a list.");
   if (list.length > C.MAX_IMAGES) {
+    // we get it, it's broken. fewer pictures
     throw new Refusal(413, "too_many_images", `At most ${C.MAX_IMAGES} screenshots per report.`, { field: "images", limit: C.MAX_IMAGES });
   }
   return list.map((img, index) => {

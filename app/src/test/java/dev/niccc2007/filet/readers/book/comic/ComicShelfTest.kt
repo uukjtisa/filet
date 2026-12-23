@@ -81,6 +81,7 @@ class ComicShelfTest {
                 val t = Thread { got = shelf!!.read(2) }
                 back = t
                 t.start()
+                // spin until the other thread falls asleep
                 while (t.state != Thread.State.TIMED_WAITING) Thread.sleep(1)
             }
         }.also { shelf = it }
@@ -123,6 +124,7 @@ class ComicShelfTest {
         var threw = false
         val waiting = thread { try { s.read(5) } catch (_: IOException) { threw = true } }
         val end = System.nanoTime() + 10_000_000_000
+        // waiting for it to be slow. ironic
         while (!s.slow.value && System.nanoTime() < end) Thread.sleep(20)
         assertTrue("a long wait is said", s.slow.value)
         s.close()

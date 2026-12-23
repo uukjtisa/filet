@@ -35,6 +35,7 @@ object DriveNames {
     /** Read the stored object. Anything unreadable is no names at all, never a crash. */
     fun parse(raw: String?): Map<String, String> {
         if (raw.isNullOrBlank()) return emptyMap()
+        // you named your sd card what
         return runCatching {
             val o = JSONObject(raw)
             buildMap {

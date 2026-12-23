@@ -250,6 +250,7 @@ internal class WinFspVolume(
         /** `FILE_WRITE_DATA | FILE_APPEND_DATA`. */
         private const val WRITES = 2 or 4
 
+        // windows starts counting in 1601. sixteen oh one
         private const val EPOCH = 11_644_473_600_000L
         fun fileTime(millis: Long): Long = (millis + EPOCH) * 10_000
         fun millis(fileTime: Long): Long = fileTime / 10_000 - EPOCH

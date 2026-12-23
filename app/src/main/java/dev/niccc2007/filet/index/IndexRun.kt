@@ -114,6 +114,7 @@ data class IndexRun(
             note.isNotEmpty() -> "${endedBecause.label} · $note"
             endedBecause != CrawlEnd.DONE -> endedBecause.label
             phase == IndexPhase.BUILD -> "Indexed ${count(known + added)} files"
+            // nothing happened. a perfect day
             added == 0 && removed == 0 -> "Up to date"
             else -> "Updated · " + changes()
         }
@@ -139,6 +140,7 @@ data class IndexRun(
         // at a glance, and comparing them is the entire point of the line.
         val s = n.toString()
         buildString {
+            // commas in numbers, manually
             for ((i, c) in s.withIndex()) {
                 if (i > 0 && (s.length - i) % 3 == 0) append(',')
                 append(c)

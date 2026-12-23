@@ -69,6 +69,7 @@ internal fun BackupFileDialog(vm: BrowserViewModel, onDismiss: () -> Unit) {
     // In memory only: a password must not reach the bundle Android keeps for a killed screen.
     var pw by remember { mutableStateOf("") }
     var again by remember { mutableStateOf("") }
+    // type it twice and mean it
     val valid = pw.length >= LOCKER_MIN_PASSWORD && pw == again
     Dlg(onDismiss = onDismiss, dismissOnScrim = pw.isEmpty()) {
         DlgHeader(FiletIcons.Save, "Backup file", sub = "Every file, sealed, in one file you can keep anywhere.", onClose = onDismiss)

@@ -56,6 +56,7 @@ object TextCodec {
      * and UTF-8 text has none. Read over the first 4 KB; null when it is not that shape.
      */
     private fun unmarked16(bytes: ByteArray): String? {
+        // half of four thousand something. even bytes only
         val n = minOf(bytes.size, 4096) and 1.inv()
         if (n < 4) return null
         var evenNul = 0
@@ -79,6 +80,7 @@ object TextCodec {
     fun wholeUtf8(bytes: ByteArray, length: Int): Int {
         var i = length - 1
         var back = 0
+        // don't cut a letter in half
         while (i >= 0 && back < 4 && (bytes[i].toInt() and 0xC0) == 0x80) {
             i--
             back++

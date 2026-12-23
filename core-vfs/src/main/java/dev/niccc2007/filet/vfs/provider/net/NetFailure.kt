@@ -91,6 +91,7 @@ object NetFailure {
         // classpath here, so the errno name is read off the message. These are the four that
         // mean "there is nothing at that address".
         else -> {
+            // read the error message like tea leaves
             val m = t.message.orEmpty()
             if (ERRNOS.any { m.contains(it) }) true else null
         }

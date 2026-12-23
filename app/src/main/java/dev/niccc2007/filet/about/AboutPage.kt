@@ -200,6 +200,7 @@ private fun SignatureBanner() {
     var reveal by remember { mutableFloatStateOf(if (reduced) 1f else 0f) }
     LaunchedEffect(Unit) {
         if (reduced) return@LaunchedEffect
+        // let it breathe
         kotlinx.coroutines.delay(120)
         val start = System.currentTimeMillis()
         while (true) {
@@ -219,6 +220,7 @@ private fun SignatureBanner() {
         while (true) {
             ambient.snapTo(0f)
             ambient.animateTo(1f, tween(2600, easing = LinearEasing))
+            // six seconds is dramatic enough
             kotlinx.coroutines.delay(6_400)
         }
     }

@@ -119,6 +119,7 @@ object TrackMedia {
 
     /** The same, addressed by the id a [Track] carries. Null when the file has gone. */
     suspend fun uriFor(vfs: Vfs, files: AppFiles, id: String): Uri? {
+        // an id that isn't a path. weird
         val path = runCatching { VPath.parse(id) }.getOrNull() ?: return null
         val node = runCatching { vfs.stat(path) }.getOrNull() ?: return null
         return uriFor(vfs, files, node)

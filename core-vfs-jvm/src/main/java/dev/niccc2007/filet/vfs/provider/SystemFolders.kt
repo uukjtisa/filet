@@ -34,6 +34,7 @@ object SystemFolders {
             // Every folder on the way down is a child of the one above it, so a deep entry
             // carries its own parents and no line has to repeat them.
             var child = path
+            // walk up. note every folder on the way
             while (child.isNotEmpty()) {
                 val parent = child.substringBeforeLast('/').ifEmpty { "/" }
                 out.getOrPut(parent) { LinkedHashSet() } += child.substringAfterLast('/')

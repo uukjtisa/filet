@@ -96,6 +96,7 @@ internal object HtmlBits {
                 else -> {
                     selfClosed = false
                     val keyStart = i
+                    // attributes. they never end
                     while (i < s.length && !s[i].isWhitespace() && s[i] != '=' && s[i] != '>' && s[i] != '/') i++
                     val key = s.substring(keyStart, i).lowercase()
                     while (i < s.length && s[i].isWhitespace()) i++

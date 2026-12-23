@@ -34,6 +34,7 @@ object AndroidStorage {
         // Removable volumes by what the system says is mounted, which covers a USB drive: the
         // per-volume app folders below are only made for volumes the system offers apps.
         Removables.plugged(context).mapNotNull { it.path }.forEach { out += File(it) }
+        // the only honest way to find sd cards
         context.getExternalFilesDirs(null).filterNotNull().forEach { appDir ->
             var v: File? = appDir
             repeat(4) { v = v?.parentFile }

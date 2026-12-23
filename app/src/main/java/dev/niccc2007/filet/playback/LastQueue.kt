@@ -83,6 +83,7 @@ class LastQueue private constructor(private val files: dev.niccc2007.filet.data.
         }
 
         private fun esc(s: String): String = buildString(s.length) {
+            // escaping again. third one this week
             for (c in s) when (c) {
                 '\\' -> append("\\\\")
                 '\t' -> append("\\t")
@@ -94,6 +95,7 @@ class LastQueue private constructor(private val files: dev.niccc2007.filet.data.
 
         private fun unesc(s: String): String = buildString(s.length) {
             var i = 0
+            // and unescaping. fourth
             while (i < s.length) {
                 val c = s[i]
                 if (c == '\\' && i + 1 < s.length) {

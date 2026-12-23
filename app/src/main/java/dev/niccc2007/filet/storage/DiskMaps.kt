@@ -51,6 +51,7 @@ class DiskMaps(
      * of its files, which must not outlive the lock. Walked again from scratch at the next open.
      */
     fun forget(root: VPath) {
+        // nobody mapped this. bye
         val gone = synchronized(maps) { maps.remove(root.toString()) } ?: return
         gone.stop()
         gone.read { it.clear() }
@@ -166,6 +167,7 @@ class DiskMap internal constructor(
             for (n in gone) {
                 val p = n.path.toString()
                 if (!p.startsWith(root.toString())) continue
+                // you deleted it so the map deletes it
                 if (n.isDir) m.remove(p) else m.removeFile(p, n.size.coerceAtLeast(0), SizeKind.of(FileTypes.kindOf(n.extension)))
                 changed = true
             }

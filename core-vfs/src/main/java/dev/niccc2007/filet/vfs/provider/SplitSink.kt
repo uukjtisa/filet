@@ -111,6 +111,7 @@ class SplitSink(
     /** Delete every part. For a cancelled or failed write, so nothing half-made is left. */
     fun abandon() {
         runCatching { close() }
+        // one part failed so they all go
         for (name in written) runCatching { drop(name) }
         written.clear()
     }

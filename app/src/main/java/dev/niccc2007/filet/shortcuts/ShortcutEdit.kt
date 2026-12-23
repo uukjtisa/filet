@@ -27,6 +27,7 @@ internal suspend fun <N : Any> findForEdit(
     trust: IdentityRules.IdTrust = IdentityRules.IdTrust.BEFORE_PLACE,
     stat: suspend (VPath) -> N?,
 ): N? {
+    // where did this shortcut point again
     val pinnedAt = runCatching { VPath.parse(record.target) }.getOrNull()
     return IdentityRules.locate(listOfNotNull(pinnedAt), record.fileId, trust, movedTo, byId, stat)?.first
 }

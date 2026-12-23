@@ -62,6 +62,7 @@ class MetadataStore(private val vfs: Vfs) {
      * the first match is how half a file's metadata stays invisible.
      */
     suspend fun read(path: VPath): List<Pair<String, String>> {
+        // read the whole file to change one word
         val bytes = runCatching { readAll(path) }.getOrNull() ?: return emptyList()
         return read(path.name.substringAfterLast('.', ""), bytes)
     }
@@ -261,6 +262,7 @@ class MetadataStore(private val vfs: Vfs) {
      */
     private suspend fun safeWrite(path: VPath, original: ByteArray, built: ByteArray, keep: SafeCopies): Result =
         kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+            // keep a copy before surgery
             val copy = runCatching { keep.hold(path, original) }.getOrNull()
                 ?: return@withContext Result.Failed("Could not keep a copy of the original, so nothing was written.")
             val wrote = runCatching {

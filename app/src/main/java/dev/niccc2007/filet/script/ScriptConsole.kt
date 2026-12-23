@@ -336,6 +336,7 @@ object RunTime {
     }
 
     fun ago(at: Long, now: Long): String {
+        // how long ago did it break
         val s = ((now - at) / 1000).coerceAtLeast(0)
         return when {
             s < 10 -> "just now"

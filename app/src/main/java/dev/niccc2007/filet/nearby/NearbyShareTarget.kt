@@ -72,6 +72,7 @@ internal object ShareIntake {
     suspend fun node(context: android.content.Context, uri: Uri): VNode? {
         val graph = FiletApp.graphOf(context)
         val resolver = context.contentResolver
+        // file, content, or something from hell
         val path = when (uri.scheme) {
             "file" -> uri.path?.let { VPath.of("local", it) }
             "content" -> dev.niccc2007.filet.vfs.provider.SafProvider.pathOfDocumentUri(uri) ?: runCatching {

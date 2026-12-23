@@ -74,6 +74,7 @@ object ScriptNotice {
             .setContentIntent(open)
             .setAutoCancel(true)
             .build()
+        // a script wants to say something. ok
         return runCatching { manager.notify(script, Notifications.SCRIPT, n) }.isSuccess
     }
 

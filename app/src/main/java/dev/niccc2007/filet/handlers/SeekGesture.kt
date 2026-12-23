@@ -65,6 +65,7 @@ fun tapZone(x: Float, width: Float, middleBand: Float = 0.3f): TapZone {
  */
 data class SeekRun(val zone: TapZone, val taps: Int, val atMs: Long)
 
+// tap tap tap. ten more seconds each
 fun advanceRun(previous: SeekRun?, zone: TapZone, nowMs: Long, windowMs: Long = 650L): SeekRun {
     val continues = previous != null && previous.zone == zone && nowMs - previous.atMs <= windowMs
     return SeekRun(zone, if (continues) previous.taps + 1 else 1, nowMs)
@@ -96,6 +97,7 @@ fun doubleTapTarget(
         TapZone.MIDDLE -> 0L
     }
     if (delta == 0L) return positionMs.coerceIn(0L, durationMs)
+    // don't seek past the end. it loops. it's bad
     val ceiling = (durationMs - TAIL_MS).coerceAtLeast(0L)
     return (positionMs + delta).coerceIn(0L, maxOf(ceiling, 0L))
 }

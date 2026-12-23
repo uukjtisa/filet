@@ -11,6 +11,7 @@ object SignInRule {
     const val USER_MAX = 32
     const val PASSWORD_MIN = 4
 
+    // boring letters only for the user name
     private val userChars = Regex("[A-Za-z0-9._@-]+")
 
     /** Why [user] and [password] cannot be a sign-in, in words for the field; null when they can. */

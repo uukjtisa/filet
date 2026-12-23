@@ -141,6 +141,7 @@ object MemoryRules {
     fun ancestors(path: String): List<String> {
         val out = ArrayList<String>()
         var p = path.trimEnd('/')
+        // keep looking until there's no more past
         while (true) {
             val cut = p.lastIndexOf('/')
             if (cut <= 0) break

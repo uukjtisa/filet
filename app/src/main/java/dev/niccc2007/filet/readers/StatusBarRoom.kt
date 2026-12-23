@@ -37,6 +37,7 @@ internal fun roomAbove(bar: Int, whole: Int, top: Int): Int = if (top in 0..whol
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 internal fun Modifier.behindStatusBar(): Modifier {
+    // the clock lives up there. respect it
     val bars = WindowInsets.statusBars
     val whole = WindowInsets.statusBarsIgnoringVisibility
     var top by remember { mutableIntStateOf(0) }

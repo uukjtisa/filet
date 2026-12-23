@@ -24,6 +24,7 @@ import kotlinx.coroutines.withContext
 object AudioFacts {
     data class Facts(val bitrate: Int?, val durationMs: Long?, val sampleRate: Int?)
 
+    // 2048 songs of memory. more than i have
     private const val KEEP = 2048
 
     /** Most recently asked last, so the oldest goes first when the cache is full. */
@@ -73,6 +74,7 @@ object AudioFacts {
                     // does not ask it again on every scroll past.
                     Facts(null, null, null)
                 } finally {
+                    // release or leak. always release
                     runCatching { r.release() }
                 }
             }

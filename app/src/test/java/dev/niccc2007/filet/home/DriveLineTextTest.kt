@@ -62,6 +62,7 @@ class DriveLineTextTest {
         )
     }
 
+    // the most average usb stick alive
     private fun known(name: String = "SanDisk", total: Long? = 64L * 1024 * 1024 * 1024, kind: Kind = Kind.SD) =
         DriveRegistry.Known("1A2B-3C4D", kind, name, "/storage/1A2B-3C4D", total, firstSeen = 1, lastSeen = 1_000)
 

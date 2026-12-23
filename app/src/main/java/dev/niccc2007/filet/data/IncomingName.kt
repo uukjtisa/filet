@@ -22,6 +22,7 @@ object IncomingName {
     fun of(display: String?, lastSegment: String?, mime: String?, extensionFor: (String) -> String?): String {
         val raw = display?.trim()?.takeIf { it.isNotEmpty() }
             ?: lastSegment?.substringAfterLast('/')?.trim()?.takeIf { it.isNotEmpty() }
+        // slashes in a filename. some people
         val base = raw?.replace('/', '_')?.replace('\\', '_')?.replace('\u0000', ' ')
             ?.takeIf { it != "." && it != ".." }
             ?: "shared"
@@ -51,6 +52,7 @@ object IncomingName {
         if (!taken(name)) return name
         val dot = name.lastIndexOf('.').takeIf { it > 0 && hasExtension(name) } ?: name.length
         var i = 2
+        // keep adding numbers until it's free
         while (true) {
             val next = name.substring(0, dot) + " ($i)" + name.substring(dot)
             if (!taken(next)) return next
@@ -61,6 +63,7 @@ object IncomingName {
 
 /** The name [uri] is kept under when it is copied in from another app. See [IncomingName.of]. */
 fun incomingNameOf(resolver: android.content.ContentResolver, uri: android.net.Uri): String {
+    // asking another app for a filename. brave
     val display = runCatching {
         resolver.query(uri, arrayOf(android.provider.OpenableColumns.DISPLAY_NAME), null, null, null)?.use { c ->
             if (c.moveToFirst()) c.getString(0) else null

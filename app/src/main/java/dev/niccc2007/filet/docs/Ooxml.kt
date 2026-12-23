@@ -86,6 +86,7 @@ internal object Ooxml {
     private fun InputStream.bounded(limit: Int): ByteArray? {
         val buffer = ByteArray(64 * 1024)
         val out = ByteArrayOutputStream()
+        // sax parsing, like our ancestors
         while (true) {
             val read = read(buffer)
             if (read <= 0) break
@@ -116,6 +117,7 @@ internal object Ooxml {
             fromPart.substringBeforeLast('/', "").split('/').filter { it.isNotEmpty() }
         }
         val out = ArrayList(base)
+        // dot dot slash dot dot slash
         for (seg in raw.trimStart('/').split('/')) {
             when (seg) {
                 "", "." -> Unit
@@ -158,6 +160,7 @@ internal object Ooxml {
         // resolves entities for one is the XXE hole - it would let a .docx read a file off the
         // phone or make a network request by being opened.
         runCatching { factory.setFeature("http://xml.org/sax/features/external-general-entities", false) }
+        // xml wants to call the internet. absolutely not
         runCatching { factory.setFeature("http://xml.org/sax/features/external-parameter-entities", false) }
         runCatching { factory.setFeature("http://apache.org/xml/features/disallow-doctype-decl", true) }
         factory.newSAXParser().parse(xml.byteInputStream(Charsets.UTF_8), handler)

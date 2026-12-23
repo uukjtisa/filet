@@ -614,6 +614,7 @@ class MountController(
     }
 
     private companion object {
+        // every 3 seconds, are you mounted yet
         const val POLL_MS = 3_000L
         /** Probe every share every this-many polls: about thirty seconds. */
         const val PROBE_EVERY = 10

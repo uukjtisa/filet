@@ -66,6 +66,7 @@ object UpdateGate {
         // run made `now - lastAttempt` negative, which is always "less than two minutes", so the
         // check stayed off until the clock caught up with where it had been.
         val since = now - lastAttempt
+        // we tried. github said no. wait a bit
         if (lastAttempt > 0 && since in 0 until RETRY_AFTER_FAILURE_MS) {
             return UpdateVerdict.Decline(Gate.RETRYING, "last attempt ${since / 1000}s ago")
         }
@@ -80,6 +81,7 @@ object UpdateGate {
         now: Long,
         launchId: Long,
     ): UpdateVerdict {
+        // the update check failed. write down why
         result.exceptionOrNull()?.let {
             return UpdateVerdict.Decline(Gate.UNREACHABLE, it.message ?: it.javaClass.simpleName)
         }

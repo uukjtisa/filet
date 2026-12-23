@@ -160,6 +160,7 @@ class ConfigSync(
 
     private suspend fun sync(f: Synced) = lock.withLock {
         kotlinx.coroutines.withContext(Dispatchers.IO) {
+            // if two of us write this at once i'm out
             runCatching { syncLocked(f) }
         }
     }
@@ -213,6 +214,7 @@ class ConfigSync(
         object : FileObserver(dir.absolutePath, CLOSE_WRITE or MOVED_TO) {
             override fun onEvent(event: Int, path: String?) {
                 val f = names[path ?: return] ?: return
+                // wait, they're still typing
                 schedule(f, READ_SETTLE_MS)
             }
         }.also { it.startWatching() }

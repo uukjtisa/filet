@@ -255,6 +255,7 @@ class EditorAssistPrefs(private val prefs: Prefs) {
  * opens or the choice changes, with ceilings so a huge folder costs a moment, not a stall.
  */
 object EditorIndex {
+    // 120 files is enough to sound smart
     private const val MAX_FILES = 120
     private const val MAX_BYTES = 256 * 1024
     private const val DEPTH = 3
@@ -289,6 +290,7 @@ object EditorIndex {
         }
         suspend fun walk(dir: VPath, depth: Int) {
             if (depth > DEPTH || read >= MAX_FILES) return
+            // can't read the folder. no ideas for you
             val rows = runCatching { vfs.list(dir) }.getOrNull() ?: return
             for (n in rows) {
                 if (read >= MAX_FILES) return

@@ -87,6 +87,7 @@ internal object JoinedSets {
         val slot = slotOf(setName, parts)
         joined[slot]?.let { (made, file) ->
             if (made == key && file.isFile && file.length() > 0) return file
+            // joined it, used it, trashed it
             runCatching { file.delete() }
         }
         val dir = File(System.getProperty("java.io.tmpdir"), "filet-joined/" + Integer.toHexString("$slot|$key".hashCode()))

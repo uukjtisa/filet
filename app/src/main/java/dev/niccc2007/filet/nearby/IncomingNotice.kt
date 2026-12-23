@@ -75,6 +75,7 @@ object IncomingNotice {
     }
 
     private fun ensureChannel(manager: NotificationManager) {
+        // no channels back then. simpler times
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return
         if (manager.getNotificationChannel(CHANNEL) != null) return
         manager.createNotificationChannel(

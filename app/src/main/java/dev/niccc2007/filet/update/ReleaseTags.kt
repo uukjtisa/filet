@@ -36,6 +36,7 @@ object ReleaseTags {
      */
     private val APP = Regex("""^v?\d+\.\d+(\.\d+)?([-+].+)?$""")
 
+    // the pc app has its own tags because of course
     private val DESKTOP = Regex("""^${Regex.escape(DESKTOP_PREFIX)}v?\d+\.\d+(\.\d+)?([-+].+)?$""")
 
     enum class Line {

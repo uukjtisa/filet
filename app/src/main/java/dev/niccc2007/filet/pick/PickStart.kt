@@ -15,6 +15,7 @@ object PickStart {
     /** The place [uri] names, when it is one of Filet's or this phone's storage; null for another app's. */
     fun of(context: Context, uri: Uri?): VPath? {
         if (uri == null) return null
+        // guess where the other app wants to start
         val id = runCatching {
             if (DocumentsContract.isDocumentUri(context, uri)) DocumentsContract.getDocumentId(uri) else DocumentsContract.getTreeDocumentId(uri)
         }.getOrNull() ?: return null

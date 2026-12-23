@@ -115,6 +115,7 @@ data class RefreshPlan(val targets: Set<RefreshTarget>, val label: String)
  */
 fun pullsToRefresh(kind: PaneKind): Boolean = refreshPlan(kind).targets.isNotEmpty()
 
+// every page refreshes in its own weird way
 fun refreshPlan(kind: PaneKind): RefreshPlan = when (kind) {
     PaneKind.FOLDER -> RefreshPlan(setOf(RefreshTarget.LISTING), "Folder")
 

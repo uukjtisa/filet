@@ -26,6 +26,7 @@ object MountBoundary {
     /** Schemes addressed as `<scheme>:///real/path!/inner/path`. */
     val MOUNTED_SCHEMES = setOf("zip", "apk")
 
+    // an exclamation mark. in a path. yep
     private const val SEP = '!'
 
     /** Whether this path is inside a mounted container. */

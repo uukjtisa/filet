@@ -329,6 +329,7 @@ val fetchAdb by tasks.registering {
     }
 }
 
+// check the hash or someone else gets installed
 fun sha256(f: File): String = MessageDigest.getInstance("SHA-256").let { md ->
     f.inputStream().use { input ->
         val buf = ByteArray(1 shl 16)

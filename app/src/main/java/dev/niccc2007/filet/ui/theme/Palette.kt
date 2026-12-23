@@ -212,6 +212,7 @@ fun FiletTheme(
     accent: AccentChoice = AccentChoice.SLATE,
     content: @Composable () -> Unit,
 ) {
+    // light, dark, or whatever the phone feels like
     val dark = when (theme) {
         ThemeChoice.SYSTEM -> isSystemInDarkTheme()
         ThemeChoice.LIGHT -> false

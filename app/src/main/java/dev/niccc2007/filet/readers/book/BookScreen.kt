@@ -219,6 +219,7 @@ fun BookScreen(vm: BrowserViewModel, node: VNode) {
         if (!keys || !state.shown) return@LaunchedEffect
         // The page would keep the keys to itself.
         state.view?.isFocusable = false
+        // please have the focus. please
         runCatching { focus.requestFocus() }
     }
 
@@ -435,6 +436,7 @@ private fun Modifier.fingers(
             while (true) {
                 // Pages that are pictures have nothing to hold, and a finger resting on one may yet be joined by another.
                 val still = !held && !moved && !pinched && !fixed
+                // time left before this counts as holding
                 val left = HOLD_MS - (SystemClock.uptimeMillis() - down.uptimeMillis)
                 val event = when {
                     !still -> awaitPointerEvent()

@@ -128,6 +128,7 @@ fun RowDetailCard(
             )
         }
         val off = remember(parts) { DetailPart.entries.filterNot { it in parts } }
+        // a fake row to show you your real rows
         for ((i, part) in parts.withIndex()) {
             PartRow(
                 part = part,

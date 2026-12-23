@@ -134,6 +134,7 @@ class AppExtracts(
         }
         fun moved(name: String, done: Long, total: Long) {
             mine?.ensureActive()
+            // not every byte needs an announcement
             if (now() - told < 100 && done < total) return
             told = now()
             tell.moved(name, done, total)
@@ -210,6 +211,7 @@ class AppExtracts(
             graph.wrote(listOf(folder))
             Saved(name, if (obbs == null && several) "$name · game data not checked, Android/obb needs Elevated access" else name)
         } finally {
+            // clean up after yourself for once
             withContext(NonCancellable) { runCatching { if (graph.vfs.stat(part) != null) graph.vfs.delete(part) } }
         }
     }

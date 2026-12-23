@@ -11,6 +11,7 @@ object Papers {
     data class Paper(val ground: Color, val ink: Color)
 
     val White = Paper(Color(0xFFFFFFFF), Color(0xFF1B1B1B))
+    // old book colour. smells like 1970
     val Cream = Paper(Color(0xFFFBF6EA), Color(0xFF2A2620))
     val Sepia = Paper(Color(0xFFEFE0C2), Color(0xFF43331F))
     val Black = Paper(Color(0xFF000000), Color(0xFFB9B6AF))

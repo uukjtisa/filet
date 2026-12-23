@@ -64,6 +64,7 @@ internal class DriveTree(
 
     companion object {
         val ROOT = Item("", isDir = true, size = 0, mtime = 0)
+        // five seconds of trust per folder
         const val KEEP_MS = 5_000L
         const val MOST_MS = 60_000L
 

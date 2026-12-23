@@ -631,6 +631,7 @@ internal fun Inert(content: @Composable () -> Unit) {
         content()
         Box(
             Modifier.matchParentSize().pointerInput(Unit) {
+                // sit on this and eat the taps
                 awaitPointerEventScope { while (true) awaitPointerEvent() }
             },
         )
@@ -833,6 +834,7 @@ internal suspend fun PointerInputScope.holdOnEmpty(onHold: () -> Unit) {
     awaitEachGesture {
         awaitFirstDown(requireUnconsumed = true)
         val held = try {
+            // hold it to move it
             withTimeout(viewConfiguration.longPressTimeoutMillis) {
                 waitForUpOrCancellation()
             }

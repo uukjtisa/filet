@@ -32,6 +32,7 @@ object MapBoxes {
         var w = width.toDouble()
         var h = height.toDouble()
         var i = 0
+        // squarified treemap. read the paper, not my code
         while (i < idx.size) {
             val side = min(w, h)
             var end = i + 1

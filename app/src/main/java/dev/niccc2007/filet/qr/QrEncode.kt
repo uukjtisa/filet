@@ -29,6 +29,7 @@ object Qr {
                 EncodeHintType.MARGIN to quietZone,
                 EncodeHintType.CHARACTER_SET to "UTF-8",
             )
+            // qr codes have a library. use the library
             val matrix = QRCodeWriter().encode(text, BarcodeFormat.QR_CODE, 0, 0, hints)
             Array(matrix.height) { y -> BooleanArray(matrix.width) { x -> matrix.get(x, y) } }
         }.getOrElse { emptyArray() }

@@ -117,6 +117,7 @@ class ResumeStore private constructor(context: Context) {
         durationMs: Long,
         settled: Boolean = false,
     ) {
+        // one at a time. this list got corrupted once
         synchronized(this) {
             if (!keeps(positionMs)) return
             val before = current()

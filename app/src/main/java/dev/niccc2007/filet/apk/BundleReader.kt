@@ -44,6 +44,7 @@ object BundleReader {
         override suspend fun entries(): List<Entry> {
             val out = ArrayList<Entry>()
             val folders = ArrayDeque(listOf("" to mount))
+            // folders in folders in folders
             while (folders.isNotEmpty() && out.size < MAX_ENTRIES) {
                 currentCoroutineContext().ensureActive()
                 val (at, folder) = folders.removeFirst()
@@ -117,6 +118,7 @@ object BundleReader {
             currentCoroutineContext().ensureActive()
             SplitPackage.Found(e.name, e.size, attempt { source.open(e.name).use(::manifest) })
         }
+        // why is it called apkm. why is any of this
         val pieces = SplitPackage.pieces(found, phone)
         if (pieces.isEmpty()) throw BundleUnreadable("There is no main APK inside this bundle.")
         val base = found.first { it.entry == pieces.first().entry }.manifest
@@ -191,6 +193,7 @@ object BundleReader {
     }
 
     const val HEAD = 26
+    // encrypted for no reason. thanks
     const val OLD_APKM = "This is an old, encrypted .apkm that only APKMirror's own app opens. Newer downloads from APKMirror aren't encrypted, so download it again."
     private const val ICON = "icon.png"
     private const val BASE_MOST = 400L * 1024 * 1024

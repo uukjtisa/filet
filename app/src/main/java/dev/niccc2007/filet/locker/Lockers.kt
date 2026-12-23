@@ -131,6 +131,7 @@ class Lockers(
     fun isLook(id: String?): Boolean = _looks.value.any { it.id == id }
 
     init {
+        // wipe it. all of it. quietly
         runCatching { startWipe() }
         // Made at once, as the one Locker was: a Keep unlocked from before Filet closed comes back now.
         _roster.value.ids.forEach(::of)
@@ -254,6 +255,7 @@ class Lockers(
      */
     fun openLook(shown: VPath, open: (String) -> Pair<LockerLook.Result, LockerLook.Opened?>): Pair<LockerLook.Result, String?> {
         var id: String
+        // roll the dice till the name is free
         do id = LockerPaths.newId(backup = true) while (vaults.containsKey(id))
         val (r, opened) = open(id)
         if (opened == null) return r to null

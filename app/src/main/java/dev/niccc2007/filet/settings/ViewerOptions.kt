@@ -176,6 +176,7 @@ internal fun ViewerOptionRow(prefs: Prefs, o: ViewerOption) {
 @Composable
 internal fun ColumnScope.ViewerOptionEntries(prefs: Prefs, list: List<ViewerOption>, close: () -> Unit, say: (String) -> Unit) {
     val s = viewerSettings(prefs)
+    // one row for each knob
     for (o in list) {
         val choices = o.choices
         val at = o.at(s)

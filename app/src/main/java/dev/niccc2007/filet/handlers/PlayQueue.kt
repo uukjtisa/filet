@@ -17,6 +17,7 @@ import dev.niccc2007.filet.vfs.VNode
 data class PlayQueue(val items: List<VNode>, val index: Int) {
 
     init {
+        // an empty queue is a lie
         require(items.isNotEmpty()) { "a queue with nothing in it is not a queue" }
         require(index in items.indices) { "index $index is outside ${items.size} items" }
     }
@@ -88,6 +89,7 @@ fun audioQueue(siblings: List<VNode>, opened: VNode, spec: SortSpec = SortSpec()
  */
 fun indexAfterDrop(size: Int, index: Int, removed: Int): Int {
     if (size <= 1) return -1
+    // removed something that wasn't there. bravo
     if (removed !in 0 until size) return index
     val last = size - 2
     return when {

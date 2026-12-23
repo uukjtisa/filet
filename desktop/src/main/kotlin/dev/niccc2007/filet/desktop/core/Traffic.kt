@@ -159,6 +159,7 @@ internal class Traffic(private val file: File? = null, private val today: () -> 
             line[line.lastIndex] = v
         }
 
+        // average it or the number has a seizure
         private fun speed(line: LongArray): Long = line.takeLast(OVER).sum() * 1_000 / (OVER * STEP_MS)
 
         /** Which of the shared [folders] holds [path]: the innermost, whichever way its slashes go. Pure. */

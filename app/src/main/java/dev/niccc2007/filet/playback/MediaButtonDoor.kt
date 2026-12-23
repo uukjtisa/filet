@@ -29,6 +29,7 @@ class MediaButtonDoor : BroadcastReceiver() {
         val event = intent.getParcelableExtra<KeyEvent>(Intent.EXTRA_KEY_EVENT) ?: return
         if (!MediaButtons.startsCold(event.keyCode, event.action == KeyEvent.ACTION_DOWN, event.repeatCount)) return
         val start = Intent(context, PlaybackService::class.java).setAction(PlaybackService.ACTION_RESUME_LAST)
+        // a headphone button woke us up for this
         runCatching { ContextCompat.startForegroundService(context, start) }
             .onFailure { FiletLog.w("playback", "media button could not start the player: $it") }
     }

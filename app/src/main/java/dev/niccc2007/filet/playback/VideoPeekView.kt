@@ -196,6 +196,7 @@ private class PeekHolder(private val app: Context) {
     fun follow(playing: Boolean) {
         wantPlaying = playing
         val p = player ?: return
+        // play. pause. make up your mind
         runCatching { if (playing) p.start() else p.pause() }
     }
 

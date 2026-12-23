@@ -19,6 +19,7 @@
  * and inside `GH-` and `://`, which leaves it readable and matches no reference pattern.
  */
 
+// invisible letters that flip your text. evil
 const BIDI = /[‪-‮⁦-⁩‎‏؜]/g;
 // C0 and C1 controls except tab and newline. NUL and friends have no business in an issue, and a
 // raw escape sequence would reach whoever views the issue in a terminal client.
@@ -32,6 +33,7 @@ const ZWSP = "​";
  * stored - a report can display one thing and say another.
  */
 export function cleanText(s) {
+  // line endings. three kinds. for one planet
   return String(s ?? "").replace(/\r\n?/g, "\n").replace(BIDI, "").replace(CTRL, "").normalize("NFC");
 }
 
@@ -86,6 +88,7 @@ const REDACTIONS = [
 
 export function redact(s) {
   let out = String(s ?? "");
+  // scrub scrub scrub
   for (const [re, rep] of REDACTIONS) out = out.replace(re, rep);
   return out;
 }

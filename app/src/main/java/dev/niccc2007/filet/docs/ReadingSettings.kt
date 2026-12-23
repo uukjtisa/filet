@@ -47,6 +47,7 @@ enum class TableMode(val label: String) {
 
 /** The arithmetic of the reading settings, apart from Compose and storage. */
 object Reading {
+    // 100 percent. i was very creative
     const val DEFAULT_SIZE = 100
 
     /** What the A- and A+ steps move between. The pinch can go past them either way. */

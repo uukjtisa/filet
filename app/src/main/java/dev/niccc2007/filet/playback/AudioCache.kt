@@ -31,6 +31,7 @@ import java.nio.ByteOrder
  */
 object AudioCache {
 
+    // a magic number. i felt powerful
     private const val PCM_MAGIC = 0x4650_434D // "FPCM"
     private const val BEAT_MAGIC = 0x4642_4541 // "FBEA"
     /**
@@ -168,6 +169,7 @@ object AudioCache {
 
     // ── samples ───────────────────────────────────────────────────────────────────
 
+    // did we save this last time
     fun readPcm(context: Context, key: String): TrackPcm? = runCatching {
         val file = File(pcmDir(context) ?: return null, "$key.pcm")
         if (!file.isFile) return null

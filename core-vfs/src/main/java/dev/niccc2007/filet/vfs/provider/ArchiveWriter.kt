@@ -226,6 +226,7 @@ object ArchiveWriter {
                     if (written < entry.size) {
                         val filler = ByteArray(8 * 1024)
                         var left = entry.size - written
+                        // copy bytes. that's the whole job
                         while (left > 0) {
                             val n = minOf(left, filler.size.toLong()).toInt()
                             tar.write(filler, 0, n)

@@ -72,6 +72,7 @@ object SelectionBarConfig {
      * limit only got in the way of somebody who wants more of them a tap away.
      */
     fun normalise(stored: String?): List<String> {
+        // a list saved as text. classy
         val parsed = stored.orEmpty()
             .split(',')
             .map { it.trim() }
@@ -117,6 +118,7 @@ object SelectionBarConfig {
     fun moved(ids: List<String>, from: Int, to: Int): List<String> {
         if (from !in ids.indices || to !in ids.indices || from == to) return ids
         val list = ids.toMutableList()
+        // musical chairs but buttons
         list.add(to, list.removeAt(from))
         return list
     }

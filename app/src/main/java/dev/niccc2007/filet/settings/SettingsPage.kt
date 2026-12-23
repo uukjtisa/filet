@@ -392,6 +392,7 @@ fun SettingsPage(vm: BrowserViewModel) {
         androidx.compose.runtime.withFrameNanos { }
         androidx.compose.runtime.withFrameNanos { }
         marks[key]?.let { listState.animateScrollToItem(it) }
+        // glow a bit longer so they notice
         kotlinx.coroutines.delay(dev.niccc2007.filet.ui.PULSE_MS + 200L)
         target = null
     }
@@ -902,6 +903,7 @@ fun SettingsPage(vm: BrowserViewModel) {
             val on by prefs.nativeSweep.collectAsState()
             val chosen by prefs.nativeFolders.collectAsState()
             val folders by androidx.compose.runtime.produceState<List<String>>(emptyList(), chosen) {
+                // ask which folders the phone cares about. slowly
                 value = runCatching { vm.nativeFolders() }.getOrDefault(emptyList())
             }
             var all by remember { mutableStateOf(false) }

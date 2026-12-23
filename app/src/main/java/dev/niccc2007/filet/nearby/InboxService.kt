@@ -102,6 +102,7 @@ class InboxService : Service() {
         }.isSuccess
 
         fun stop(context: Context) {
+            // stop the service. please. stop
             runCatching { context.stopService(Intent(context, InboxService::class.java)) }
         }
     }

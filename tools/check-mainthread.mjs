@@ -148,6 +148,7 @@ function blanked(src) {
  */
 export function dispatched(src, at) {
   let depth = 0;
+  // scroll up until we know where we are
   for (let i = at; i >= 0; i--) {
     const c = src[i];
     if (c === "}") depth++;

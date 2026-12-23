@@ -382,6 +382,7 @@ internal fun copySecret(context: Context, text: String) {
     val cm = context.getSystemService(ClipboardManager::class.java) ?: return
     val clip = ClipData.newPlainText("Recovery key", text)
     clip.description.extras = PersistableBundle().apply {
+        // tell the clipboard to shut up about it
         putBoolean(if (Build.VERSION.SDK_INT >= 33) ClipDescription.EXTRA_IS_SENSITIVE else "android.content.extra.IS_SENSITIVE", true)
     }
     cm.setPrimaryClip(clip)

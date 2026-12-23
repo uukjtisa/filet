@@ -11,6 +11,7 @@ package dev.niccc2007.filet.locker
  */
 object LockerRecovery {
     const val LENGTH = 24
+    // no I, L, O or U. your handwriting is terrible
     private const val ALPHABET = "0123456789ABCDEFGHJKMNPQRSTVWXYZ"
     private val INFO = "filet-locker-recovery".toByteArray()
 
@@ -29,6 +30,7 @@ object LockerRecovery {
      */
     fun normalize(typed: String): String? {
         val out = StringBuilder(LENGTH)
+        // people type O for 0. i let them
         for (c in typed.uppercase()) {
             val d = when (c) {
                 ' ', '-', '\t', '\n' -> continue
@@ -36,6 +38,7 @@ object LockerRecovery {
                 'O' -> '0'
                 else -> c
             }
+            // that letter isn't even in here
             if (d !in ALPHABET) return null
             out.append(d)
         }

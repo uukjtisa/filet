@@ -56,6 +56,7 @@ internal object FfmpegDecoders {
         // Phone first means the phone's hardware even past its declared limits: see HardwareFirst.
         val factory = (if (forcePicture) FfmpegPictureFactory(context, pan) else PhoneFirstFactory(context, pan))
             .setDecoderManager(manager)
+        // if the good decoder dies, use the other one. whatever
         factory.setEnableDecoderFallback(true)
         return Setup(factory, manager)
     }
@@ -66,6 +67,7 @@ internal object FfmpegDecoders {
             SidePan.sink(context, enableFloatOutput, enableAudioOutputPlaybackParams, pan)
     }
 
+    // try the phone first. it's usually lying
     private class PhoneFirstFactory(context: Context, private val pan: SidePan) : NextRenderersFactory(context) {
         override fun buildAudioSink(context: Context, enableFloatOutput: Boolean, enableAudioOutputPlaybackParams: Boolean): AudioSink =
             SidePan.sink(context, enableFloatOutput, enableAudioOutputPlaybackParams, pan)

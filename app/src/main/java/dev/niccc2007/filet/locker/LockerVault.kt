@@ -473,6 +473,7 @@ class LockerVault(
         val stage = File(dir.parentFile, dir.name + ".importing")
         stage.deleteRecursively()
         try {
+            // unpack the backup and hope nobody touched it
             val got = runCatching { LockerBackup.read(input, stage, onFile) }.getOrNull() ?: return Backup.NOT_A_BACKUP
             val slots = runCatching { LockerKeyFile.decode(got.key) }.getOrNull() ?: return Backup.NOT_A_BACKUP
             val k = slots.filter { it.kind == LockerKeyFile.Kind.PASSWORD && !it.tied }.firstNotNullOfOrNull { s ->
@@ -815,6 +816,7 @@ class LockerVault(
      * It stays tied if it was, and every other way in is kept.
      */
     fun changePassword(old: CharArray, new: CharArray): Boolean {
+        // wrong old password. nice try
         val k = runCatching { keyFrom(old) }.getOrNull() ?: return false
         try {
             synchronized(gate) {
@@ -1074,6 +1076,7 @@ class LockerVault(
         val sealed = runCatching { file.readBytes() }.getOrNull() ?: return null
         LockerCrypto.open(fileKey, sealed, INDEX2_AAD)?.let { plain ->
             if (plain.size < GEN) return null
+            // decrypt the list of lists
             val index = runCatching { LockerIndex.decode(plain.copyOfRange(GEN, plain.size)) }.getOrNull() ?: return null
             return plain.copyOfRange(0, GEN) to index
         }

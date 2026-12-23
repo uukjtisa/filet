@@ -18,6 +18,7 @@ class DraftPlanTest {
         val d = Draft("a\nb\nc", at = 1L, baseSize = 5, baseModified = 10)
         assertTrue(DraftPlan.offer(d, "a\nb"))
         assertFalse(DraftPlan.offer(d, "a\nb\nc"))
+        // nobody remembers "anything"
         assertFalse(DraftPlan.offer(null, "anything"))
     }
 

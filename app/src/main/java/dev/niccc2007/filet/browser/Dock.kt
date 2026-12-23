@@ -92,6 +92,7 @@ fun Dock(
      */
     fan: androidx.compose.runtime.MutableState<Boolean>? = null,
 ) {
+    // a folder needs to be a folder. bold rule
     if (s.kind != PaneKind.FOLDER || s.cwd == null) return
 
     // Where a paste or a new folder actually lands. `target`, not `cwd`: with tree view on,
@@ -363,6 +364,7 @@ private fun DockLeaf(
     // that takes 120 ms to begin feels alive, a closing one feels stuck.
     var armed by remember { mutableStateOf(false) }
     LaunchedEffect(open) {
+        // wait your turn, little button
         if (open) { delay(delay.toLong()); armed = true } else armed = false
     }
     val t by animateFloatAsState(

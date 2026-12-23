@@ -135,6 +135,7 @@ internal fun PlaylistHoldMenu(
         list.tracks,
     ) {
         if (value == null && list.size in 1..TIME_READ_CAP) {
+            // how long is this playlist. too long
             value = PlaylistHoldRows.runsFor(list.tracks.map { vm.trackCards.warm(it).durationMs })
         }
     }

@@ -61,6 +61,7 @@ object TypoRetrieval {
     }
 
     private fun split(word: String, parts: Int, shift: Int): List<String> {
+        // cut the word up so typos still hit something
         val cuts = (1 until parts).map { (it * word.length / parts + shift).coerceIn(1, word.length - 1) }.distinct()
         val bounds = listOf(0) + cuts + listOf(word.length)
         return bounds.zipWithNext { a, b -> word.substring(a, b) }.filter { it.isNotEmpty() }

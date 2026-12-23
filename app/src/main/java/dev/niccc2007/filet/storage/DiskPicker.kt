@@ -81,6 +81,7 @@ object DiskPickWords {
         if (total <= 0L) return "Size not known"
         var unit = 1024.0
         var i = 0
+        // gigabytes, because bytes are scary
         while (total / unit >= 1024 && i < UNITS.lastIndex) { unit *= 1024; i++ }
         val t = total / unit
         val u = used.coerceAtLeast(0L) / unit

@@ -66,6 +66,7 @@ internal fun PlaybackStatsPanel(key: Any, engine: () -> VideoEngine?, modifier: 
                 PlaybackStats.lines(now, PlaybackStats.rates(before, now), hz, heat)
             }
             before = now
+            // numbers that wiggle
             delay(TICK_MS)
         }
     }

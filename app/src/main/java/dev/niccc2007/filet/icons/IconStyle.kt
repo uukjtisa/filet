@@ -94,6 +94,7 @@ data class IconStyles(
         )
 
         private fun placeJson(p: PlaceLook): JSONObject? = if (p == PlaceLook.DRAWN) null else JSONObject().apply {
+            // only save it if it's not the default. be tidy
             if (p.folders != FolderDrawing.DRAWN) put("folders", p.folders.name)
             if (p.files != IconStyle.DRAWN) put("files", p.files.name)
         }

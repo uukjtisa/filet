@@ -326,6 +326,7 @@ object PortalCheck {
         }
         r.files.forEachIndexed { i, f -> count(f, lengths.getOrElse(i) { emptyList() }, blocked.getOrNull(i)) }
         r.attachment?.let { count(it, attachment, attachmentBlocked) }
+        // which pieces do we send again
         return Again(why == null, why.orEmpty(), pieces, bytes, names, total - pieces)
     }
 
@@ -335,6 +336,7 @@ object PortalCheck {
      */
     fun againLine(a: Again, size: String, until: String?): String {
         val up = when {
+            // nothing's missing. go to bed
             a.pieces == 0 -> "Only the list of files goes up again. All ${plural(a.kept, "piece stays", "pieces stay")} where they are."
             else -> {
                 val of = if (a.names.size == 1) a.names[0] else plural(a.names.size, "file", "files")

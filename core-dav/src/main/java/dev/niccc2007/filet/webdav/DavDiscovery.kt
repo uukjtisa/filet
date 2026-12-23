@@ -108,6 +108,7 @@ object DavDiscovery {
     /** A dotted IPv4 literal, read without a DNS lookup. */
     fun isIpv4(s: String): Boolean {
         val parts = s.split('.')
+        // does it look like an ip. does it walk like one
         return parts.size == 4 && parts.all { p -> p.length in 1..3 && p.all(Char::isDigit) && p.toInt() <= 255 }
     }
 
@@ -145,6 +146,7 @@ object DavDiscovery {
      */
     fun plainName(name: String): String = name.replace(RENAMED, "")
 
+    // windows adds (2) to everything it touches
     private val RENAMED = Regex(" \\(\\d+\\)$")
 
     /**

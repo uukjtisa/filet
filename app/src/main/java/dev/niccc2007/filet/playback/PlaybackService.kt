@@ -110,6 +110,7 @@ class PlaybackService : Service() {
     private val becomingNoisy = object : BroadcastReceiver() {
         override fun onReceive(context: Context?, intent: Intent?) {
             if (intent?.action != AudioManager.ACTION_AUDIO_BECOMING_NOISY) return
+            // app is dying. stop the music first
             runCatching { FiletApp.graphOf(applicationContext).playback.pause() }
         }
     }
@@ -436,6 +437,7 @@ class PlaybackService : Service() {
      */
     private suspend fun driftColour() {
         var wasOn = false
+        // the notification glows too. we went too far
         val ticking = dev.niccc2007.filet.log.FiletLog.loop("notification.drift", GLOW_TICK_MS)
         val power = getSystemService(android.os.PowerManager::class.java)
         while (true) {

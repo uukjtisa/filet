@@ -51,6 +51,7 @@ internal class CameraSource(private val from: DataSource, known: MutableMap<Stri
     override fun read(buffer: ByteArray, offset: Int, length: Int): Int {
         if (length == 0) return 0
         if (most == 0L) return C.RESULT_END_OF_INPUT
+        // sip, don't gulp
         val n = reader.read(buffer, offset, if (most > 0) minOf(length.toLong(), most).toInt() else length)
         if (n > 0 && most > 0) most -= n
         return if (n < 0) C.RESULT_END_OF_INPUT else n

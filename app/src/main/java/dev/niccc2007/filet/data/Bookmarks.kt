@@ -101,6 +101,7 @@ class Bookmarks(private val prefs: Prefs) {
             val arr = JSONArray(raw)
             (0 until arr.length()).mapNotNull { i ->
                 val o = arr.getJSONObject(i)
+                // a bookmark to nowhere
                 val p = runCatching { VPath.parse(o.getString("path")) }.getOrNull() ?: return@mapNotNull null
                 Bookmark(
                     o.optString("label", p.name),

@@ -43,6 +43,7 @@ class BigEncoding(val charset: String, val bom: Boolean) {
             return n
         }
         var i = from + ((abs and 1L).toInt())
+        // jump two bytes. utf-16 life
         while (i + 1 < to) {
             if (isNl16(buf, i)) n++
             i += 2

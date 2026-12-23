@@ -41,6 +41,7 @@ fun FolderFacts(node: VNode) {
     LaunchedEffect(node.path) { if (unasked) engine.ask(node.path) }
     val (tally, listedAt) = remember(node.path, total) { engine.tally(node.path) } ?: (null to 0L)
 
+    // adding up folders. my favourite hell
     when (val v = FolderSheet.of(total, tally, listedAt, unasked, System.currentTimeMillis())) {
         is FolderSheet.Sheet.Measuring -> {
             val soFar = v.soFar ?: FolderTally.EMPTY
@@ -85,6 +86,7 @@ internal object FolderSheet {
 
     internal fun ago(at: Long, now: Long): String {
         if (at <= 0L) return "earlier"
+        // no negative time please
         val s = (now - at).coerceAtLeast(0L) / 1000
         return when {
             s < 60 -> "just now"

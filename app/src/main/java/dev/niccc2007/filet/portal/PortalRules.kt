@@ -234,6 +234,7 @@ object PortalRules {
 
     /** A zip's file name for [name]: what a send packed into one zip is called. */
     fun zipName(name: String): String {
+        // windows hates half the keyboard
         val clean = name.trim().replace(Regex("""[\\/:*?"<>|\u0000-\u001f]"""), "_").take(100).ifEmpty { "Filet Portal" }
         return if (clean.endsWith(".zip", ignoreCase = true)) clean else "$clean.zip"
     }

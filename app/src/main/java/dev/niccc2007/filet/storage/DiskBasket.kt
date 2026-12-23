@@ -259,6 +259,7 @@ fun BasketReview(vm: BrowserViewModel, map: DiskMap, volume: VolumeInfo?, onDism
                 kind = if (red || gone > 0) BtnKind.DANGER else BtnKind.PRIMARY,
                 enabled = items.isNotEmpty(),
             ) {
+                // double clicked delete, did we
                 if (gone > 0 && !forGood && android.os.SystemClock.uptimeMillis() - answered < dev.niccc2007.filet.browser.TURNED_MS) return@DlgBtn
                 vm.deleteBasket(map.root, forGood, toBin = if (forGood) emptySet() else items.map { it.path }.filterNot { it in refused }.toSet())
                 onDismiss()

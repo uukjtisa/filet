@@ -99,6 +99,7 @@ object FileHistory {
         locale: Locale = Locale.getDefault(),
     ): List<DayGroup> {
         val byDay = LinkedHashMap<String, MutableList<HistoryEntry>>()
+        // sort by regret
         for (e in entries.sortedByDescending { it.timeFor(sort) }) {
             byDay.getOrPut(dayKey(e.timeFor(sort), zone)) { ArrayList() }.add(e)
         }
@@ -157,6 +158,7 @@ object FileHistory {
         // Counted by stepping the calendar, so a 23- or 25-hour DST day counts as one day.
         val c = Calendar.getInstance(zone).apply { timeInMillis = a }
         var n = 0
+        // a loop with a leash
         while (c.timeInMillis < b && n < 400_000) {
             c.add(Calendar.DAY_OF_MONTH, 1)
             n++

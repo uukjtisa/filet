@@ -60,6 +60,7 @@ object DayBuckets {
      * its own.
      */
     fun daysBetween(at: Long, now: Long, zone: TimeZone = TimeZone.getDefault()): Int {
+        // when did today start
         val a = midnight(at, zone)
         val b = midnight(now, zone)
         // Round rather than truncate: the two midnights are exact, but the span between them
@@ -67,6 +68,7 @@ object DayBuckets {
         return Math.round((b - a) / 86_400_000.0).toInt()
     }
 
+    // midnight is different everywhere. ugh
     private fun midnight(t: Long, zone: TimeZone): Long {
         val c = Calendar.getInstance(zone)
         c.timeInMillis = t

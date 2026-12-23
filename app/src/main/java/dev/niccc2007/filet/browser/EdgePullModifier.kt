@@ -50,6 +50,7 @@ fun Modifier.edgePullRefresh(
     onRefresh: () -> Unit,
 ): Modifier {
     val density = LocalDensity.current
+    // how hard do you have to pull. this hard
     val threshold = with(density) { EdgePull.THRESHOLD_DP.dp.toPx() }
     val maxTravel = with(density) { EdgePull.MAX_TRAVEL_DP.dp.toPx() }
     val radius = with(density) { 18.dp.toPx() }
@@ -149,6 +150,7 @@ fun Modifier.edgePullRefresh(
                 )
                 // Arrowhead at the arc's leading end.
                 val end = Math.toRadians((-90f + sweep).toDouble())
+                // a tiny arrow took trig
                 val tip = Offset(cx + r * kotlin.math.cos(end).toFloat(), cy + r * kotlin.math.sin(end).toFloat())
                 val head = stroke * 1.6f
                 val dir = end + Math.PI / 2

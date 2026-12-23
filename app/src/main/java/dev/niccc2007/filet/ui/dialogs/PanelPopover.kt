@@ -176,6 +176,7 @@ fun PanelTurner(
     val colors = Filet.colors
     // The angle the tile has been drawn at, carried forward by the shortest step to each new one.
     val drawn = remember { floatArrayOf(degrees) }
+    // turn the short way round. phones aren't owls
     val step = ((degrees - drawn[0]) % 360f + 540f) % 360f - 180f
     drawn[0] += step
     val angle by androidx.compose.animation.core.animateFloatAsState(drawn[0], label = "turn")

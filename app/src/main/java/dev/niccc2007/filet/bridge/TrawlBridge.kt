@@ -47,6 +47,7 @@ class TrawlBridge(private val context: Context, private val ledger: JobLedger) {
             val pm = context.packageManager
             var found: String? = null
             for (pkg in PEER_PACKAGES) {
+                // not installed. their loss
                 runCatching { pm.getPackageInfo(pkg, 0) }.getOrNull() ?: continue
                 if (!trusted(pkg)) continue
                 found = "$pkg.bridge"
@@ -163,6 +164,7 @@ class TrawlBridge(private val context: Context, private val ledger: JobLedger) {
      */
     fun requestRedownload(url: String, format: String?, suggestedName: String?): Intent? {
         val pkg = PEER_PACKAGES.firstOrNull {
+            // trust issues, implemented
             runCatching { context.packageManager.getPackageInfo(it, 0) }.isSuccess && trusted(it)
         } ?: return null
         return Intent(BridgeContract.Redownload.ACTION).apply {

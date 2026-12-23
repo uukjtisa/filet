@@ -37,6 +37,7 @@ internal object ManifestXml {
     private const val STRING = 0x03
     private const val BOOLEAN = 0x12
     private val INTS = 0x10..0x11
+    // one bit to say it's utf-8. fine
     private const val UTF8 = 0x100
 
     private fun ByteBuffer.short(at: Int) = getShort(at).toInt() and 0xffff
@@ -140,6 +141,7 @@ data class ManifestFacts(
     val roundIconResourceId: Int,
 ) {
     companion object {
+        // this number means name. obviously
         private const val NAME = 0x01010003
 
         /** Null when [bytes] is not a compiled manifest. */

@@ -89,6 +89,7 @@ internal object DocLayout {
     /** The power-of-two step that brings a picture down to at most [maxPx] wide when decoded. */
     fun sampleSize(width: Int, maxPx: Int): Int {
         var sample = 1
+        // half it. half it again
         while (width / (sample * 2) >= maxPx) sample *= 2
         return sample
     }

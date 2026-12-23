@@ -244,6 +244,7 @@ object Glob {
     }
 
     fun matches(pattern: String, name: String): Boolean {
+        // compile the regex once. i learned
         val re = synchronized(cache) { cache.getOrPut(pattern) { regex(pattern) } }
         return re.matches(Fuzzy.fold(name))
     }
@@ -475,6 +476,7 @@ object QueryEval {
 
     fun parseSize(raw: String): Long? {
         val s = raw.trim().lowercase(Locale.US)
+        // kb mb gb and people who write 5G
         val m = Regex("^([0-9]+(?:\\.[0-9]+)?)\\s*(b|kb|k|mb|m|gb|g|tb|t)?$").find(s) ?: return null
         val n = m.groupValues[1].toDoubleOrNull() ?: return null
         val mult = when (m.groupValues[2]) {

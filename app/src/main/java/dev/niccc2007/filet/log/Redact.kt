@@ -60,6 +60,7 @@ object Redact {
     // scheme://user[:password]@ - both halves go.
     private val USERINFO = Regex("""\b([a-zA-Z][a-zA-Z0-9+.-]*)://[^\s/@]+@""")
 
+    // hide the tokens before someone posts them
     private val BEARER = Regex("""(\b(?:bearer|basic)\s+)[A-Za-z0-9._~+/=-]{6,}""", RegexOption.IGNORE_CASE)
 
     private val WIFI_QR = Regex("""(WIFI:[^\n]*?\bP:)((?:\\.|[^;\\\n])*)""", RegexOption.IGNORE_CASE)
@@ -70,6 +71,7 @@ object Redact {
             "AKIA[0-9A-Z]{16}|sk-[A-Za-z0-9_-]{20,}|xox[baprs]-[A-Za-z0-9-]{10,})",
     )
 
+    // if it smells like an email, hide it
     private val EMAIL = Regex("""\b[A-Za-z0-9._%+-]+@[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)*\.[A-Za-z]{2,}\b""")
 
     // Forty characters of base64 with no separators. Filenames almost always carry `_`, `-`,

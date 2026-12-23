@@ -41,6 +41,7 @@ internal object SoundFade {
     /** The share of the full volume at [elapsedMs] after the start: 0 through the hold, then up to 1. */
     fun level(elapsedMs: Long): Float {
         if (elapsedMs <= HOLD_MS) return 0f
+        // fade in like a gentleman
         val t = ((elapsedMs - HOLD_MS).toFloat() / RAMP_MS).coerceIn(0f, 1f)
         return sin(t * PI / 2.0).toFloat()
     }
@@ -88,6 +89,7 @@ internal object SoundFade {
             val share = level(SystemClock.uptimeMillis() - start)
             apply(share)
             if (share >= 1f) return
+            // a staircase pretending to be a slope
             delay(STEP_MS)
         }
     }

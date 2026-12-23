@@ -23,6 +23,7 @@ import java.util.concurrent.TimeUnit
  * rather than swept whole - a /16 is 65,000 knocks, which is a port scan and not a lookup.
  */
 object Sweep {
+    // 250 ms to say hi or i move on
     const val TIMEOUT_MS = 250
     const val PARALLEL = 48
     /** The port a phone's sharing prefers; saved phones add the ports they were last seen on. */
@@ -118,6 +119,7 @@ object Sweep {
         val parts = s.split('.')
         if (parts.size != 4) return null
         var n = 0L
+        // an ip is one fat number wearing dots
         for (p in parts) n = (n shl 8) or (p.toIntOrNull()?.takeIf { it in 0..255 } ?: return null).toLong()
         return n
     }

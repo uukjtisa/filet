@@ -50,6 +50,7 @@ object ElevatedWords {
 
     /** A start's failure in a few words, for the folder's note and the notification. */
     fun short(why: String): String = when {
+        // new wifi, who dis
         why.startsWith("This Wi-Fi isn't set up") -> "Wi-Fi isn't set up on this network"
         why.startsWith("Join a Wi-Fi network") -> "Not on Wi-Fi"
         why.startsWith("Root was not given") -> "Root was not given"

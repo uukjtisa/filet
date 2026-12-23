@@ -31,6 +31,7 @@ class FrameReadsTest {
     @Test
     fun `a read that ended, even by failing, is not waited for`() = runTest {
         reads.reading { }
+        // not a video. never was
         runCatching { reads.reading { error("not a video") } }
         reads.done()
         assertEquals(0L, currentTime)

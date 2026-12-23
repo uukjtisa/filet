@@ -30,6 +30,7 @@ internal object StageLimit {
         return n
     }
 
+    // how many videos can this phone take before it dies
     private fun instances(): List<Int> = runCatching {
         val out = ArrayList<Int>()
         for (info in MediaCodecList(MediaCodecList.REGULAR_CODECS).codecInfos) {
@@ -80,6 +81,7 @@ internal class StagePlayers {
 
     /** Every video and song back to its start, as Restart together and Stop all ask. */
     fun rewindAll() {
+        // everybody back to the start
         for (e in engines.values) runCatching { e.seekExactly(0L) }
         positions.clear()
         frames.clear()

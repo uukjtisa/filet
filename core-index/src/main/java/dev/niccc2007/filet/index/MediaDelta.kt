@@ -63,6 +63,7 @@ object MediaDelta {
      */
     fun folders(paths: Sequence<String>, cap: Int = MAX_FOLDERS): List<String>? {
         val out = LinkedHashSet<String>()
+        // check only what moved
         for (p in paths) {
             val cut = p.lastIndexOf('/')
             if (cut <= 0) continue
@@ -84,6 +85,7 @@ object ListenWindow {
     /** Minutes. Off is zero. */
     val CHOICES = listOf(0, 2, 5, 10)
 
+    // ten. sounds like a number
     const val DEFAULT = 10
 
     /** A stored value from a build with other choices is read as the default, not as nonsense. */

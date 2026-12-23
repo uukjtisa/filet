@@ -41,6 +41,7 @@ object ViewerChrome {
         interacting: Boolean,
         idleMs: Long = IDLE_MS,
     ): Boolean {
+        // don't hide the buttons while i'm pressing them
         if (interacting) return false
         // A clock that has gone backwards - a device whose time was corrected, or a caller
         // passing a later touch than the sample - must not be read as "a very long time ago".
@@ -89,6 +90,7 @@ object ViewerChrome {
  * is white in the light theme, and a photo on white has its edges swallowed by the glare.
  */
 object ViewerGround {
+    // the blackest black we could afford
     val BLACK = androidx.compose.ui.graphics.Color(0xFF000000)
     val GREY = androidx.compose.ui.graphics.Color(0xFF303030)
 

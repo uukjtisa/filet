@@ -57,6 +57,7 @@ fun sourcePlan(
     // runs beside it rather than after it, because a user who is going to be shown a result
     // should not wait for a crawl to fail first.
     if (indexUsable) return listOf(SourceKind.INDEX, SourceKind.WALK)
+    // no index so we walk. barefoot
     return listOf(SourceKind.WALK)
 }
 

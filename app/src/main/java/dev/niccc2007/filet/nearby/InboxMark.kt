@@ -59,6 +59,7 @@ object InboxMark {
      * process too, and is no stop), [awayMs] how long Filet was off screen.
      */
     fun found(held: String?, current: Int?, heldNow: Boolean, updatedAt: Long?, awayMs: Long?): Found {
+        // did we sleep or did we die
         if (heldNow) return if (awayMs != null && awayMs >= AWAY_MS) Found.LIVED else Found.NOTHING
         val boot = held?.substringBefore(':')?.toIntOrNull() ?: return Found.NOTHING
         val since = held.substringAfter(':', "").toLongOrNull() ?: return Found.NOTHING
@@ -83,6 +84,7 @@ object InboxMark {
     // ── reads and writes ──
 
     fun noteHeld(context: Context, prefs: Prefs) {
+        // how many times has this phone rebooted
         val boot = BootMark.bootCount(context) ?: return
         prefs.putString(KEY_HELD, "$boot:${System.currentTimeMillis()}")
     }

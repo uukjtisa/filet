@@ -109,6 +109,7 @@ fun WindowScope.TitleBar(
     Box(Modifier.fillMaxWidth().height(1.dp).background(BAR_LINE))
 }
 
+// 400 ms makes a double click. windows says so
 private const val DOUBLE_MS = 400L
 
 /** A glyph's name, shown under the pointer after a moment. */

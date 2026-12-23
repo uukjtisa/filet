@@ -31,6 +31,7 @@ import dev.niccc2007.filet.ui.theme.Filet
 
 /** A design and colour as the picker names it: "Tile, Ember". */
 fun AppIconSwitch.Choice.label(): String {
+    // which outfit is the icon wearing
     val d = AppIconSet.DESIGNS.firstOrNull { it.first == design }?.second ?: design
     val c = AppIconSet.COLOURS.firstOrNull { it.first == colour }?.second ?: colour
     return "$d, $c"

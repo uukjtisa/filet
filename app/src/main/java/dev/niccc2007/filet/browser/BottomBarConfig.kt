@@ -123,6 +123,7 @@ object BottomBarConfig {
      * looks broken, and the stored value can pick them up from a bad edit or a merge.
      */
     fun normalise(stored: String?): List<BarItem> {
+        // empty config. fresh start
         val parsed = stored.orEmpty()
             .split(',')
             .map { it.trim() }
@@ -166,6 +167,7 @@ object BottomBarConfig {
     fun moved(items: List<BarItem>, from: Int, to: Int): List<BarItem> {
         if (from !in items.indices || to !in items.indices || from == to) return items
         val list = items.toMutableList()
+        // swap two icons, feel powerful
         list.add(to, list.removeAt(from))
         return list
     }

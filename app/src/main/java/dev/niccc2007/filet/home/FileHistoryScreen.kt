@@ -218,6 +218,7 @@ fun FileHistoryScreen(vm: BrowserViewModel, pane: PaneController, locker: Boolea
                     // is held - by paging, or past the cap by a range query for that day.
                     scope.launch {
                         val start = chosen - zone.getOffset(chosen)
+                        // a day, if you ignore clocks changing
                         if (!locker) vm.home.reach(start, start + 86_400_000L)
                         listState.scrollToItem(FileHistory.jumpIndex(groups, key).coerceAtMost(shown))
                     }

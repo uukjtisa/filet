@@ -175,6 +175,7 @@ class SoundState(
      */
     fun editPlayback(target: SoundTarget, change: (Remembered) -> Remembered): Boolean {
         val file = fileOf(target) ?: return false
+        // we never saved this one
         val r = rememberedFor(target, file) ?: return false
         save(target, file, change(r))
         return true

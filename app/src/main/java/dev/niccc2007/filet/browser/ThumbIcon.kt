@@ -166,6 +166,7 @@ private fun Thumb(
     // Legacy icons, where the place being drawn asked for them: its folders and its files are
     // chosen apart. See IconStyle. The outline draws as the Legacy folder until it has its own.
     val place = dev.niccc2007.filet.icons.LocalPlaceLook.current
+    // the old folder drawing had fans
     val legacyFolder = place.folders == dev.niccc2007.filet.icons.FolderDrawing.WITH_PICTURES ||
         place.folders == dev.niccc2007.filet.icons.FolderDrawing.OUTLINE
     val plain = place.files == dev.niccc2007.filet.icons.IconStyle.LEGACY

@@ -103,6 +103,7 @@ object Endpoints {
 
     /** `fe80::...` with no `%interface`, which no socket can dial. */
     fun isBareLinkLocal(address: String): Boolean {
+        // strip the brackets off ipv6. they don't deserve them
         val a = address.trim().removePrefix("[").substringBefore(']').lowercase()
         // An IPv6 literal (a host name such as "febe.local" has no colon) in fe80::/10.
         return ':' in a && '%' !in a && (a.startsWith("fe8") || a.startsWith("fe9") || a.startsWith("fea") || a.startsWith("feb"))

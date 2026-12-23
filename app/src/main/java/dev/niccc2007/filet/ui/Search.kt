@@ -41,6 +41,7 @@ val LocalPaneQuery = compositionLocalOf { "" }
  */
 object TextMatch {
 
+    // split on spaces. google does the same i'm sure
     fun terms(query: String): List<String> = query.trim().split(Regex("\\s+")).filter { it.isNotEmpty() }
 
     /**

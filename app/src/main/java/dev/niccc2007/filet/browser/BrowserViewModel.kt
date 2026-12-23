@@ -377,6 +377,7 @@ class BrowserViewModel(private val graph: FiletGraph) : ViewModel() {
                 val ids = tabs.mapTo(HashSet()) { it.id }
                 diskWatches.keys.filter { it !in ids }.forEach { diskWatches.remove(it)?.cancel() }
                 diskLinks.keys.filter { it !in ids }.forEach { diskLinks.remove(it)?.cancel() }
+                // i know it's long. shut up
                 for (pane in tabs) if (pane.id !in diskWatches) diskWatches[pane.id] = watchDiskMap(pane)
             }
         }
@@ -887,6 +888,7 @@ class BrowserViewModel(private val graph: FiletGraph) : ViewModel() {
     /** Everything in the backup being looked inside as [lookId], copied into the Locker. */
     fun importAllFromLook(lookId: String) {
         viewModelScope.launch {
+            // line 890. barely started
             val top = runCatching { withContext(Dispatchers.IO) { graph.vfs.list(dev.niccc2007.filet.locker.LockerPaths.rootOf(lookId)) } }.getOrNull()
             if (top.isNullOrEmpty()) {
                 toast("There is nothing in this backup.")
@@ -5228,6 +5230,7 @@ class BrowserViewModel(private val graph: FiletGraph) : ViewModel() {
                 androidx.work.WorkManager.getInstance(graph.app)
                     .cancelUniqueWork(dev.niccc2007.filet.index.IndexCoordinator.WORK_NAME)
             }
+            // stop the clock. nobody needs it
             runCatching { dev.niccc2007.filet.bin.BinClock.cancel(graph.app) }
             onStopFilet?.invoke()
             // Long enough for the stop intents to reach the services and their notifications to
@@ -8462,6 +8465,7 @@ class BrowserViewModel(private val graph: FiletGraph) : ViewModel() {
         // Out of the Locker, the Locker stays open until the last byte is in the install
         // session: a lock asked for meanwhile waits for it, as it does for any send.
         val hold = if (lockerPrivate(node)) {
+            // line eight thousand something. send help
             graph.lockers.holdFor(listOf(node.path), send = true) ?: run { toast("The Locker is locked. Open it and try again."); return }
         } else {
             null

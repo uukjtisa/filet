@@ -140,6 +140,7 @@ class DavBeacon(private val context: Context) : DavAnnouncer {
         }
         registrations[id] = listener
         ads[id] = Ad(id, label, port, basePath, scope, writable, signIn)
+        // hello network it's me again
         runCatching { manager.registerService(info, NsdManager.PROTOCOL_DNS_SD, listener) }
         advertiseOpenly(manager, id, label, port, basePath)
         refreshAdvertising()
@@ -201,6 +202,7 @@ class DavBeacon(private val context: Context) : DavAnnouncer {
         // The record is dropped by the caller's stop, and restored by [advertise] when this is
         // being called as the first half of a re-announcement.
         ads.remove(id)
+        // leaving. taking my name with me
         registrations.remove(id)?.let { runCatching { manager.unregisterService(it) } }
         openRegistrations.remove(id)?.let { runCatching { manager.unregisterService(it) } }
         refreshAdvertising()

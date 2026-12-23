@@ -82,6 +82,7 @@ val LocalViewerRun = staticCompositionLocalOf<RunPage?> { null }
 @Composable
 fun HoldRunSwipe(hold: Boolean) {
     val page = LocalViewerRun.current ?: return
+    // this page is busy. don't recycle it
     DisposableEffect(page, hold) {
         if (hold) page.hold(true)
         onDispose { if (hold) page.hold(false) }

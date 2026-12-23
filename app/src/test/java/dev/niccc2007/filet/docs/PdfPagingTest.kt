@@ -22,6 +22,7 @@ class PdfPagingTest {
 
     @Test
     fun `an ordinary page keeps its width and aspect`() {
+        // a4 paper, the only shape that exists
         val px = PdfPaging.fit(1080, 1.414f, 4000, 8000)
         assertEquals(1080, px.w)
         assertEquals(1527, px.h)

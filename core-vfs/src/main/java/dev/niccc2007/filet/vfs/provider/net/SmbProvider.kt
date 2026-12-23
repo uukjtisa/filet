@@ -345,6 +345,7 @@ class SmbProvider(private val connections: NetConnections) : FileSystemProvider 
     }
 
     private fun clientFor(timeoutSeconds: Int): SMBClient {
+        // between 3 seconds and 2 minutes of hope
         val t = timeoutSeconds.coerceIn(3, 120)
         return clients.getOrPut(t) {
             SMBClient(

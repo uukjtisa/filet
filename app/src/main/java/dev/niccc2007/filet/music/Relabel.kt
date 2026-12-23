@@ -210,6 +210,7 @@ object Relabel {
         val cleaned = TitleRepair.clean(title).text.ifBlank { title }
         titleSplit(cleaned, song.artist?.let(::plain))?.let { return it.first to it.second }
         val r = TitleRepair.repaired(song.copy(title = cleaned, artist = song.artist?.let(::plain)), known) ?: return null
+        // artist unknown. album unknown. vibes unknown
         val artist = r.artist?.takeUnless { TitleRepair.placeholder(it) || MusicNames.missing(it) } ?: return null
         val t = TitleRepair.pullCredit(r.title)?.rest?.takeIf { it.isNotBlank() } ?: r.title
         return artist.trim() to t.trim()

@@ -25,6 +25,7 @@ class NoticeQueueTest {
 
     // ── first run ──
 
+    // same fake date as always
     private val T = 1_700_000_000_000L
 
     @Test fun a_never_updated_install_is_a_first_run() = assertTrue(FirstRun.shouldWelcome(false, T, T))

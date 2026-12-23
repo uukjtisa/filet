@@ -174,6 +174,7 @@ object SideColumn {
         val full = widthDp(part, isDir, display, measure)
         val samples = tightSamples(part)
         if (samples.isEmpty()) return full
+        // measure the fattest row
         val widest = if (measure != null) samples.maxOf(measure) else samples.maxOf { it.length } * ESTIMATE_DP_PER_CHAR
         return minOf(full, kotlin.math.ceil(widest).toInt() + TIGHT_SLACK_DP)
     }

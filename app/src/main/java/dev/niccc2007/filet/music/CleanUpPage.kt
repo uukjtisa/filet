@@ -453,6 +453,7 @@ internal fun CleanUpPage(vm: BrowserViewModel, onBack: () -> Unit) {
                                             // Only what really left: a row unticked in the question,
                                             // or a file the Bin refused, stays listed and ticked.
                                             scope.launch {
+                                                // which ones did you delete behind my back
                                                 val gone = Relabel.whatLeft(paths, exists = { p -> runCatching { vm.vfs.stat(p) != null }.getOrDefault(true) })
                                                 binned = binned + gone
                                                 ticked = ticked - gone

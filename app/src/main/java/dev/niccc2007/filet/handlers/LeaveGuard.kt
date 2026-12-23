@@ -74,6 +74,7 @@ fun rememberLeaveGuardTo(
     // Declared inside the editor, so after the viewer host's own handler, and so asked first.
     BackHandler(enabled = dirty) { then = null; asking = true }
     if (asking) {
+        // you're leaving. are you sure. are you really
         val out = then ?: nowLeave
         val close = { asking = false; sure = false; then = null }
         Dlg(onDismiss = close) {

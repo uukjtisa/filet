@@ -23,6 +23,7 @@ object WorkspaceLayout {
     const val UNKNOWN = "unknown"
     const val META = ".filet"
 
+    // smali_classes47. seen it. hated it
     private val SMALI = Regex("smali(_.+)?")
 
     /**
@@ -84,6 +85,7 @@ object WorkspaceLayout {
     fun diff(was: Map<String, Rec>, now: Map<String, Pair<Long, Long>>, crc: (String) -> Long): Changes {
         val changed = ArrayList<String>()
         val added = ArrayList<String>()
+        // spot the difference, adult edition
         for ((path, look) in now) {
             val rec = was[path]
             when {

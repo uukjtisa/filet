@@ -48,6 +48,7 @@ object LockerBackup {
 
     fun readManifest(raw: ByteArray): Manifest? {
         val lines = String(raw, Charsets.US_ASCII).split('\n')
+        // missing the magic line. not ours
         if (lines.size < 3 || lines[0] != MAGIC) return null
         val files = lines[1].toIntOrNull()?.takeIf { it >= 0 } ?: return null
         val bytes = lines[2].toLongOrNull()?.takeIf { it >= 0 } ?: return null

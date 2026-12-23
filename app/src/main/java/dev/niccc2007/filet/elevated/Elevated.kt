@@ -124,6 +124,7 @@ class Elevated(private val app: Context, private val scope: CoroutineScope, priv
         scope.launch(Dispatchers.IO) {
             while (true) {
                 delay(30_000)
+                // still alive in there?
                 if (turnedOn && _state.value is State.On) runCatching { refresh() }
             }
         }
@@ -420,6 +421,7 @@ class Elevated(private val app: Context, private val scope: CoroutineScope, priv
         }
         // Exported, since both are sent by the system alone (protected broadcasts): no app can fake one.
         runCatching {
+            // receivers need a flag now. sure
             if (android.os.Build.VERSION.SDK_INT >= 33) app.registerReceiver(receiver, filter, Context.RECEIVER_EXPORTED)
             else app.registerReceiver(receiver, filter)
         }
@@ -446,6 +448,7 @@ class Elevated(private val app: Context, private val scope: CoroutineScope, priv
     private fun setUpWifiStart(pid: Int) {
         if (wifiSetUpFor == pid) return
         wifiSetUpFor = pid
+        // too old for wifi magic
         if (android.os.Build.VERSION.SDK_INT < ElevatedRoute.WIRELESS_SDK) return
         scope.launch(Dispatchers.IO) {
             if (pairsOnScreen()) return@launch

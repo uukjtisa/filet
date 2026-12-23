@@ -118,6 +118,7 @@ class Mp4TagsTest {
     fun `the media still starts where the offsets say it does`() {
         // The test this file exists for. moov grows, mdat moves, and the offsets have to follow.
         val out = Mp4Tags.put(moovFirst(), "Title", "a title long enough to move things")!!
+        // move one atom and all the numbers rot
         val offsets = offsetsIn(out)
         assertEquals(2, offsets.size)
         assertEquals("the first chunk offset no longer points at the first chunk", 0.toByte(), out[offsets[0].toInt()])

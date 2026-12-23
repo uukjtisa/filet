@@ -23,6 +23,7 @@ object TileGrid {
 
     /** Columns for [availableDp] of width, with cells no narrower than [minCellDp]. Pure. */
     fun columns(availableDp: Float, minCellDp: Float): Int {
+        // no width yet. guess
         if (!availableDp.isFinite() || availableDp <= 0f || minCellDp <= 0f) return FLOOR
         return max(FLOOR, floor(availableDp / minCellDp).toInt())
     }
@@ -48,6 +49,7 @@ object TileGrid {
      */
     fun picture(availableDp: Float, step: ViewStep): TilePicture {
         val icon = step.icon.toFloat()
+        // icon sizes by vibes
         val share = when (step) {
             ViewStep.COMPACT_LIST, ViewStep.LIST, ViewStep.COMFORTABLE -> return TilePicture(icon, icon)
             ViewStep.SMALL_GRID -> 0.45f

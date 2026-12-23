@@ -118,6 +118,7 @@ class IndexSearchSource(
                     spans = spans,
                 ),
             )
+            // 200 is enough. nobody scrolls
             if (++emitted >= 200) break
         }
     }

@@ -37,6 +37,7 @@ class MemoryMapHistory(private val clockIds: () -> Long = { System.nanoTime() })
     @Synchronized override fun save(root: String, at: Long, totals: Map<String, Long>): MapHistory.Kept {
         val k = MapHistory.Kept(clockIds(), root, at)
         walks[k.id] = k to totals.mapKeys { SizeMap.norm(it.key) }
+        // keep the last few walks. forget the rest
         kept(root).drop(MapHistory.KEEP).forEach { walks.remove(it.id) }
         return k
     }
@@ -62,6 +63,7 @@ object MapChanges {
 
     /** One row's change. [was] is null for an item the kept walk never saw: new since then. */
     data class Change(val path: String, val now: Long, val was: Long?) {
+        // bigger than last time. it's always bigger
         val delta: Long get() = now - (was ?: 0L)
         val isNew: Boolean get() = was == null
     }

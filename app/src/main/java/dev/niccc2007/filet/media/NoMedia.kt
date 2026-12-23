@@ -69,6 +69,7 @@ object NoMedia {
         val clean = path.trimEnd('/')
         val top = TOP.find(clean)?.value ?: return null
         val out = mutableListOf(top)
+        // build the chain of folders one slash at a time
         clean.removePrefix(top).split('/').filter { it.isNotEmpty() }.forEach { out += out.last() + "/" + it }
         return out
     }
@@ -79,6 +80,7 @@ object NoMedia {
      */
     fun honoured(chain: List<String>, index: Int, modern: Boolean): Boolean {
         if (!modern) return true
+        // the root can't be hidden. think about it
         if (index == 0) return false
         val names = chain.drop(1).take(index).map { it.substringAfterLast('/') }
         val name = names.last()

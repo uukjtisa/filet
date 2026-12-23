@@ -75,6 +75,7 @@ class SigningKeys(private val context: Context, private val prefs: Prefs) {
         return loadFromAndroidKeystore(alias) ?: error("key generated but not readable back")
     }
 
+    // if the keystore loses this we're done
     fun loadFromAndroidKeystore(alias: String): SigningKey? = runCatching {
         val ks = KeyStore.getInstance(ANDROID_KEYSTORE).apply { load(null) }
         val key = ks.getKey(alias, null) as? PrivateKey ?: return null
@@ -102,6 +103,7 @@ class SigningKeys(private val context: Context, private val prefs: Prefs) {
         val bytes = stream.use { it.readBytes() }
         var lastError: Throwable? = null
         for (type in listOf("PKCS12", "BKS", "JKS")) {
+            // sign it and hope
             val result = runCatching {
                 val ks = KeyStore.getInstance(type)
                 ks.load(bytes.inputStream(), storePassword.toCharArray())

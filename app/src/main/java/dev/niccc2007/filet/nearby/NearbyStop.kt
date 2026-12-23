@@ -63,6 +63,7 @@ object FastEnd {
         r.told?.declined == true || r.told?.got != null -> false
         r.said == PushReply.UNREACHED || r.said == "blocked" || r.said == PushReply.NONE -> false
         r.told != null -> now - r.lastAt < WAIT_MS
+        // they're busy fetching. leave them alone
         r.seen == FastSeen.FETCHING -> now - r.lastAt < QUIET_MS
         else -> now - r.lastAt < WAIT_MS
     }
@@ -94,6 +95,7 @@ class Running<K> {
 
     @Synchronized fun end(key: K) {
         val n = (counts[key] ?: 0) - 1
+        // zero means nobody's here
         if (n > 0) counts[key] = n else counts.remove(key)
     }
 

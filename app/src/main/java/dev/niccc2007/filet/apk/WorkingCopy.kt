@@ -83,6 +83,7 @@ class WorkingCopy(val dir: File) {
 
     private val meta get() = File(dir, META)
 
+    // figure out what mess we left last time
     fun state(): State? = runCatching {
         val p = Properties().apply { File(meta, "state").inputStream().use { load(it) } }
         fun n(k: String) = p.getProperty(k)?.toLongOrNull() ?: 0L
@@ -639,6 +640,7 @@ class WorkingCopy(val dir: File) {
         File(dir, "$OLD_ORIGINAL/$MANIFEST").takeIf { it.isFile }?.readBytes()
     }.getOrNull()
 
+    // compat with my own bad decisions
     private fun oldSmaliMarks(): Map<String, Pair<Int, Long>> = runCatching {
         File(meta, "smali").readLines().mapNotNull { l ->
             val p = l.split(' ')
@@ -879,6 +881,7 @@ class WorkingCopy(val dir: File) {
         const val MANIFEST = WorkspaceLayout.MANIFEST
         const val RES = WorkspaceLayout.RES
         const val ARSC_FILE = "resources.arsc"
+        // you touched it, didn't you
         const val STALE = "This APK has changed since its workspace was made. Delete the workspace and start again."
 
         /** The layout this version writes ([State.layout]). */

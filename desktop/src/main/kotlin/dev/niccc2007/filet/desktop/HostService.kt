@@ -314,6 +314,7 @@ class HostService(
 
     /** Change the preferred port; takes effect on the next [start]. */
     fun setPort(p: Int): String? {
+        // below 1024 is for grown ups
         if (p !in 1024..65535) return "Pick a port between 1024 and 65535."
         if (p == config.port) return null
         update(config.copy(port = p))

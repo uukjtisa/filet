@@ -70,6 +70,7 @@ internal object HardwareFirst {
         var deepest = error
         while (e != null) {
             if (e is android.media.MediaCodec.CodecException) {
+                // the error has a code. the code means nothing
                 val code = runCatching { e.errorCode }.getOrDefault(0)
                 return reasonWords("CodecException", e.message, code)
             }

@@ -206,6 +206,7 @@ fun LinkDetailsDialog(vm: BrowserViewModel, file: VNode, onDismiss: () -> Unit) 
     val view = rememberLinkView(file)
     val context = LocalContext.current
     val link by produceState<FiletLink?>(null, file.path, view) {
+        // does it still point somewhere
         val links = runCatching { Links.of(FiletApp.graphOf(context)) }.getOrNull() ?: return@produceState
         value = (links.text(file.path) as? LinkText.Read)?.link
     }

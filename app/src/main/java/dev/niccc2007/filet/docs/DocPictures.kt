@@ -279,6 +279,7 @@ internal object SvgSize {
  */
 private class SvgAtOwnSize(private val svg: SvgDecoder.Factory) : Decoder.Factory {
     override fun create(result: SourceFetchResult, options: Options, imageLoader: ImageLoader): Decoder? {
+        // css in an svg in a markdown in a phone
         val css = runCatching {
             val peek = result.source.source().peek()
             peek.request(HEAD_BYTES)
@@ -329,6 +330,7 @@ private class VfsFetcher(private val data: VfsPicture, private val options: Opti
     override suspend fun fetch(): FetchResult = withContext(Dispatchers.IO) {
         val target = localTarget(vfs, data.path, data.fromRoot, data.file)
         val node = vfs.stat(target) ?: throw IOException("${target.name} is not there")
+        // a folder is not a picture. i checked
         if (node.isDir) throw IOException("${target.name} is a folder")
         if (node.size > DocPictures.MAX_BYTES) throw IOException("${target.name} is too large to show")
         val source = vfs.openRead(target).source().buffer()
@@ -362,6 +364,7 @@ private object UrlClient : NetworkClient {
             if (url.protocol != "http" && url.protocol != "https") throw IOException("Not a web address: ${request.url}")
             val sent = System.currentTimeMillis()
             val conn = (url.openConnection() as HttpURLConnection).apply {
+                // 12 seconds for a badge. generous
                 connectTimeout = 12_000
                 readTimeout = 20_000
                 instanceFollowRedirects = true

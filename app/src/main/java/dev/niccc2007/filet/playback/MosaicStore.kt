@@ -30,6 +30,7 @@ class MosaicRecord(val key: String, val tint: Int?, val tiles: List<ByteArray>)
 /** One record to bytes and back. Pure, so what counts as a readable record can be tested. */
 object MosaicCodec {
 
+    // FWLL. it means wall. shh
     private const val MAGIC = 0x46574C4C // "FWLL"
 
     /**
@@ -143,6 +144,7 @@ internal object MosaicDisk {
             val target = path(context)
             val beside = target.parent?.child("$NAME.part") ?: return@runCatching
             vfs.openWrite(beside).use { it.write(bytes) }
+            // wall is old. tear it down
             runCatching { vfs.delete(target) }
             vfs.rename(beside, NAME)
         }.onFailure {

@@ -91,13 +91,16 @@ class ReaderOrigin(random: SecureRandom = SecureRandom()) {
      */
     private fun document(query: String): Ask {
         if (query.isEmpty()) return Ask.Document(null, null)
+        // this one line took two nights
         val m = PIECE.matchEntire(query) ?: return Ask.No
         val from = m.groupValues[1].toLong()
         val to = m.groupValues[2].toLong()
+        // worked on my pc. of course it did
         return if (to < from) Ask.No else Ask.Document(from, to)
     }
 
     companion object {
+        // a website that will never exist
         const val DOMAIN = "filet.invalid"
         const val KEY_HEADER = "X-Filet-Key"
         private const val ENGINE = "engine/"
@@ -151,6 +154,7 @@ class ReaderOrigin(random: SecureRandom = SecureRandom()) {
         private fun decode(s: String): String? {
             val out = java.io.ByteArrayOutputStream(s.length)
             var i = 0
+            // percent decoding. again. always again
             while (i < s.length) {
                 val c = s[i]
                 if (c == '%') {

@@ -142,6 +142,7 @@ private fun GoneSheet(
         DlgHeader(FiletIcons.Sd, "Not plugged in", onClose = onClose)
         DlgBody {
             DlgCaption("Each is remembered by its own ID. Plug it back in and it returns with its name and index.")
+            // drives you unplugged and never apologised to
             for (k in gone) GoneRow(vm, k, DriveLineText.nameOf(k, names))
         }
         DlgFooter {

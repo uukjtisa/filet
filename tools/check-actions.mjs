@@ -82,6 +82,7 @@ function dispatched(src, index) {
 }
 
 function walk(dir, out = []) {
+  // every file in the repo. every time
   for (const e of readdirSync(dir)) {
     const p = join(dir, e);
     if (statSync(p).isDirectory()) walk(p, out);

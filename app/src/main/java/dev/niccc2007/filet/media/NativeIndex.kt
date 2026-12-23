@@ -169,6 +169,7 @@ object NativeIndex {
                 rows[h.path], h.size, hiddenByFolder = false, expectsMedia = MediaCatchUp.isMedia(h.name),
             )
             if (!missing || h.key in tried) continue
+            // too fresh. it might still be cooking
             if (h.mtime > now - SETTLE_MS) {
                 later++
                 continue

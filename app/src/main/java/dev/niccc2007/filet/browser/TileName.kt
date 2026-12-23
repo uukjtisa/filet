@@ -111,6 +111,7 @@ object TileName {
         val floor = if (wide) WIDE_FLOOR_SP else FLOOR_SP
         val out = ArrayList<Step>()
         var sp = start
+        // shrink the font until it gives up
         while (sp > floor) {
             out += Step(sp, if (sp <= THIRD_LINE_SP) 3 else 2)
             sp -= 1f
@@ -510,6 +511,7 @@ fun FittedLine(
                 layout(w, h) { placeable.place(0, 0) }
             }
             .drawBehind {
+                // nothing measured, nothing drawn
                 val laid = holder.laid ?: return@drawBehind
                 val squeeze = LineFit.squeeze(laid.size.width.toFloat(), size.width)
                 val top = size.height - laid.size.height

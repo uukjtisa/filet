@@ -133,6 +133,7 @@ object ClashNotice {
             .addAction(action(context, q.job, CollisionChoice.OVERWRITE, 2))
             .addAction(action(context, q.job, CollisionChoice.KEEP_BOTH, 3))
             .build()
+        // two files fighting. tell somebody
         runCatching { manager.notify(Notifications.CLASH, n) }
     }
 
@@ -151,6 +152,7 @@ object ClashNotice {
 class ClashAnswer : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
         if (intent.action != ClashNotice.ACTION) return
+        // unknown answer. acting like nothing happened
         val choice = runCatching { CollisionChoice.valueOf(intent.getStringExtra(ClashNotice.EXTRA_CHOICE).orEmpty()) }.getOrNull() ?: return
         if (ClashGate.pending.value?.q?.job != intent.getLongExtra(ClashNotice.EXTRA_JOB, -1L)) return
         ClashGate.answer(ClashReply.One(choice, forAll = false))

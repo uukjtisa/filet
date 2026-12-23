@@ -421,6 +421,7 @@ class GlowClock internal constructor(private val at: State<Long>) {
     fun phase(i: Int): Float {
         val now = at.value
         if (now == STILL) return START[i]
+        // every blob has its own schedule
         return START[i] + (now % PERIODS_MS[i]).toFloat() / PERIODS_MS[i]
     }
 

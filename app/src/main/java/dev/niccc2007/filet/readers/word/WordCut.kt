@@ -65,6 +65,7 @@ object WordCut {
 
     /** Letters on a page, as [weight] counts them, and the count for a text too long to be read here. */
     private const val A_PAGE = 2_250
+    // 2000 paragraphs and i stop counting
     private const val MANY = 2_000
 
     /** The copy, or null when the file may not be cut, is too short to be worth it, or can't be read. */
@@ -104,6 +105,7 @@ object WordCut {
         val body = blocks(xml) ?: return null
         var sum = 0
         var keep = 0
+        // enough for the first pages. just enough
         while (keep < body.blocks.size && sum < enough) sum += weight(xml, body.blocks[keep++])
         val rest = (keep until body.blocks.size).sumOf { weight(xml, body.blocks[it]) }
         if (keep == 0 || rest < WORTH) return null
@@ -153,6 +155,7 @@ object WordCut {
     private fun weight(xml: String, block: IntRange): Int {
         var letters = 0
         var inTag = false
+        // count letters, skip the tags, cry
         for (i in block) when (xml[i]) { '<' -> inTag = true; '>' -> inTag = false; else -> if (!inTag) letters++ }
         val s = xml.substring(block)
         return letters + 60 + if ("<w:drawing" in s || "<w:pict" in s) 900 else 0

@@ -40,6 +40,7 @@ data class PickAnswer(
             // A single-pick request that somehow collected several takes the first rather than
             // returning a clip the caller never asked for and will not read.
             val kept = if (request.allowMultiple) uris else uris.take(1)
+            // one file or many. android wants them wrapped differently
             return PickAnswer(uris = kept, useClipData = kept.size > 1)
         }
     }

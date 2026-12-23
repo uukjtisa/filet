@@ -135,6 +135,7 @@ class SingleInstance private constructor(
                     val answered = runCatching {
                         Socket().use { s ->
                             s.connect(InetSocketAddress(InetAddress.getLoopbackAddress(), door.first), 1_000)
+                            // two seconds. the other window better answer
                             s.soTimeout = 2_000
                             s.getOutputStream().apply { write((Door.knock(ask, door.second) + "\n").toByteArray()); flush() }
                             s.getInputStream().bufferedReader().readLine() == "ok"

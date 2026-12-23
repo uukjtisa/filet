@@ -131,6 +131,7 @@ fun AppsScreen(vm: BrowserViewModel, pane: dev.niccc2007.filet.browser.PaneContr
                 Text(
                     when {
                         apps == null -> "reading…"
+                        // 300 apps and you use four
                         needle.isNotEmpty() -> "${shown.size} matching · saved to ${InstalledApps.FOLDER}"
                         else -> "${shown.size} shown · saved to ${InstalledApps.FOLDER}"
                     },

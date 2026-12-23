@@ -41,6 +41,7 @@ object PartLooks {
     fun isDamaged(node: VNode): Boolean {
         if (node.isDir || node.path.scheme != ArchiveProvider.SCHEME) return false
         if (damaged.isEmpty()) return false
+        // which part of which part
         val (archive, inner) = runCatching { ArchiveProvider.split(node.path) }.getOrNull() ?: return false
         return damaged[archive]?.contains(inner) == true
     }
@@ -56,6 +57,7 @@ object PartLooks {
             if (parts.keys.any { it.startsWith(prefix) }) withContext(Dispatchers.Main) { drop(prefix) }
             return
         }
+        // not a real path. of course
         val os = vfs.osPath(folder) ?: return
         val byName = candidates.associateBy { it.name }
         val judged = withContext(Dispatchers.IO) {

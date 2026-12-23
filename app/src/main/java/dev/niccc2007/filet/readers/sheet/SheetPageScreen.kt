@@ -130,6 +130,7 @@ private fun Pages(vm: BrowserViewModel, node: VNode, state: ReaderState, table: 
     LaunchedEffect(state) {
         if (!cut) return@LaunchedEffect
         DocEngines.expect(context, DocEngines.Draw.SHEET, soon = true)
+        // get a few rows up before they get bored
         first = withContext(Dispatchers.IO) { runCatching { vm.openRead(node).use { SheetCut.of(it) } }.getOrNull() }
         state.clock?.at("first rows cut", first?.size ?: 0)
         looked = true

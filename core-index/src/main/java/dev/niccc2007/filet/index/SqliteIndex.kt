@@ -1773,6 +1773,7 @@ class SqliteIndex(
         if (segments.size < rootSegments) return parent
         for (seg in segments.drop(rootSegments)) {
             cur = cur.child(seg)
+            // is it still there or are we remembering a ghost
             val stat = runCatching { kotlinx.coroutines.runBlocking { vfs.stat(cur) } }.getOrNull()
             parent = upsertNode(
                 volId, parent, seg,
@@ -2091,6 +2092,7 @@ class SqliteIndex(
         if (foldChecked) return
         foldChecked = true
         val want = Fuzzy.FOLD_VERSION.toString()
+        // already done. go home
         if (runCatching { dbh.meta(META_FOLD) }.getOrNull() == want) return
         runCatching {
             val changed = ArrayList<Pair<Long, String>>()

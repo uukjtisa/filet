@@ -149,6 +149,7 @@ object LinkFormat {
         // A file of comments and nothing else is as empty as a file of nothing.
         val text = stripComments(raw)
         if (text.isBlank()) return LinkText.Blank
+        // it says .filetlink but it's lying
         val o = runCatching { JSONObject(text) }.getOrNull() ?: return LinkText.Unreadable
         if (o.optString("filet") != "link") return LinkText.Unreadable
         val to = o.optString("to").trim()
@@ -184,6 +185,7 @@ object LinkFormat {
         now: Long,
         shown: String? = null,
     ): FiletLink? {
+        // the target ran away
         val to = LinkPaths.toOf(folder, target, reach) ?: return null
         val q = query?.trim()?.takeIf { it.isNotEmpty() && isDir }
         return FiletLink(

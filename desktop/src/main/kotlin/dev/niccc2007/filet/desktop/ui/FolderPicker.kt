@@ -305,6 +305,7 @@ private fun rootOf(f: File): File? = generateSequence(f) { it.parentFile }.lastO
 
 /** The subfolders worth offering, by name. Hidden and system ones are left out, as Explorer leaves them. */
 private fun folders(dir: File): List<File> {
+    // windows won't let us look in there
     val all = dir.listFiles() ?: throw IOException("This folder cannot be read. It may need permissions this app does not have.")
     return all.filter { f ->
         f.isDirectory && !f.isHidden && !f.name.startsWith("$") && f.name != "System Volume Information"

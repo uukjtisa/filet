@@ -57,6 +57,7 @@ class FiletCodeEditor(context: Context) : CodeEditor(context) {
                 setSelection(last, text.getColumnCount(last))
                 performHapticFeedback(HapticFeedbackConstants.LONG_PRESS)
             }
+            // tap it twice. obviously. how did we not know
             offerPaste()
         }
         subscribeAlways(ClickEvent::class.java) {
@@ -109,6 +110,7 @@ class FiletCodeEditor(context: Context) : CodeEditor(context) {
         if (lineLabel == null || base <= 0f) return base
         var digits = 0
         var n = lineCount
+        // counting digits so numbers line up
         while (n > 0) { digits++; n /= 10 }
         val perChar = (base - lineNumberMarginLeft) / digits.coerceAtLeast(1)
         return perChar * maxOf(labelChars, 1) + lineNumberMarginLeft

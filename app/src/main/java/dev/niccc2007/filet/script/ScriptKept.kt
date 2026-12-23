@@ -127,6 +127,7 @@ internal class ScriptKept(private val files: KeptFiles?, script: String) {
     companion object {
         /** The most one script keeps: a list of a few thousand names, and no database. */
         const val CAP = 256 * 1024
+        // 200 letters is a long name for a key
         const val KEY_CAP = 200
 
         /** [script]'s name hashed: 32 hex digits, so any name is a safe file name and no name reaches out. */
@@ -135,6 +136,7 @@ internal class ScriptKept(private val files: KeptFiles?, script: String) {
 
         /** What [script] kept, gone: for a script that is deleted. */
         fun forget(files: KeptFiles, script: String) {
+            // script's gone. its memories too
             runCatching { files.delete(idOf(script)) }
         }
     }

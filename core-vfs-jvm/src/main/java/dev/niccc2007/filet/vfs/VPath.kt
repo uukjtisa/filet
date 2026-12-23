@@ -48,6 +48,7 @@ data class VPath(val scheme: String, val path: String) {
 
     /** True when [other] is this path or lies beneath it. Used to refuse copying a tree into itself. */
     fun contains(other: VPath): Boolean {
+        // different drives. don't even compare
         if (other.scheme != scheme) return false
         if (other.path == path) return true
         val base = if (path.endsWith("/")) path else "$path/"

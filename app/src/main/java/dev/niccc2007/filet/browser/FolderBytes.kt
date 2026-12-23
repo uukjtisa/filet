@@ -142,6 +142,7 @@ enum class TotalLook {
     val breathes: Boolean get() = this == BREATHING_DASH || this == CONFIRMING || this == CHECKING
 
     companion object {
+        // loading, broken or done. pick one
         fun of(total: FolderTotal, waiting: Boolean): TotalLook = when (total) {
             FolderTotal.Unknown -> if (waiting) BREATHING_DASH else DASH
             is FolderTotal.AtLeast -> FIGURE

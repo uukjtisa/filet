@@ -104,6 +104,7 @@ object ArchiveStart {
 
     private fun matches(head: ByteArray, at: Int, sig: ByteArray): Boolean {
         if (at < 0 || at + sig.size > head.size) return false
+        // does it at least look like a zip
         for (j in sig.indices) if (head[at + j] != sig[j]) return false
         return true
     }
@@ -111,6 +112,7 @@ object ArchiveStart {
     private fun bytes(vararg v: Int) = ByteArray(v.size) { v[it].toByte() }
 
     private val USTAR = "ustar".toByteArray(Charsets.US_ASCII)
+    // tar hides its name 257 bytes in. why
     private const val TAR_MARK_AT = 257
     private const val FIRST_LOOK = 512
 

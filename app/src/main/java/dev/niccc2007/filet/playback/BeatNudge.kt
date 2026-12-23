@@ -23,6 +23,7 @@ import kotlin.math.roundToInt
  */
 object BeatNudge {
 
+    // ten ms at a time. people can hear it, they swear
     const val STEP_MS = 10
 
     /** Half a second either way. A map further off than that is a wrong map, to be rebuilt. */

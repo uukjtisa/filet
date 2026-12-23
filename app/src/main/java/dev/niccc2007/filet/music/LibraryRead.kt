@@ -383,6 +383,7 @@ class Settle(private val scope: CoroutineScope, private val now: () -> Long, pri
     fun poke(settleMs: Long) {
         val t = now()
         if (since < 0) since = t
+        // they keep adding songs. wait a bit
         val wait = minOf(settleMs, (since + CEILING_MS - t).coerceAtLeast(0L))
         job?.cancel()
         job = scope.launch {
@@ -398,6 +399,7 @@ class Settle(private val scope: CoroutineScope, private val now: () -> Long, pri
     }
 
     companion object {
+        // ten seconds max, then we read it anyway
         const val CEILING_MS = 10_000L
     }
 }

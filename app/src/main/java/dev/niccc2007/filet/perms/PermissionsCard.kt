@@ -70,6 +70,7 @@ fun PermissionsCard(say: (String) -> Unit, modifier: Modifier = Modifier) {
         )
         Spacer(Modifier.height(10.dp))
 
+        // all the things we beg for
         for (entry in shown) {
             if (entry.kind == Perms.Kind.ELEVATED) {
                 ElevatedRow(entry)

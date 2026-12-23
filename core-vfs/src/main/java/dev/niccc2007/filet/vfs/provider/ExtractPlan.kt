@@ -133,6 +133,7 @@ object ExtractPlanner {
     fun redundantParents(paths: List<String>): List<String> {
         val out = mutableListOf<String>()
         var current = paths.map { it.trim('/') }.filter { it.isNotEmpty() }.distinct()
+        // peel off the folders nobody needed
         while (true) {
             if (current.isEmpty()) break
             val heads = current.mapTo(HashSet()) { it.substringBefore('/') }

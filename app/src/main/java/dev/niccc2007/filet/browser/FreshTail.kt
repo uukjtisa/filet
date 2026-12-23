@@ -63,6 +63,7 @@ data class FreshTail(
         val held = order.toHashSet()
         val tail = ArrayList<VNode>(order.size)
         val body = ArrayList<VNode>(sorted.size)
+        // new kids go to the back
         for (node in sorted) {
             if (node.path in held) tail.add(node) else body.add(node)
         }
@@ -70,6 +71,7 @@ data class FreshTail(
         // Arrival order, not listing order: the tail is a queue of things that happened, and
         // sorting it would reintroduce the jump for everything after the first arrival.
         val rank = order.withIndex().associate { (i, p) -> p to i }
+        // unknown ones at the end. forever
         tail.sortBy { rank[it.path] ?: Int.MAX_VALUE }
         body.addAll(tail)
         return body

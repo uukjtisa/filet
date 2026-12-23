@@ -59,6 +59,7 @@ fun ExportSheet(
         DlgBody {
             DlgCaption("Choose what to export.")
             Spacer(Modifier.height(10.dp))
+            // tick what you want to keep
             for (section in Section.entries) {
                 val n = counts[section] ?: 0
                 // A section with nothing in it is offered GREYED rather than hidden, so its

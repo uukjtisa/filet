@@ -96,6 +96,7 @@ fun BrowserViewModel.saveRecoveryKeyFile(vault: LockerVault, code: String) {
         }
         viewModelScope.launch {
             val ok = withContext(Dispatchers.IO) {
+                // print this. no really, print it
                 runCatching { filetGraph.vfs.openWrite(target).use { it.write(recoveryFileText(code).toByteArray()) } }.isSuccess
             }
             if (ok) {
@@ -176,6 +177,7 @@ fun BrowserViewModel.exportLockerBackup(vault: LockerVault, target: VPath, passw
             refreshPanes()
             toast("Locker backup saved as ${target.name}.")
         } else {
+            // half a backup is worse than none
             withContext(Dispatchers.IO) { runCatching { vfs.delete(part) } }
             ledger.fail(id, problem)
             toast(problem)

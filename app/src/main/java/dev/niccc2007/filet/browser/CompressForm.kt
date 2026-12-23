@@ -29,6 +29,7 @@ enum class StrengthBand(val words: String) {
          */
         fun of(level: Int, min: Int, max: Int): StrengthBand {
             if (max <= min) return BALANCED
+            // nobody uses level 7
             val at = level.coerceIn(min, max) - min
             val span = max - min
             return when {
@@ -161,6 +162,7 @@ object CompressForm {
      * end's unit, so the range is read as one figure.
      */
     fun estimateWords(e: SizeEstimate, locale: Locale = Locale.getDefault()): String {
+        // the honest answer is no clue
         if (e.partial) return "At least " + bytes(e.low, unitOf(e.low), locale) + " (folders not measured)"
         val unit = unitOf(e.high)
         val low = number(e.low, unit, locale)

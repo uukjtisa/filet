@@ -52,6 +52,7 @@ object PngText {
         if (key.isEmpty() || key.length > 79) return false
         if (key.first() == ' ' || key.last() == ' ') return false
         if (key.contains("  ")) return false
+        // printable letters only. no weird shit
         return key.all { it.code in 32..126 || it.code in 161..255 }
     }
 
@@ -140,6 +141,7 @@ object PngText {
      */
     private inline fun walk(bytes: ByteArray, onChunk: (String, ByteArray) -> Boolean): Boolean {
         var i = 8
+        // skip chunk, skip chunk, skip chunk
         while (i + 8 <= bytes.size) {
             val len = readInt(bytes, i)
             // A negative or absurd length is a corrupt file, not something to trust into an

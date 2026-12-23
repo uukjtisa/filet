@@ -43,6 +43,7 @@ object Failure {
         val seen = Collections.newSetFromMap(IdentityHashMap<Throwable, Boolean>())
         val out = ArrayList<Link>()
         var at: Throwable? = t
+        // causes of causes of causes
         while (at != null && out.size < DEPTH && seen.add(at)) {
             out += Link(typeName(at), at.message?.takeIf { it.isNotBlank() }, site(at))
             at = at.cause
@@ -52,6 +53,7 @@ object Failure {
 
     /** The deepest cause reachable, which is where the failure actually began. */
     fun root(t: Throwable): Throwable {
+        // exceptions can loop. who allowed that
         val seen = Collections.newSetFromMap(IdentityHashMap<Throwable, Boolean>())
         var at = t
         while (seen.add(at) && seen.size < DEPTH) at = at.cause ?: break

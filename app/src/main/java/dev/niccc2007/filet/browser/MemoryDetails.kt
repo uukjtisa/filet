@@ -67,6 +67,7 @@ fun MemoryFacts(node: VNode) {
     var loaded by remember(node.path) { mutableStateOf(false) }
 
     LaunchedEffect(node.path) {
+        // when did we first meet, file
         memory = runCatching { graph.index.memoryOf(node.path) }.getOrNull()
         val os = runCatching { graph.vfs.osPath(node.path) }.getOrNull()
         if (os != null) {

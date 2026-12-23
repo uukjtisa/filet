@@ -112,6 +112,7 @@ object ElevatedInstall {
         } catch (e: Exception) {
             return failed(record, label, e.message ?: "the install failed")
         } finally {
+            // sweep the floor before leaving
             runCatching { client.exec(listOf("rm", "-rf", dir)) }
         }
     }
@@ -134,6 +135,7 @@ object PmWords {
 
     /** "INSTALL_FAILED_VERSION_DOWNGRADE" out of "Failure [INSTALL_FAILED_VERSION_DOWNGRADE: …]", in words where known. */
     fun failure(out: String): String? {
+        // install failed because of words in capitals
         val code = Regex("""Failure \[([A-Z_]+)""").find(out)?.groupValues?.get(1) ?: return null
         return when (code) {
             "INSTALL_FAILED_VERSION_DOWNGRADE" -> NEWER

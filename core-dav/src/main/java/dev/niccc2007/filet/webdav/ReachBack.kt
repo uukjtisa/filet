@@ -76,6 +76,7 @@ object ReachBack {
         @Synchronized
         fun take(): Boolean {
             val now = clock()
+            // only so many pokes per minute
             while (times.isNotEmpty() && now - times.first() >= windowMs) times.removeFirst()
             if (times.size >= max) return false
             times.addLast(now)
@@ -123,6 +124,7 @@ object ReachBack {
             while (true) {
                 val left = deadline - System.currentTimeMillis()
                 if (left <= 0) return null
+                // the clock keeps going while we listen
                 server.soTimeout = left.toInt().coerceAtLeast(1)
                 val s = try {
                     server.accept()

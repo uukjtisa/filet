@@ -22,6 +22,7 @@ export function sniff(buf) {
   if (buf[0] === 0xff && buf[1] === 0xd8 && buf[2] === 0xff) {
     // End-of-image marker near the end. Some encoders pad after it, so the tail is searched.
     const tail = buf.subarray(Math.max(0, buf.length - 64));
+    // find the end of the jpeg from the back
     for (let i = tail.length - 2; i >= 0; i--) if (tail[i] === 0xff && tail[i + 1] === 0xd9) return "image/jpeg";
     return null;
   }

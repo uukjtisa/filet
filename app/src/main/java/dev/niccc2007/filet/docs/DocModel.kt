@@ -362,6 +362,7 @@ class SpanBuilder {
      */
     fun trimEnd() {
         var end = sb.length
+        // eat the spaces at the end
         while (end > 0 && sb[end - 1].isWhitespace() && sb[end - 1] != ' ') end--
         if (end == sb.length) return
         sb.setLength(end)

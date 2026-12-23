@@ -56,6 +56,7 @@ class ShortcutRouterActivity : ComponentActivity() {
                 (fileId > 0 && it.fileId == fileId) || (fileId <= 0 && fallback != null && it.id == "path:$fallback")
             }
             val node = if (record != null) shortcutFile(graph, record) else {
+                // the shortcut knows a path. or it did
                 val pinned = fallback?.let { runCatching { VPath.parse(it) }.getOrNull() }
                 dev.niccc2007.filet.identity.IdentityRules.locate(
                     last = listOfNotNull(pinned),
@@ -70,6 +71,7 @@ class ShortcutRouterActivity : ComponentActivity() {
             // Found means the filesystem agreed: every step of the lookup looks before it answers,
             // the same verify-before-display rule the search results obey.
             if (node == null) {
+                // it's gone. don't look at me
                 fail(fileId, "Filet can't find that file. It may have been deleted.")
                 return@launch
             }

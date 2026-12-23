@@ -47,6 +47,7 @@ object Address {
             if (colon <= 0) return null
             authority.substring(0, colon) to authority.substring(colon + 1)
         }
+        // port number or poetry
         val port = portText.toIntOrNull()?.takeIf { it in 1..65535 } ?: return null
         if (!path.startsWith("/a/")) return null
         val code = path.removePrefix("/a/")

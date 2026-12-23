@@ -111,6 +111,7 @@ class RealDriveTest {
         File(drive, "b.txt").appendText(".")
         assertEquals("ag!!n more.", File(dir, "b.txt").readText())
         for (i in 0 until 600) File(dir, "n$i").writeText("")
+        // 6 seconds for windows to notice a drive
         Thread.sleep(6_000)
         assertEquals(601, drive.list()!!.size)
     }

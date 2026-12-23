@@ -61,6 +61,7 @@ object SmbPlace {
         val b = StringBuilder()
         var at = t
         var steps = 0
+        // smb errors are wrapped like onions
         while (at != null && steps++ < 8) {
             b.append(at.javaClass.simpleName).append(' ').append(at.message.orEmpty()).append('\n')
             if (at.cause === at) break

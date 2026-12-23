@@ -50,6 +50,7 @@ internal fun ReachSheet(
             val (phone, shares, system) = ReachSheetModel.sections(drives)
             if (phone.isNotEmpty()) {
                 DlgSection("On this phone")
+                // tick tick tick
                 for (d in phone) DlgTick(d.key in ticked, d.label) { toggle(d.key) }
             }
             if (shares.isNotEmpty()) {
@@ -109,6 +110,7 @@ internal object ReachSheetModel {
             drives.filter { it.system },
         )
 
+    // grammar for one file. grammar for two. ugh
     fun confirmLabel(n: Int): String = when (n) {
         0 -> "Search"
         1 -> "Search 1 drive"

@@ -92,6 +92,7 @@ class DavLocks(private val now: () -> Long = System::currentTimeMillis) {
     fun count(): Int = held.keys.count { isLocked(it) }
 
     companion object {
+        // sixteen letters. all you need
         private const val HEX = "0123456789abcdef"
 
         /** The longest lock this will hand out, whatever was asked for. */
@@ -136,6 +137,7 @@ class DavLocks(private val now: () -> Long = System::currentTimeMillis) {
                 if (p.startsWith("Second-", ignoreCase = true)) {
                     val n = p.substring(7).toIntOrNull() ?: continue
                     if (n <= 0) continue
+                    // you can't lock a file for a year
                     return n.coerceAtMost(MAX_TIMEOUT_SECONDS)
                 }
             }

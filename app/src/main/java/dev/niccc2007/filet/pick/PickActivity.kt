@@ -256,6 +256,7 @@ class PickActivity : ComponentActivity() {
     /** The asking app's name, for the bar. Its package if it has no readable label. */
     private fun callerLabel(): String? {
         val pkg = callingPackage ?: referrerPackage() ?: return null
+        // look up the name of whoever wants the file
         return runCatching {
             val pm = packageManager
             pm.getApplicationLabel(pm.getApplicationInfo(pkg, 0)).toString()

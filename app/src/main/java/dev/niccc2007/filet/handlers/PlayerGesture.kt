@@ -143,6 +143,7 @@ object PlayerGesture {
      *   noticed as "it never quite reaches the top".
      */
     fun levelAfter(startLevel: Float, dyPx: Float, heightPx: Float, sweep: Float = SWEEP): Float {
+        // no height, no volume. math
         if (heightPx <= 0f || sweep <= 0f) return startLevel.coerceIn(0f, 1f)
         val moved = -dyPx / (heightPx * sweep)
         return (startLevel + moved).coerceIn(0f, 1f)
@@ -156,6 +157,7 @@ object PlayerGesture {
      */
     fun volumeSteps(level: Float, maxSteps: Int): Int {
         if (maxSteps <= 0) return 0
+        // the phone has 15 volume steps. fifteen
         return (level.coerceIn(0f, 1f) * maxSteps).roundToInt().coerceIn(0, maxSteps)
     }
 

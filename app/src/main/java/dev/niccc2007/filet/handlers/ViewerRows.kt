@@ -111,6 +111,7 @@ data class ViewerRows(val quick: List<SelectionAction>, val thisFile: SelectionA
             inViewer: Boolean = true,
         ): ViewerRows {
             val byId = all.associateBy { it.id }
+            // unsaved work. you don't get to delete it yet
             fun guarded(a: SelectionAction) = if (unsaved && a.id in LOSES_EDITS) a.copy(blocked = SAVE_FIRST) else a
             val quick = (QUICK + kind.kindRows.take(2))
                 .filter { it !in skip }

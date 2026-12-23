@@ -24,6 +24,7 @@ object FramePick {
     fun detail(luma: IntArray): Double {
         if (luma.isEmpty()) return 0.0
         val mean = luma.average()
+        // boring frames have no variance
         return sqrt(luma.sumOf { (it - mean) * (it - mean) } / luma.size)
     }
 
@@ -37,6 +38,7 @@ object FramePick {
     fun <T : Any> best(frames: Sequence<T>, luma: (T) -> IntArray): T? {
         var kept: T? = null
         var most = -1.0
+        // find the frame that isn't black. please
         for (f in frames) {
             val l = luma(f)
             if (!isBlank(l)) return f

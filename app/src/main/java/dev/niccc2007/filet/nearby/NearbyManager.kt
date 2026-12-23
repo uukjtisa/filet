@@ -280,6 +280,7 @@ class NearbyManager(
         if (server.isRunning() || !LocalNetwork.allowed(context)) return
         scope.launch(Dispatchers.IO) {
             val port = listener.open()
+            // tell the network we exist
             val announced = port > 0 && !server.isRunning() && runCatching { discovery.advertise(port) }.isSuccess
             ShareTrace.line { "door open: port=$port announced=$announced" }
         }
@@ -312,6 +313,7 @@ class NearbyManager(
         val files = org.json.JSONArray()
         for (t in f.tokens) {
             val e = shared.byToken(t) ?: continue
+            // still sharing a file that doesn't exist. cute
             val node = runCatching { vfs.stat(e.path) }.getOrNull() ?: continue
             files.put(org.json.JSONObject().put("name", e.alias).put("size", node.size).put("dir", node.isDir))
         }

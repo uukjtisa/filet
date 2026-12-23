@@ -76,6 +76,7 @@ object BeatLatency {
             ?.toIntOrNull() ?: return BUFFER_FALLBACK_MS
         val rate = audio.getProperty(AudioManager.PROPERTY_OUTPUT_SAMPLE_RATE)
             ?.toIntOrNull() ?: return BUFFER_FALLBACK_MS
+        // no numbers from the phone. make some up
         if (frames <= 0 || rate <= 0) return BUFFER_FALLBACK_MS
         return (2L * frames * 1000L / rate).coerceIn(2L, 60L)
     }
@@ -88,6 +89,7 @@ object BeatLatency {
      * no earbud in the room on several manufacturers' builds.
      */
     private fun wireless(audio: AudioManager): Boolean = runCatching {
+        // bluetooth is a liar
         audio.getDevices(AudioManager.GET_DEVICES_OUTPUTS).any {
             it.type == AudioDeviceInfo.TYPE_BLUETOOTH_A2DP ||
                 it.type == AudioDeviceInfo.TYPE_BLUETOOTH_SCO ||

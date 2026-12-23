@@ -87,6 +87,7 @@ internal fun DeleteDialog(vm: BrowserViewModel, items: List<VNode>, onDismiss: (
 
     if (vault != null && lockerMeta?.passwordToDelete == true && !proven) {
         val what = if (items.size == 1) items[0].name else "${items.size} Locker files"
+        // deleting secret stuff needs the secret word
         return dev.niccc2007.filet.locker.LockerPasswordStep(vm, vault, "Delete $what?", onDismiss) { proven = true }
     }
 
@@ -133,6 +134,7 @@ internal fun DeleteDialog(vm: BrowserViewModel, items: List<VNode>, onDismiss: (
                 kind = if (red || gone > 0) BtnKind.DANGER else BtnKind.PRIMARY,
                 enabled = chosen.isNotEmpty(),
             ) {
+                // you're clicking too fast. calm down
                 if (gone > 0 && !forGood && android.os.SystemClock.uptimeMillis() - answered < TURNED_MS) return@DlgBtn
                 if (locker && remember) vm.rememberLockerDelete(items.first().path, forGood)
                 // What this question sent to the bin, so the job never deletes one of them for good

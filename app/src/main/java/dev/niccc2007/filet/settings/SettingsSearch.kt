@@ -118,6 +118,7 @@ internal object SettingsSearch {
         val hits = index.filter { e ->
             TextMatch.matches(query, e.title, e.text, e.key, e.section, WORDS[e.key])
         }
+        // exact names first. i'm not a monster
         return hits.sortedBy { if (TextMatch.matches(query, it.title)) 0 else 1 }
     }
 

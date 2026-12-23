@@ -237,6 +237,7 @@ class MdnsBeacon(
         val all = live.values.toList()
         live.clear()
         val done = worker.submit { all.forEach { runCatching { mdns.get().unregisterService(it) } } }
+        // give the network a moment to say it heard us
         runCatching { done.get(timeoutMs, java.util.concurrent.TimeUnit.MILLISECONDS) }
     }
 }

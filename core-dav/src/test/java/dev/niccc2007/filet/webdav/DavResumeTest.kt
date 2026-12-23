@@ -30,6 +30,7 @@ class DavResumeTest {
 
     @Test
     fun `a range that does not add up is refused, never guessed at`() {
+        // math doesn't add up. good. it shouldn't
         assertNull(DavResume.startOf("bytes 400-999/1000", 599))   // body length disagrees
         assertNull(DavResume.startOf("bytes 400-998/1000", 599))   // does not run to the end
         assertNull(DavResume.startOf("bytes 400-999/*", 600))      // unknown total

@@ -133,6 +133,7 @@ private fun SplitSheet(vm: BrowserViewModel, s: ArchiveSheet.Split) {
     val dir = remember(s.into) { vm.osPathOf(s.into) }
     val plan by produceState<SplitTools.SplitPlan?>(null, partBytes, dir, delete) {
         value = if (partBytes == null || dir == null) null else withContext(Dispatchers.IO) {
+            // cut it up and label the pieces
             runCatching { PartPaths.plan(s.source, s.set, partBytes, dir, delete) }.getOrNull()
         }
     }
@@ -245,6 +246,7 @@ object SplitWords {
     /** "Stays split at 300 MB a part. Copies of the old parts sent elsewhere will not fit the new ones." */
     fun rebuildLine(partBytes: Long?): String {
         val at = partBytes?.let { "Stays split at ${humanSize(it)} a part." } ?: "Stays split the way it is."
+        // we warned you. in writing
         return "$at Copies of the old parts sent elsewhere will not fit the new ones."
     }
 
@@ -267,6 +269,7 @@ object SplitWords {
         val n = name.trim()
         return when {
             n.isEmpty() -> "The archive needs a name."
+            // naming a file dot dot. come on
             n.contains('/') || n == "." || n == ".." -> "A name can't be . or .. or hold a /."
             taken(n + suffix) -> "${n + suffix} is already there."
             else -> null

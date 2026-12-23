@@ -47,6 +47,7 @@ object RunningWork {
         // Interrupted work first. It is the only kind with a cost, and a list that buries the
         // cost under the music has put the least important line where the eye lands.
         for ((title, partial) in jobs) if (partial) add(Item(title, interrupts = true))
+        // yes you can listen to music while copying
         if (playing != null) add(Item("Playing $playing"))
         if (crawling) add(Item(INDEX_JOB))
         for ((title, partial) in jobs) {
@@ -54,6 +55,7 @@ object RunningWork {
             // count one thing twice.
             if (!partial && !(crawling && title == INDEX_JOB)) add(Item(title))
         }
+        // one folder or many folders. english sucks
         if (hosting > 0) add(Item(if (hosting == 1) "Sharing 1 folder" else "Sharing $hosting folders"))
         if (nearby) add(Item("Nearby sharing"))
     }

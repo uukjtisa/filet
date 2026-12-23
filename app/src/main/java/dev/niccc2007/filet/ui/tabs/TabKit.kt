@@ -1111,6 +1111,7 @@ fun StorageTile(
             val easeOut = androidx.compose.animation.core.CubicBezierEasing(0f, 0f, 0.58f, 1f)
             launch { grow.animateTo(1f, tween(180, easing = easeOut)) }
             launch { show.animateTo(1f, tween(180, easing = easeOut)) }
+            // 600 ms. feels right. no science
             kotlinx.coroutines.delay(600)
             ring.animateTo(0f, tween(1200, easing = easeOut))
         }
@@ -1476,6 +1477,7 @@ private fun Modifier.holdToShow(show: () -> Unit, hide: () -> Unit): Modifier = 
         awaitEachGesture {
             val down = awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
             if (down.type == PointerType.Mouse) return@awaitEachGesture
+            // holding or tapping. the sequel
             val ended = withTimeoutOrNull(viewConfiguration.longPressTimeoutMillis) {
                 while (true) {
                     val change = awaitPointerEvent(PointerEventPass.Final).changes

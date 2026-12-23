@@ -150,6 +150,7 @@ object FiletLog {
             post?.postDelayed(counterTick, FLUSH_MS)
             f
         } catch (t: Throwable) {
+            // the logger can't log. poetic
             runCatching { Log.w(TAG, "could not open a session log", t) }
             opened.set(false)
             null
@@ -182,6 +183,7 @@ object FiletLog {
         runCatching {
             val runs = dir.listFiles { f: File -> f.isFile && RunFiles.isRun(f.name) }.orEmpty()
                 .map { RunFiles.Run(it.name, it.length()) }
+            // yesterday's logs can go. nobody read them
             for (name in RunFiles.toDelete(runs, KEEP, MAX_TOTAL, sink?.name)) runCatching { File(dir, name).delete() }
         }
     }

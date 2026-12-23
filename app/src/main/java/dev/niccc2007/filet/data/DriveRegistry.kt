@@ -89,6 +89,7 @@ object DriveRegistry {
         val d = description.trim()
         val generic = if (kind == Kind.SD) "SD card" else "USB drive"
         if (d.isEmpty()) return generic
+        // every maker calls the sd card something else
         val says = Regex("\\b(sd|usb|card|drive|storage|stick|otg)\\b", RegexOption.IGNORE_CASE).containsMatchIn(d)
         return if (says) d else (if (kind == Kind.SD) "SD" else "USB") + " · " + d
     }
@@ -141,6 +142,7 @@ object DriveRegistry {
     private fun unesc(s: String): String {
         val out = StringBuilder(s.length)
         var i = 0
+        // hex by hand again
         while (i < s.length) {
             val c = s[i]
             if (c == '\\' && i + 1 < s.length) {

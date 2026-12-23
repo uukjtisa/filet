@@ -540,5 +540,6 @@ internal object LightText {
     /** Far past any screen, and inside what `Constraints` holds next to an unbounded height. */
     const val BOUNDED_LIMIT = 1 shl 16
 
+    // 256 is a nice number. no other reason
     private const val CACHE = 256
 }

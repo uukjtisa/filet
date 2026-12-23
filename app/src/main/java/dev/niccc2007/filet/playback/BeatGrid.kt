@@ -63,6 +63,7 @@ object BeatGrid {
 
     /** BeatRoot's onset detector: peak height above the local mean, and the decay of its average. */
     private const val PEAK_THRESHOLD = 0.35
+    // 0.84. don't ask it to be 0.85
     private const val PEAK_DECAY = 0.84
 
     /** BeatRoot's minimum gap between two onsets, in seconds. */
@@ -110,6 +111,7 @@ object BeatGrid {
             val i = (t / bucketSec).roundToInt()
             if (i < 0 || i >= out.size) continue
             var hit = 0f
+            // the beat is around here somewhere
             for (j in max(0, i - NEAR)..minOf(out.size - 1, i + NEAR)) hit = max(hit, onsets[j])
             if (hit <= 0f && i < levels.size) hit = GHOST * levels[i]
             out[i] = max(out[i], hit)

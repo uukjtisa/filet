@@ -228,6 +228,7 @@ class HomeFeed(private val context: Context, private val scope: CoroutineScope) 
                 // The DATABASE's date for the order in use, never a corrected one: this decides
                 // what the next query asks for, and the query knows only the column.
                 val oldest = _all.value.lastOrNull()?.let { NewFilesPaging.dbTime(it, loadedBy) } ?: return@withLock
+                // we have enough past. stop digging
                 if (oldest <= dayStartMs || exhausted) return@withLock
                 val at = NewFilesPaging.nextOffset(_all.value.size, exhausted, MAX_HELD)
                 if (at == null) {
@@ -313,6 +314,7 @@ class HomeFeed(private val context: Context, private val scope: CoroutineScope) 
     private suspend fun corrected(items: List<FeedItem>): List<FeedItem> {
         if (loadedBy != HistorySort.DATE_ADDED) return items
         val lookup = firstSeenLookup ?: return items
+        // where did all this come from
         val seen = runCatching { lookup(items.map { it.node.path }) }.getOrDefault(emptyMap())
         if (seen.isEmpty()) return items
         return items.map { NewFilesPaging.remember(it, seen[it.node.path]) }

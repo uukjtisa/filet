@@ -119,6 +119,7 @@ object UpdateNotifier {
             ?.let { if (it.length > 240) dev.niccc2007.filet.text.Clusters.take(it, 237) + "…" else it }
 
     private fun canPost(context: Context): Boolean {
+        // before android 13 nobody had to ask
         if (android.os.Build.VERSION.SDK_INT < 33) return true
         return ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) ==
             PackageManager.PERMISSION_GRANTED

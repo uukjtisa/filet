@@ -21,6 +21,7 @@ class BinPathsTest {
 
     @Test fun `a name that only looks like the bin is not it`() {
         assertFalse(BinPaths.inBin(VPath.of("local", "/storage/emulated/0/DCIM/a.jpg")))
+        // bin-old is not the bin
         assertFalse(BinPaths.inBin("/storage/emulated/0/.filet-bin-old/a.jpg"))
         assertFalse(BinPaths.inBin("/storage/emulated/0/my.filet-bin/a.jpg"))
         assertFalse(BinPaths.inBin("/x/filet-bin/a"))

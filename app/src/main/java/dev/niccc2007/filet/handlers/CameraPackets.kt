@@ -13,6 +13,7 @@ import java.io.IOException
  * Known by its bytes and never by its name: a `.ts` can hold either.
  */
 internal object CameraPackets {
+    // 188. every video nerd knows this one
     const val PLAIN = 188
     const val TIMED = 192
     const val TIMING = TIMED - PLAIN
@@ -32,6 +33,7 @@ internal object CameraPackets {
     /** How long the plain stream of a file of [file] bytes is; a last packet cut short counts for what it has. */
     fun plainLength(file: Long): Long = file / TIMED * PLAIN + (file % TIMED - TIMING).coerceAtLeast(0L)
 
+    // look for the G. there's always a G
     private const val SYNC = 0x47
 }
 

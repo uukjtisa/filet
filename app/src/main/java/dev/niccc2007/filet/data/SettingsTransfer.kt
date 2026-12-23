@@ -296,6 +296,7 @@ object SettingsTransfer {
     /** How many entries in a stored JSON array of `{path: ...}` will not travel. */
     fun unportableCount(storedJson: String?): Int {
         val raw = storedJson ?: return 0
+        // importing a file from who knows where
         return runCatching {
             val arr = JSONArray(raw)
             (0 until arr.length()).count { i ->
@@ -398,6 +399,7 @@ object SettingsTransfer {
      * replaces a setup is the kind of thing somebody only notices a week later.
      */
     fun read(text: String): Reading {
+        // not json. shocking
         val root = runCatching { JSONObject(text) }.getOrNull()
             ?: return Reading.Refused("This is not a Filet settings file.")
         if (root.optString("format") != MAGIC) {

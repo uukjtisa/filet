@@ -64,6 +64,7 @@ enum class DetailPart(val id: String, val label: String, val note: String) {
     }
 
     companion object {
+        // unknown part. pretend you saw nothing
         fun byId(id: String): DetailPart? = entries.firstOrNull { it.id == id }
     }
 }
@@ -167,6 +168,7 @@ object RowDetails {
     fun moved(parts: List<DetailPart>, from: Int, to: Int): List<DetailPart> {
         if (from !in parts.indices || to !in parts.indices || from == to) return parts
         val list = parts.toMutableList()
+        // column shuffling, a sport
         list.add(to, list.removeAt(from))
         return list
     }

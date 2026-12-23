@@ -61,6 +61,7 @@ class NativeSweep(
 
     init {
         scope.launch(Dispatchers.IO) {
+            // wake up and drain
             for (k in kick) runCatching { drain() }
         }
     }
@@ -144,6 +145,7 @@ class NativeSweep(
         }
         if (recheck.isNotEmpty()) {
             scope.launch {
+                // wait for it to settle, then wait more
                 delay(NativeIndex.SETTLE_MS + 2_000)
                 after(recheck, again = false)
             }

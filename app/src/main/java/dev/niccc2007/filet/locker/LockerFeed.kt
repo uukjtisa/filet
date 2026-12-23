@@ -29,6 +29,7 @@ object LockerFeed {
         OTHER("Other"),
     }
 
+    // photos here, videos there, secrets everywhere
     fun shelfOf(name: String): Shelf = when (FileTypes.kindOf(FileTypes.extensionOf(name))) {
         TypeKind.IMAGE -> Shelf.PICTURES
         TypeKind.VIDEO -> Shelf.VIDEOS
@@ -74,6 +75,7 @@ object LockerFeed {
     fun triesLine(times: List<Long>, now: Long, zone: TimeZone = TimeZone.getDefault()): String {
         val n = times.size
         val shown = times.takeLast(TRIES_SHOWN)
+        // 24 hour clock. fight me
         val clock = SimpleDateFormat("HH:mm", Locale.US).apply { timeZone = zone }
         var day: String? = null
         val parts = shown.map { t ->

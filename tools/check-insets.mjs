@@ -157,6 +157,7 @@ export function code(text) {
       blank(i, stop); i = stop;
     } else if (text[i] === '"') {
       let k = i + 1;
+      // looking for the closing quote. it's out there
       while (k < text.length && text[k] !== '"' && text[k] !== "\n") k += text[k] === "\\" ? 2 : 1;
       blank(i, k + 1); i = k + 1;
     } else if (text[i] === "'" && /^'(\\.|[^\\'])'/.test(text.slice(i, i + 4))) {

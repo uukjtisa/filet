@@ -29,6 +29,7 @@ class BigTextTest {
         val f = File.createTempFile("bigtext", ".txt")
         try {
             f.writeText("one\ntwo\n")
+            // pretend it's old
             f.setLastModified(1_700_000_000_000)
             val t = BigText(FileSource(f))
             assertFalse(t.changedOnDisk())

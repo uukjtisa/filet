@@ -31,6 +31,7 @@ class TrackPcmRateTest {
         // THE chipmunk, as arithmetic: half as many samples as the label claims means the
         // audio plays twice as fast, which is one octave up.
         val count = 180 * 11_025
+        // the file lies about its own speed
         assertEquals(11_025, TrackPcm.trueRate(count, 22_050, 180_000L))
         // And the other direction, which would drag rather than chirp.
         assertEquals(44_100, TrackPcm.trueRate(180 * 44_100, 22_050, 180_000L))

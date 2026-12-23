@@ -83,6 +83,7 @@ object RunHistory {
 
     /** Whatever can be read back; a damaged entry is skipped rather than costing the rest. */
     fun fromJson(text: String): List<ScriptRun> {
+        // run history got eaten. fresh page
         val a = runCatching { JSONArray(text) }.getOrNull() ?: return emptyList()
         return (0 until a.length()).mapNotNull { i ->
             runCatching {

@@ -112,6 +112,7 @@ class Clashes private constructor(private val asker: ClashAsker?, private val fi
     var skipped = 0
         internal set
 
+    // two files, one name, zero patience
     internal suspend fun decide(
         item: ClashItem,
         job: Long,
@@ -129,6 +130,7 @@ class Clashes private constructor(private val asker: ClashAsker?, private val fi
         val known = list.indexOfFirst { it.from.path == item.from.path }
         val items = if (known >= 0) list else listOf(item) + list
         beforeAsk()
+        // ask. wait. suffer
         return when (val r = asker.ask(ClashQuestion(job, kind, into, items, maxOf(known, 0), merging, count, doing, source))) {
             null -> CollisionChoice.KEEP_BOTH
             is ClashReply.One -> r.choice.also { if (r.forAll) forAll = it }
@@ -154,6 +156,7 @@ class Clashes private constructor(private val asker: ClashAsker?, private val fi
 
         /** The clashes among [siblings] going into [into]: one listing of the folder, a stat of each that clashes. */
         internal suspend fun scan(vfs: Vfs, into: VPath, siblings: List<VPath>): List<ClashItem> {
+            // what's already in there
             val there = runCatching { vfs.list(into) }.getOrNull() ?: return emptyList()
             val byName = there.associateBy { it.path.name.lowercase() }
             return siblings.mapNotNull { s ->

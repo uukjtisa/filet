@@ -21,6 +21,7 @@ object PickName {
             n.isEmpty() -> "Type a name for the file."
             '/' in n || '\\' in n -> "A name cannot contain a slash."
             n.any { it.code < 0x20 } -> "A name cannot contain a control character."
+            // no, you can't call it dot
             n == "." || n == ".." -> "That name is taken by the folder itself."
             n.toByteArray(Charsets.UTF_8).size > MAX_BYTES -> "That name is too long."
             else -> null
@@ -43,6 +44,7 @@ object PickName {
         val typed = if (dot > 0) n.substring(dot + 1).lowercase() else ""
         return when {
             typed in sameKind(ext) -> n
+            // you typed jpg, the app wants png. the app wins
             FileTypes.isPicture(typed) -> n.substring(0, dot) + "." + ext
             else -> "$n.$ext"
         }
