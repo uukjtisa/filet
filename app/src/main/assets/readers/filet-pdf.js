@@ -2,7 +2,7 @@
 // never seen, and is only started once somebody holds a word or searches. Places are shares of a page as it is
 // shown, turned and cropped, so they fit the picture of it at any size.
 import { getDocument, GlobalWorkerOptions, OPS, PDFDataRangeTransport, Util } from './pdfjs/legacy/build/pdf.min.mjs'
-import { MOST, wordAt } from './filet-pick.js'
+import { chooser } from './filet-runs.js'
 import { cut, page, part, say, saySoon, stamp } from './filet-page.js'
 
 GlobalWorkerOptions.workerSrc = './pdfjs/legacy/build/pdf.worker.min.mjs'
@@ -26,7 +26,7 @@ page(async options => {
   const how = { password: options.password || undefined, cMapUrl: './pdfjs/cmaps/', cMapPacked: true, rangeChunkSize: RUN, disableAutoFetch: true, disableStream: true, isEvalSupported: false, enableXfa: false, disableFontFace: true, useSystemFonts: false, useWorkerFetch: false, useWasm: false, isOffscreenCanvasSupported: false, isImageDecoderSupported: false, maxImageSize: 1, verbosity: 0 }, task = getDocument({ ...source, ...how })
   let doc = null, gone = false
   // said once, and nothing more is asked of it
-  const give = e => { if (gone) return; gone = true; pages.clear(); sel = null; try { task.destroy() } catch { } say('failed', { why: e?.name === 'PasswordException' ? 'password' : 'engine', detail: String(e?.message ?? e).slice(0, 180), whole: true }) }
+  const give = e => { if (gone) return; gone = true; pages.clear(); pick.drop(false); try { task.destroy() } catch { } say('failed', { why: e?.name === 'PasswordException' ? 'password' : 'engine', detail: String(e?.message ?? e).slice(0, 180), whole: true }) }
 
   // ---- a page's words
 
@@ -50,7 +50,7 @@ page(async options => {
     return all.flatMap(l => { l.text = l.map(r => r.text).join(''); let from = 0; for (const r of l) { r.line = l; r.from = from; from += r.text.length } return l })
   }
 
-  const pages = new Map(); let sel = null
+  const pages = new Map()
   /** Each run of letters: where it begins on its line, which way it goes, how far, and how high it stands over that line and hangs under it. */
   const read = async i => {
     const p = await doc.getPage(i + 1), v = p.getViewport({ scale: 1 }), c = await p.getTextContent(), k = Math.hypot(v.transform[0], v.transform[1]) || 1, runs = []
@@ -68,7 +68,7 @@ page(async options => {
     p.cleanup(); return fonts
   }
   const exact = async i => { const o = await get(i); if (o.fine === undefined) o.fine = within(widths(i), READS).then(f => { o.runs.forEach(r => { r.at = null; r.own = f.get(r.name) }) }, e => { if (e.late) give(e) }); await o.fine; return o }
-  const get = i => { let p = pages.get(i); if (!p) { p = within(read(i), READS); pages.set(i, p); p.then(o => { p.done = o }, e => { pages.delete(i); if (e.late) give(e) }); if (pages.size > 60) for (const k of pages.keys()) { if (k !== i && !(sel && k >= Math.min(sel.a[0], sel.b[0]) && k <= Math.max(sel.a[0], sel.b[0]))) { pages.delete(k); break } } } return p }
+  const get = i => { let p = pages.get(i); if (!p) { p = within(read(i), READS); pages.set(i, p); p.then(o => { p.done = o }, e => { pages.delete(i); if (e.late) give(e) }); if (pages.size > 60) for (const k of pages.keys()) { const e = pick.ends; if (k !== i && !(e && k >= e[0][0] && k <= e[1][0])) { pages.delete(k); break } } } return p }
 
   /**
    * How far into a run letter [n] begins. The PDF says how wide the run is and how wide its letters are; what is left
@@ -79,12 +79,6 @@ page(async options => {
       if (!known) { pen.font = r.font; all = 0; for (let k = 0; k < t.length; k++) { w[k] = pen.measureText(t.slice(0, k + 1)).width - all; all += w[k] } }
       const left = r.wide - all, even = known && gaps && left > -all * .1, k = even ? 1 : r.wide / (all || 1); let x = 0; r.at = [0]; for (let q = 0; q < t.length; q++) { x += w[q] * k + (even && t[q] === ' ' ? left / gaps : 0); r.at.push(x) } }
     return r.at[n] }
-  const box = (o, r, f, t) => { let a = into(r, f), b = into(r, t); if (r.rtl) [a, b] = [r.wide - b, r.wide - a]; const xs = [], ys = []; for (const u of [a, b]) for (const v of [r.over, -r.under]) { xs.push(r.x + r.dx * u + r.dy * v); ys.push(r.y + r.dy * u - r.dx * v) } return [Math.min(...xs) / o.W, Math.min(...ys) / o.H, Math.max(...xs) / o.W, Math.max(...ys) / o.H] }
-  /** The letter nearest a spot, and how far off its run is, in heights of a line. */
-  const near = (o, x, y) => { const px = x * o.W, py = y * o.H; let best = 1e9, at = null
-    o.runs.forEach((r, n) => { if (!r.text.trim()) return; const u = (px - r.x) * r.dx + (py - r.y) * r.dy, v = (px - r.x) * r.dy - (py - r.y) * r.dx, d = (Math.max(-u, u - r.wide, 0) + 3 * Math.max(-r.under - v, v - r.over, 0)) / r.h; if (d < best) { best = d; at = [n, u] } })
-    if (!at) return null; const r = o.runs[at[0]], u = r.rtl ? r.wide - at[1] : at[1]; let a = 0, b = r.text.length; while (a < b) { const m = a + b >> 1; (into(r, m) + into(r, m + 1)) / 2 < u ? a = m + 1 : b = m } return { d: best, run: at[0], n: a } }
-
   /**
    * Whether a page has a picture on it, without decoding any. Pictures are refused here, which leaves only the place
    * they were put at; a reader told to stop at the first thing refused gets less far on such a page than this one.
@@ -96,32 +90,18 @@ page(async options => {
     return all.length > less.length && all.includes(OPS.transform) && !all.includes(OPS.showText)
   })(), READS).catch(() => false)
 
-  // ---- selecting. An end is a page, a run and a letter.
+  // ---- selecting. What is copied is as the PDF lays it out: its lines stay lines.
 
-  const after = (a, b) => a[0] - b[0] || a[1] - b[1] || a[2] - b[2], ends = () => after(sel.a, sel.b) <= 0 ? [sel.a, sel.b] : [sel.b, sel.a]
-  const span = (i, a, b) => { const o = pages.get(i)?.done, out = []; if (!o) return out; for (let n = i === a[0] ? a[1] : 0; n <= (i === b[0] ? b[1] : o.runs.length - 1); n++) { const r = o.runs[n], f = i === a[0] && n === a[1] ? a[2] : 0, t = i === b[0] && n === b[1] ? b[2] : r.text.length; if (t > f) out.push([r, f, t]) } return out }
-  /** One box for each line, rather than one for each scrap of it. */
-  const lines = (i, a, b) => { const o = pages.get(i)?.done, out = []; for (const [r, f, t] of span(i, a, b)) { if (!r.text.slice(f, t).trim()) continue; const q = box(o, r, f, t), l = out.at(-1), flat = Math.abs(r.dy) < .01, high = q[3] - q[1]; if (l && flat && Math.abs(l[1] - q[1]) < high * .4 && Math.abs(l[3] - q[3]) < high * .4 && Math.max(q[0] - l[2], l[0] - q[2]) * o.W < r.h * 1.5) { l[0] = Math.min(l[0], q[0]); l[1] = Math.min(l[1], q[1]); l[2] = Math.max(l[2], q[2]); l[3] = Math.max(l[3], q[3]) } else out.push(q) } return out }
   const num = v => +clamp(v, 0, 1).toFixed(5)
   const spots = (what, a, b, more = {}) => {
-    const rects = []; for (let i = a[0]; i <= b[0]; i++) for (const q of lines(i, a, b)) if (rects.length < SPOTS) rects.push([i, ...q.map(num)])
-    const [oa, ob] = [pages.get(a[0])?.done, pages.get(b[0])?.done], ra = oa?.runs[a[1]], rb = ob?.runs[b[1]]; if (!ra || !rb) return
-    // an end stands at the foot of its line, before the first letter and after the last
-    const foot = (o, r, n) => { const u = r.rtl ? r.wide - into(r, n) : into(r, n); return [num((r.x + r.dx * u - r.dy * r.under) / o.W), num((r.y + r.dy * u + r.dx * r.under) / o.H), num((r.over + r.under) / o.H)] }
-    saySoon('spots', { what, rects, a: [a[0], ...foot(oa, ra, a[2])], b: [b[0], ...foot(ob, rb, b[2])], back: ra.rtl, ...more }, 40)
+    const rects = []; for (let i = a[0]; i <= b[0]; i++) for (const q of pick.lines(i, a, b)) if (rects.length < SPOTS) rects.push([i, ...q.map(num)])
+    const [fa, fb] = [pick.foot(a), pick.foot(b)]; if (!fa || !fb) return
+    saySoon('spots', { what, rects, a: [a[0], ...fa.map(num)], b: [b[0], ...fb.map(num)], back: pages.get(a[0]).done.runs[a[1]].rtl, ...more }, 40)
   }
-  const drop = tell => { if (sel && tell !== false) saySoon('spots', { what: 'pick' }, 40); sel = null }
-  const showPick = swapped => { if (sel) spots('pick', ...ends(), { swapped: !!swapped }) }
-  /** What is selected, as the PDF lays it out: its lines stay lines. */
-  const taken = () => { if (!sel) return ''; const [a, b] = ends(); let s = ''; for (let i = a[0]; i <= b[0] && s.length < MOST; i++) { for (const [r, f, t] of span(i, a, b)) s += r.text.slice(f, t) + (r.end && t === r.text.length ? '\n' : ''); if (i < b[0] && !s.endsWith('\n')) s += '\n' } return s.replace(/[ \t]+\n/g, '\n').trim().slice(0, MOST) }
-
-  // the finger is ahead of the reading: only where it is now matters
-  let want = null, busy = false
-  const reach = async (end, x, y, done, i) => { want = [end, x, y, done, i]; if (busy) return; busy = true
-    try { while (want && sel && !gone) { const [end, x, y, done, i] = want; want = null; if (!sel.still) { const [a, b] = ends(); sel.still = end ? a : b; sel.end = end }
-      const from = Math.min(sel.still[0], i), to = Math.max(sel.still[0], i); if (to - from < 200) { for (let k = from; k <= to; k++) await get(k); await exact(from); await exact(to) }
-      const o = pages.get(i)?.done, n = o && sel && near(o, x, y); if (n && after([i, n.run, n.n], sel.still)) { sel.a = sel.still; sel.b = [i, n.run, n.n] }
-      if (!sel) break; const ahead = after(sel.still, sel.a === sel.still ? sel.b : sel.a) < 0; if (done) { sel.still = null; showPick() } else showPick(ahead !== sel.end) } } catch { /* a page that can't be read is passed over */ } finally { busy = false } }
+  const pick = chooser({
+    held: i => pages.get(i)?.done, exact: (i, rough) => rough ? get(i) : exact(i), into, between: (p, r, turned) => p.end || turned ? '\n' : '',
+    show: (a, b, swapped) => a ? spots('pick', a, b, { swapped }) : saySoon('spots', { what: 'pick' }, 40),
+  })
 
   // ---- finding
 
@@ -135,13 +115,10 @@ page(async options => {
   stamp('parsed'); say('shown', { pages: doc.numPages })
 
   return {
-    hold: async (x, y, i) => { drop(); if (gone || !(i >= 0 && i < doc.numPages)) return; let o; try { o = await exact(i) } catch { return say('spots', { what: 'none', page: i, unread: true }) }
+    hold: async (x, y, i) => { pick.drop(); if (gone || !(i >= 0 && i < doc.numPages)) return; let o; try { o = await exact(i) } catch { return say('spots', { what: 'none', page: i, unread: true }) }
       if (!o.words) return say('spots', { what: 'none', page: i, scan: await scanned(i) })
-      const n = near(o, x, y); if (!n || n.d > 1.2) return; // a word may be painted in pieces, down to its letters
-      const r = o.runs[n.run], w = wordAt(r.line.text, r.from + n.n); if (!w) return; const spot = (at, last) => { const q = r.line.find(q => last ? at > q.from && at <= q.from + q.text.length : at >= q.from && at < q.from + q.text.length); return [i, o.runs.indexOf(q), at - q.from] }
-      sel = { a: spot(w[0]), b: spot(w[1], true) }; showPick() },
-    reach, unpick: () => drop(), taken,
-    all: async () => { const i = sel ? ends()[0][0] : 0, o = await exact(i).catch(() => null); if (!o?.runs.length) return; sel = { a: [i, 0, 0], b: [i, o.runs.length - 1, o.runs.at(-1).text.length] }; showPick() },
+      return pick.hold(x, y, i) },
+    reach: pick.reach, unpick: () => pick.drop(), taken: pick.taken, all: () => pick.all(0),
     /** From the page being read on, then round from the first. */
     find: async (words, from = 0) => { const mine = ++looked, q = words.toLowerCase().trim(); hits = []; hit = -1; saySoon('spots', { what: 'find' }, 40); if (!q || gone) return found()
       const per = [], total = doc.numPages, begin = clamp(from, 0, total - 1); let n = 0
@@ -150,6 +127,6 @@ page(async options => {
       if (mine === looked) setTimeout(() => found(), 160) },
     next: () => { if (hits.length) { hit = (hit + 1) % hits.length; seeHit() } }, previous: () => { if (hits.length) { hit = (hit - 1 + hits.length) % hits.length; seeHit() } },
     close: () => { gone = true; pages.clear(); task.destroy(); strict?.destroy() },
-    ...(options.check ? { check: async i => { const o = await exact(i); return o.runs.map(r => ({ text: r.text, box: box(o, r, 0, r.text.length), words: [...r.text.matchAll(/\S+/g)].map(m => [m[0], ...box(o, r, m.index, m.index + m[0].length)]) })) } } : {}),
+    ...(options.check ? { check: async i => { const o = await exact(i); return o.runs.map(r => ({ text: r.text, box: pick.box(o, r, 0, r.text.length), words: [...r.text.matchAll(/\S+/g)].map(m => [m[0], ...pick.box(o, r, m.index, m.index + m[0].length)]) })) } } : {}),
   }
 })
