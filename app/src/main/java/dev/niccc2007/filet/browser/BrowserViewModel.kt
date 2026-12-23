@@ -8388,6 +8388,14 @@ class BrowserViewModel(private val graph: FiletGraph) : ViewModel() {
         }
     }
 
+    /** The page a row's work belongs to, in the pane its row was pressed in. */
+    fun openJobPage(page: dev.niccc2007.filet.jobs.JobPage, pane: PaneController) = when (page) {
+        dev.niccc2007.filet.jobs.JobPage.CLEAN_UP -> {
+            openTab(TabTarget.MUSIC, pane)
+            dev.niccc2007.filet.music.MusicAsks.ask(pane.id, dev.niccc2007.filet.music.MusicAsks.Ask.CLEAN_UP)
+        }
+    }
+
     /**
      * Why this can't be installed from where it is, or null when it can. An APK is streamed, so it
      * installs from anywhere: a Locker, a zip, a share. A bundle's pieces are reached by seeking.
@@ -10498,26 +10506,34 @@ class BrowserViewModel(private val graph: FiletGraph) : ViewModel() {
     }
 
     /**
-     * Drop the entries whose files are gone from this device.
+     * Drop the entries whose files are gone, Favourites included, with an Undo.
      *
-     * Only the ones `PlaylistHealth.removable` vouches for - a path on a share that did not
-     * answer is left alone, because "deleted" and "the server is off" look identical from here
-     * and only one of them is worth editing somebody's playlist over.
+     * By itself only the ones `PlaylistHealth.removable` vouches for: on a share that did not
+     * answer, "deleted" and "the server is off" look identical from here. [remote] takes those
+     * too, once a question that names them has been answered.
      */
-    fun prunePlaylistMissing(id: String) {
+    fun prunePlaylistMissing(id: String, remote: Boolean = false) {
         val list = graph.playlists.get(id) ?: return
         val gone = _missingTracks.value
         val drop = list.tracks.filter {
             it.toString() in gone &&
-                dev.niccc2007.filet.playback.PlaylistHealth.removable(it.toString())
+                (remote || dev.niccc2007.filet.playback.PlaylistHealth.removable(it.toString()))
         }
         if (drop.isEmpty()) {
             toast("Nothing to clean up here.")
             return
         }
-        for (p in drop) graph.playlists.remove(id, p)
-        _missingTracks.value = _missingTracks.value - drop.map { it.toString() }.toSet()
-        toast(if (drop.size == 1) "Removed 1 missing track." else "Removed ${drop.size} missing tracks.")
+        val marks = drop.map { it.toString() }.toSet()
+        graph.playlists.setTracks(id, list.tracks - drop.toSet())
+        _missingTracks.value = _missingTracks.value - marks
+        messages.say(
+            if (drop.size == 1) "Removed 1 missing track" else "Removed ${drop.size} missing tracks",
+            undo = {
+                val now = graph.playlists.get(id)?.tracks.orEmpty()
+                graph.playlists.setTracks(id, dev.niccc2007.filet.playback.PlaylistHealth.putBack(list.tracks, drop, now))
+                _missingTracks.value = _missingTracks.value + marks
+            },
+        )
     }
 
     /**

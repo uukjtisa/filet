@@ -3,6 +3,9 @@ package dev.niccc2007.filet.jobs
 import dev.niccc2007.filet.ui.Labels
 import kotlin.math.abs
 
+/** A page of Filet's that work belongs to, for its row to lead back to. */
+enum class JobPage { CLEAN_UP }
+
 /** One thing an Activity row offers. The label is what the button says. */
 enum class JobAction(val label: String) {
     /** Where a running job lives, again: an app job's dialogue, an APK step's APK screen. */
@@ -13,6 +16,9 @@ enum class JobAction(val label: String) {
 
     /** The file the work made, in whatever opens it. */
     OPEN("Open"),
+
+    /** The page of Filet's the work belongs to ([Job.page]), while it runs and after. */
+    OPEN_PAGE("Open"),
 
     /** The folder the work made, opened. "Open" for a folder read as opening a file. */
     OPEN_FOLDER("Open folder"),
@@ -85,6 +91,7 @@ object JobActions {
 
     /** Everything [job] offers now, in the order the buttons stand. */
     fun of(job: Job): List<JobAction> = buildList {
+        if (job.page != null) add(JobAction.OPEN_PAGE)
         if (job.running) {
             if (job.kind == JobKind.APP || job.detail == dev.niccc2007.filet.ops.Clashes.ASKING) add(JobAction.SHOW)
             else if (job.kind == JobKind.APK && job.from.isNotEmpty()) add(JobAction.SHOW)
@@ -94,7 +101,8 @@ object JobActions {
         }
         if (job.kind == JobKind.CHECK && job.state == JobState.DONE) add(JobAction.REPORT)
         if (job.app.isNotEmpty() && job.state == JobState.DONE) add(JobAction.OPEN_APP)
-        if (job.opened.isNotEmpty()) addAll(results(job))
+        // Two buttons reading Open would leave it to luck which is which.
+        if (job.opened.isNotEmpty()) addAll(results(job).filter { job.page == null || it != JobAction.OPEN })
         if (job.canRunAgain) {
             val retry = job.state == JobState.FAILED || job.state == JobState.CANCELLED
             add(if (retry) JobAction.RETRY else JobAction.RUN_AGAIN)

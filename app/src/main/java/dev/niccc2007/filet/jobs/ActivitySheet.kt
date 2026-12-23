@@ -91,6 +91,8 @@ class ActivityActions(
     val show: ((Job) -> Unit)? = null,
     /** The app a finished job left installed, opened. */
     val openApp: ((String) -> Unit)? = null,
+    /** The page of Filet's the work belongs to. */
+    val openPage: ((JobPage) -> Unit)? = null,
 )
 
 /**
@@ -463,12 +465,13 @@ private fun perform(job: Job, action: JobAction, ledger: JobLedger, actions: Act
         JobAction.REPORT -> actions.report?.invoke(job)
         JobAction.SHOW -> actions.show?.invoke(job)
         JobAction.OPEN_APP -> actions.openApp?.invoke(job.app)
+        JobAction.OPEN_PAGE -> job.page?.let { actions.openPage?.invoke(it) }
     }
 }
 
 private fun iconOf(action: JobAction): ImageVector = when (action) {
     JobAction.SHOW_IN_FOLDER, JobAction.OPEN_FOLDER -> FiletIcons.FolderOpen
-    JobAction.OPEN, JobAction.OPEN_APP, JobAction.SHOW -> FiletIcons.Open
+    JobAction.OPEN, JobAction.OPEN_PAGE, JobAction.OPEN_APP, JobAction.SHOW -> FiletIcons.Open
     JobAction.PAUSE -> FiletIcons.Pause
     JobAction.RESUME -> FiletIcons.Play
     JobAction.STOP -> FiletIcons.Close

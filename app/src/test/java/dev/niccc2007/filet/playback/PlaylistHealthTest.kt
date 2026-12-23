@@ -78,4 +78,14 @@ class PlaylistHealthTest {
         assertFalse(PlaylistHealth.removable("/storage/emulated/0/x.mp3"))
         assertFalse(PlaylistHealth.removable(""))
     }
+
+    @Test
+    fun `undo puts the missing songs back where they stood, round what was changed since`() {
+        val before = listOf("a", "gone", "b", "gone2", "c")
+        val dropped = listOf("gone", "gone2")
+        assertEquals(before, PlaylistHealth.putBack(before, dropped, listOf("a", "b", "c")))
+        assertEquals(listOf("gone", "new", "b", "gone2", "a"), PlaylistHealth.putBack(listOf("gone", "b", "gone2", "a"), dropped, listOf("new", "b", "a")))
+        assertEquals("one hearted again meanwhile is not there twice", listOf("gone", "a"), PlaylistHealth.putBack(listOf("a", "gone"), listOf("gone"), listOf("gone", "a")))
+        assertEquals(dropped, PlaylistHealth.putBack(dropped, dropped, emptyList()))
+    }
 }

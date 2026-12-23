@@ -439,6 +439,35 @@ fun MusicScreen(vm: BrowserViewModel, pane: PaneController) {
 }
 
 /**
+ * Missing songs, some of them on a network drive or in an archive that may only be out of reach now:
+ * those are named, and go only when they are asked for by their own button.
+ */
+@Composable
+private fun MissingDialog(here: List<VPath>, away: List<VPath>, onRemove: (away: Boolean) -> Unit, onDismiss: () -> Unit) {
+    Dlg(onDismiss = onDismiss) {
+        DlgHeader(
+            icon = FiletIcons.Warn,
+            title = "Remove missing tracks?",
+            sub = plural(here.size + away.size, "track", "tracks"),
+            onClose = onDismiss,
+        )
+        DlgBody {
+            DlgCaption("Filet couldn't reach these. If their drive is only turned off, they come back with it.")
+            for (p in away.take(NAMED)) DlgCaption(p.name)
+            if (away.size > NAMED) DlgCaption("and ${away.size - NAMED} more")
+        }
+        DlgFooter {
+            DlgBtn("Cancel", onClick = onDismiss)
+            if (here.isNotEmpty()) DlgBtn("Only from phone") { onRemove(false) }
+            DlgBtn("Remove all", kind = BtnKind.PRIMARY) { onRemove(true) }
+        }
+    }
+}
+
+/** How many songs the question names before it counts the rest. */
+private const val NAMED = 6
+
+/**
  * A track a search result asked for: bring it into view in its whole list, mark it, play it.
  * [tick] is fresh per ask, so asking for the same track twice marks it twice.
  */
@@ -1196,6 +1225,17 @@ private fun PlaylistDetail(
         list.tracks.count { it.toString() in missing && PlaylistHealth.removable(it.toString()) }
     }
 
+    var askingGone by remember(list.id) { mutableStateOf(false) }
+    if (askingGone) {
+        val gone = list.tracks.filter { it.toString() in missing }
+        MissingDialog(
+            here = gone.filter { PlaylistHealth.removable(it.toString()) },
+            away = gone.filterNot { PlaylistHealth.removable(it.toString()) },
+            onRemove = { away -> askingGone = false; vm.prunePlaylistMissing(list.id, remote = away) },
+            onDismiss = { askingGone = false },
+        )
+    }
+
     // Selecting several tracks at once, to file them somewhere else in one go.
     //
     // Held by path string rather than by index, for the same reason playing is: the list under
@@ -1448,16 +1488,15 @@ private fun PlaylistDetail(
                         color = colors.fg3,
                         modifier = Modifier.weight(1f),
                     )
-                    // Only when at least one of them is a file on this phone. A share that did
-                    // not answer offers nothing to clean up, and a button that would refuse is
-                    // worse than no button.
-                    if (cleanable > 0 && !list.builtIn) {
+                    // Favourites too: it was left out with the lists that can't be renamed or
+                    // deleted, and its missing songs could only be taken out one by one.
+                    if (goneHere > 0) {
                         Text(
                             "Clean up",
                             fontSize = 11.sp,
                             color = colors.accent,
                             modifier = Modifier
-                                .clickable { vm.prunePlaylistMissing(list.id) }
+                                .clickable { if (cleanable == goneHere) vm.prunePlaylistMissing(list.id) else askingGone = true }
                                 .padding(horizontal = 6.dp, vertical = 2.dp),
                         )
                     }

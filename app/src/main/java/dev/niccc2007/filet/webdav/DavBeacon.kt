@@ -339,7 +339,7 @@ class DavBeacon(private val context: Context) : DavAnnouncer {
                 // on a collision, so this test can still miss - which is why the real guard is
                 // the device id, checked after the resolve in [resolve].
                 if (isOwnAd(info.serviceName)) return
-                resolve(manager, info)
+                resolve(info)
             }
 
             override fun onServiceLost(info: NsdServiceInfo) {
@@ -348,16 +348,18 @@ class DavBeacon(private val context: Context) : DavAnnouncer {
                 // A share heard under two names (a responder's " (2)") keeps its row while the
                 // other name still announces it.
                 val lost = DavDiscovery.displayName(info.serviceName)
-                val row = rowOf.remove(lost)
-                _state.value = _state.value.copy(
-                    hosts = _state.value.hosts.filterNot { h ->
-                        when {
-                            row == null -> h.name == DavDiscovery.plainName(lost) && !rowOf.containsValue(h.key)
-                            rowOf.containsValue(row) -> false
-                            else -> h.key == row
-                        }
-                    },
-                )
+                synchronized(rowOf) {
+                    val row = rowOf.remove(lost)
+                    _state.value = _state.value.copy(
+                        hosts = _state.value.hosts.filterNot { h ->
+                            when {
+                                row == null -> h.name == DavDiscovery.plainName(lost) && !rowOf.containsValue(h.key)
+                                rowOf.containsValue(row) -> false
+                                else -> h.key == row
+                            }
+                        },
+                    )
+                }
             }
         }
         discovery = listener
@@ -374,59 +376,42 @@ class DavBeacon(private val context: Context) : DavAnnouncer {
     }
 
     /**
-     * Turn a found service into an address, retrying when the platform says "not now".
-     *
-     * A failed resolve used to be discarded without a word, and the most common failure is not
-     * about the service at all: the platform resolves one at a time, so a device announcing several
-     * shares - or a re-announcement arriving while another resolve is in flight - loses all but the
-     * first with `FAILURE_ALREADY_ACTIVE`. From outside, that is a host sitting on the network and
-     * never appearing in the list, which is the symptom that was being worked around by opening a
-     * screen and waiting.
+     * Turn a found service into an address, in the line every list shares ([NsdLookup]): only while
+     * somebody still scans, or a host would go into a list nothing is showing.
      */
-    private fun resolve(manager: NsdManager, info: NsdServiceInfo, attempt: Int = 0) {
-        @Suppress("DEPRECATION")
-        runCatching {
-            manager.resolveService(info, object : NsdManager.ResolveListener {
-                override fun onResolveFailed(i: NsdServiceInfo, code: Int) {
-                    if (attempt + 1 >= RESOLVE_TRIES) return
-                    // Backed off, and only while somebody is still scanning - a retry firing into
-                    // a stopped scan would put a host into a list nothing is showing.
-                    handler.postDelayed(
-                        { if (scanners.get() > 0) resolve(manager, info, attempt + 1) },
-                        RESOLVE_BACKOFF_MS * (attempt + 1),
-                    )
-                }
-                override fun onServiceResolved(i: NsdServiceInfo) {
-                    // The authority on "is this me", and the reason the name test above is
-                    // allowed to be imperfect: the id is minted once per install, so it is the
-                    // only field that is actually unique per device.
-                    if (attr(i, DavDiscovery.ATTR_ID) == deviceId(context)) return
-                    val address = pickAddress(i) ?: return
-                    val found = DavHost(
-                        name = DavDiscovery.displayName(i.serviceName),
-                        host = address,
-                        port = i.port,
-                        basePath = attr(i, DavDiscovery.ATTR_PATH) ?: "/",
-                        scope = attr(i, DavDiscovery.ATTR_SCOPE) ?: "",
-                        writable = attr(i, DavDiscovery.ATTR_WRITE) == "1",
-                        deviceId = attr(i, DavDiscovery.ATTR_ID).orEmpty(),
-                        shareId = attr(i, DavDiscovery.ATTR_SHARE).orEmpty(),
-                        signIn = attr(i, DavDiscovery.ATTR_SIGNIN) == "1",
-                    )
-                    // One row per share (DavDiscovery.merged), never appended. A resolver
-                    // re-announces, and a list that appends shows the same phone four times after
-                    // a minute on the network. Bug identified here: rows were keyed by address,
-                    // port and the heard name, so a share a responder had renamed ("N-DESKTOP-D:"
-                    // and "N-DESKTOP-D: (2)") was two rows, both offering the same drive.
-                    val before = _state.value.hosts
-                    val after = DavDiscovery.merged(before, found)
-                    val row = after.first { DavDiscovery.sameShare(it, found) }.key
-                    val replaced = before.filter { DavDiscovery.sameShare(it, found) }.map { it.key }.toSet()
-                    rowOf.replaceAll { _, k -> if (k in replaced) row else k }
-                    rowOf[found.name] = row
-                    _state.value = _state.value.copy(hosts = after)
-                }
-            })
+    private fun resolve(info: NsdServiceInfo) {
+        NsdLookup.of(context, "drives", info, wanted = { scanners.get() > 0 }) { i ->
+            // The authority on "is this me", and the reason the name test above is
+            // allowed to be imperfect: the id is minted once per install, so it is the
+            // only field that is actually unique per device.
+            if (attr(i, DavDiscovery.ATTR_ID) == deviceId(context)) return@of
+            val address = pickAddress(i) ?: return@of
+            val found = DavHost(
+                name = DavDiscovery.displayName(i.serviceName),
+                host = address,
+                port = i.port,
+                basePath = attr(i, DavDiscovery.ATTR_PATH) ?: "/",
+                scope = attr(i, DavDiscovery.ATTR_SCOPE) ?: "",
+                writable = attr(i, DavDiscovery.ATTR_WRITE) == "1",
+                deviceId = attr(i, DavDiscovery.ATTR_ID).orEmpty(),
+                shareId = attr(i, DavDiscovery.ATTR_SHARE).orEmpty(),
+                signIn = attr(i, DavDiscovery.ATTR_SIGNIN) == "1",
+            )
+            // One row per share (DavDiscovery.merged), never appended. A resolver
+            // re-announces, and a list that appends shows the same phone four times after
+            // a minute on the network. Bug identified here: rows were keyed by address,
+            // port and the heard name, so a share a responder had renamed ("N-DESKTOP-D:"
+            // and "N-DESKTOP-D: (2)") was two rows, both offering the same drive.
+            // A host found and one lost come on two of Android's threads.
+            synchronized(rowOf) {
+                val before = _state.value.hosts
+                val after = DavDiscovery.merged(before, found)
+                val row = after.first { DavDiscovery.sameShare(it, found) }.key
+                val replaced = before.filter { DavDiscovery.sameShare(it, found) }.map { it.key }.toSet()
+                rowOf.replaceAll { _, k -> if (k in replaced) row else k }
+                rowOf[found.name] = row
+                _state.value = _state.value.copy(hosts = after)
+            }
         }
     }
 
@@ -468,17 +453,6 @@ class DavBeacon(private val context: Context) : DavAnnouncer {
          * short enough that a host which was missed appears without anybody waiting on it.
          */
         const val HEAL_EVERY_MS = 45_000L
-
-        /**
-         * How many times a resolve is retried, and how long apart.
-         *
-         * `FAILURE_ALREADY_ACTIVE` is the common one and it is not an error about the service: the
-         * platform allows one resolve at a time, so a phone announcing three shares loses two of
-         * them. They were being dropped silently, which is a host found and never resolved - so it
-         * never reached the list and never taught a saved remote anything.
-         */
-        const val RESOLVE_TRIES = 4
-        const val RESOLVE_BACKOFF_MS = 700L
 
         // The service type, the TXT keys and the name convention are all in [DavDiscovery],
         // because a PC announces the same service through a different library and the two
