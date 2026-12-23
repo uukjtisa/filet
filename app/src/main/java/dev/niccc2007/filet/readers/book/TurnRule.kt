@@ -9,7 +9,19 @@ import kotlin.math.sin
 import kotlin.math.PI
 
 /** How a page is turned. */
-enum class Turning(val label: String) { CURL("Curl"), SLIDE("Slide"), INSTANT("Instant"), SCROLL("Scroll") }
+enum class Turning(val label: String) {
+    CURL("Curl"), SLIDE("Slide"), INSTANT("Instant"), SCROLL("Scroll");
+
+    /** The same for pages that are pictures, which don't scroll. */
+    val paged: Turning get() = if (this == SCROLL) SLIDE else this
+
+    companion object {
+        val PAGED = listOf(CURL, SLIDE, INSTANT)
+
+        /** How comics turn: as [kept] for them, and until something is, as books do at [books]. */
+        fun forComics(kept: String?, books: Turning): Turning = PAGED.firstOrNull { it.name == kept } ?: books.paged
+    }
+}
 
 /**
  * What a finger on a book means, and where a turning page is. Pure.

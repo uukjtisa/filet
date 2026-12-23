@@ -58,6 +58,13 @@ data class SelectionAction(
      * (FILET-STANDARD §4, Rows).
      */
     val checked: Boolean? = null,
+    /**
+     * A choice of colour: a small square of it where the icon would be. Read by a menu's side card
+     * and the dialogue that stands in for one ([MenuRow]); a bar draws [icon] as for any action.
+     */
+    val swatch: androidx.compose.ui.graphics.Color? = null,
+    /** A choice that is only words: no icon, and no room kept for one. For side cards, as [swatch] is. */
+    val plain: Boolean = false,
     val run: () -> Unit,
 ) {
     enum class Group { FILE, EDIT, PLACE }

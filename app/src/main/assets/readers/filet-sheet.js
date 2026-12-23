@@ -151,7 +151,7 @@ page(async options => {
   if (options.first) try { doc = await book(options, Uint8Array.from(atob(options.first), c => c.charCodeAt(0)).buffer); late = long = true } catch { /* the whole one says what is wrong with it */ }
   doc ??= await (options.plain ? plain : book)(options)
   const sheet = $('#sheet'), tops = $('#tops'), sides = $('#sides'), marks = $('#marks')
-  const s = { tab: 0, z: 0, x: 0, y: 0, cw: 0, rh: 0, excel: false, cell: null, touched: false, under: 0 }
+  const s = { tab: 0, z: 0, x: 0, y: 0, cw: 0, rh: 0, excel: !!options.whole, cell: null, touched: false, under: 0 }
   const sized = m => { const k = MARK.exec(m ?? ''); if (k) Object.assign(s, { z: clamp(+k[1], LEAST, MOST), cw: clamp(+k[2], -1, 1), rh: clamp(+k[3], -1, 1), excel: k[4] === '1', touched: true }) }
   sized(options.mark); sheet.classList.toggle('table', !!options.plain)
   const map = tiles($('#cells'), (canvas, ...range) => doc.paint(canvas, drawn, ...range))
@@ -168,7 +168,7 @@ page(async options => {
     const lr = up(least.slice(0, nR)), r = whole(slide(pour(up(m.natR.slice(0, nR).map((x, i) => m.loose?.has(i) ? least[i] : x)), lr, H, 1.9), lr, s.rh), z, s.rh ? 0 : H, lr); return [c, nR < m.rows ? [...r, ...m.natR.slice(nR)] : r]
   }
   const sum = a => a.reduce((x, y) => x + y, 0)
-  const opening = () => { if (s.excel) return percent(Math.min(1, W / Math.max(1, sum(m.natC.slice(0, m.fitC ?? m.cols))))); const least = m.loR.slice(); for (const t of m.wraps) least[t.r - 1] = Math.max(least[t.r - 1], lines(t.words, t.space, m.loC[t.c - 1] - 8) * t.line + 3); return percent(Math.floor(start(sum(m.loC.slice(0, m.fitC ?? m.cols)), sum(least.slice(0, m.fitR ?? m.rows)), W, H) * 100) / 100) }
+  const opening = () => { if (s.excel) return options.whole ? 1 : percent(Math.min(1, W / Math.max(1, sum(m.natC.slice(0, m.fitC ?? m.cols))))); const least = m.loR.slice(); for (const t of m.wraps) least[t.r - 1] = Math.max(least[t.r - 1], lines(t.words, t.space, m.loC[t.c - 1] - 8) * t.line + 3); return percent(Math.floor(start(sum(m.loC.slice(0, m.fitC ?? m.cols)), sum(least.slice(0, m.fitR ?? m.rows)), W, H) * 100) / 100) }
   const lay = () => { A = axis(C, m.restC, s.z); B = axis(R, m.restR, s.z); laid++; map.lay(A, B, m.pinC, m.pinR, W, H) }
   const hold = () => { s.x = clamp(Math.round(s.x), 0, Math.max(0, A.all - W)); s.y = clamp(Math.round(s.y), 0, Math.max(0, B.all - H + (B.all > H ? s.under : 0))) }
 
@@ -283,7 +283,7 @@ page(async options => {
   if (late) rest_().catch(e => { late = false; came(); failed(e, true) })
 
   return {
-    tab: i => { if (tabs.includes(i) && i !== s.tab) { Object.assign(s, { touched: false, cw: 0, rh: 0, excel: false }); return open(i) } },
+    tab: i => { if (tabs.includes(i) && i !== s.tab) { Object.assign(s, { touched: false, cw: 0, rh: 0, excel: !!options.whole }); return open(i) } },
     size: (z, done) => { zoom(z, W / 2, H / 3); if (done && !s.excel) return refit([W / 2, H / 3]) },
     columns: v => { s.cw = clamp(v, -1, 1); if (!s.excel) return refit([W / 2, H / 3]) }, rows: v => { s.rh = clamp(v, -1, 1); if (!s.excel) return refit([W / 2, H / 3]) },
     excel: on => { Object.assign(s, { excel: !!on, cw: 0, rh: 0, touched: false }); return refit(corner(), async () => { s.z = opening() }) },

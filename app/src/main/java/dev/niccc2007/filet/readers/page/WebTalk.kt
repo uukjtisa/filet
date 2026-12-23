@@ -41,7 +41,7 @@ object WebTalk {
         is DocStart.Slides -> JSONObject().put("password", start.password).put("slide", start.slide).put("bare", start.bare).put("still", start.still)
             .put("colours", start.colours.run { colours("ground" to ground, "well" to well, "ink" to ink, "quiet" to quiet, "accent" to accent) })
             .put("words", JSONObject().put("notes", start.notes).put("slide", start.each))
-        is DocStart.Sheet -> JSONObject().put("password", start.password).put("plain", start.table).put("still", start.still)
+        is DocStart.Sheet -> JSONObject().put("password", start.password).put("plain", start.table).put("still", start.still).put("whole", start.whole)
             .put("first", start.first?.let { Base64.getEncoder().encodeToString(it) })
             .put("colours", start.colours.run { colours("paper" to paper, "head" to head, "line" to line, "quiet" to quiet, "chosen" to chosen, "accent" to accent, "ink" to ink, "raised" to raised) })
             .also { o -> start.at?.let { o.put("part", it.part).put("item", it.item).put("column", it.column).put("within", it.within.toDouble()).put("mark", it.mark) } }

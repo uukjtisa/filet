@@ -1971,8 +1971,46 @@ class Prefs(context: Context) : dev.niccc2007.filet.playback.GeneralSound {
     val bookLook: StateFlow<dev.niccc2007.filet.readers.book.BookLook> = _bookLook.asStateFlow()
 
     fun setBookLook(v: dev.niccc2007.filet.readers.book.BookLook) {
+        // Comics turned as books did until they had a choice of their own. The first change to books leaves them as they were.
+        if (v.turning != _bookLook.value.turning && !sp.contains(K_READ_COMICS)) setComicTurning(_comicTurning.value)
         _bookLook.value = v
         sp.edit().putString(K_READ_BOOK, v.write()).apply()
+    }
+
+    /** How comics turn their pages: as books do, until one is chosen for them. */
+    private val _comicTurning = stored {
+        val books = dev.niccc2007.filet.readers.book.BookLook.read(sp.getString(K_READ_BOOK, null)).turning
+        dev.niccc2007.filet.readers.book.Turning.forComics(sp.getString(K_READ_COMICS, null), books)
+    }
+    val comicTurning: StateFlow<dev.niccc2007.filet.readers.book.Turning> = _comicTurning.asStateFlow()
+
+    fun setComicTurning(v: dev.niccc2007.filet.readers.book.Turning) {
+        _comicTurning.value = v.paged
+        sp.edit().putString(K_READ_COMICS, v.paged.name).apply()
+    }
+
+    /** Which view a Word document opens in. */
+    private val _wordOpens = stored {
+        val kept = sp.getString(K_READ_WORD, null)
+        dev.niccc2007.filet.readers.word.WordOpens.entries.firstOrNull { it.name == kept } ?: dev.niccc2007.filet.readers.word.WordOpens.PAGES
+    }
+    val wordOpens: StateFlow<dev.niccc2007.filet.readers.word.WordOpens> = _wordOpens.asStateFlow()
+
+    fun setWordOpens(v: dev.niccc2007.filet.readers.word.WordOpens) {
+        _wordOpens.value = v
+        sp.edit().putString(K_READ_WORD, v.name).apply()
+    }
+
+    /** How a sheet is laid out when it opens. */
+    private val _sheetOpens = stored {
+        val kept = sp.getString(K_READ_SHEETS, null)
+        dev.niccc2007.filet.readers.sheet.SheetOpens.entries.firstOrNull { it.name == kept } ?: dev.niccc2007.filet.readers.sheet.SheetOpens.FIT
+    }
+    val sheetOpens: StateFlow<dev.niccc2007.filet.readers.sheet.SheetOpens> = _sheetOpens.asStateFlow()
+
+    fun setSheetOpens(v: dev.niccc2007.filet.readers.sheet.SheetOpens) {
+        _sheetOpens.value = v
+        sp.edit().putString(K_READ_SHEETS, v.name).apply()
     }
 
     /** Which lines about turning a right-to-left book the wrong way have been shown. See `WrongWay`. */
@@ -2580,6 +2618,9 @@ class Prefs(context: Context) : dev.niccc2007.filet.playback.GeneralSound {
         const val K_READ_TABLES = "read.tables"
         const val K_READ_WEB_PICTURES = "read.webPictures"
         const val K_READ_BOOK = "read.book"
+        const val K_READ_COMICS = "read.comics"
+        const val K_READ_WORD = "read.word"
+        const val K_READ_SHEETS = "read.sheets"
         const val K_READ_WRONG_WAY = "read.wrongWay"
         const val K_SOUND_MUSIC_EQ_ON = "sound.music.eqOn"
         const val K_SOUND_MUSIC_BANDS = "sound.music.bands"

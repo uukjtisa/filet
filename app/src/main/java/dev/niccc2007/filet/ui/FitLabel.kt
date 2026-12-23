@@ -34,13 +34,14 @@ internal fun FitLabel(
     modifier: Modifier = Modifier,
     sp: Float = LabelFit.BASE,
     floor: Float = LabelFit.FLOOR,
+    weight: androidx.compose.ui.text.font.FontWeight? = null,
 ) {
     val measurer = rememberTextMeasurer()
     BoxWithConstraints(modifier, contentAlignment = Alignment.Center) {
         val room = constraints.maxWidth.toFloat()
-        val fit = remember(label, room, sp, floor, measurer) {
+        val fit = remember(label, room, sp, floor, weight, measurer) {
             LabelFit.of(label, room, sp, floor) { s, size ->
-                measurer.measure(s, TextStyle(fontSize = size.sp), softWrap = false, maxLines = 1).size.width.toFloat()
+                measurer.measure(s, TextStyle(fontSize = size.sp, fontWeight = weight), softWrap = false, maxLines = 1).size.width.toFloat()
             }
         }
         Text(
@@ -48,6 +49,7 @@ internal fun FitLabel(
             fontSize = fit.sp.sp,
             lineHeight = (fit.sp + 1.5f).sp,
             color = color,
+            fontWeight = weight,
             maxLines = fit.lines.size,
             softWrap = false,
             textAlign = TextAlign.Center,

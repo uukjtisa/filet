@@ -3,6 +3,9 @@ package dev.niccc2007.filet.readers.sheet
 import kotlin.math.abs
 import kotlin.math.roundToInt
 
+/** How a sheet is laid out when it opens: poured over the screen, or every width and height as the file has them. */
+enum class SheetOpens(val label: String) { FIT("Fit the screen"), WHOLE("100%") }
+
 /**
  * The sizes a sheet is shown at. Pure.
  *
