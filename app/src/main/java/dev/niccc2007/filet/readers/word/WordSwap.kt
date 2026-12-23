@@ -1,5 +1,8 @@
 package dev.niccc2007.filet.readers.word
 
+/** Which view a Word document opens in. In [READING] its pages aren't laid out until they are asked for. */
+enum class WordOpens(val label: String) { PAGES("Pages"), READING("Reading") }
+
 /**
  * Which of a Word document's two views is on screen while its pages are being laid out, and how the
  * two find each other's place. Pure.

@@ -1,5 +1,7 @@
 package dev.niccc2007.filet.readers
 
+import dev.niccc2007.filet.readers.word.WordOpens
+import dev.niccc2007.filet.FiletApp
 import android.content.Context
 import dev.niccc2007.filet.readers.engine.DocEngine
 import dev.niccc2007.filet.readers.page.WebEngine
@@ -66,7 +68,12 @@ object DocEngines {
     fun engineFor(kind: Draw): DocEngine = choose(kind, addOn = null, builtIn = WebEngine)
 
     /** Has the engine for this kind get ready, since such a document is likely to be opened soon. */
-    fun expect(context: Context, kind: Draw, soon: Boolean = false) { if (kind != Draw.PLAIN) engineFor(kind).expect(context, kind, soon) }
+    fun expect(context: Context, kind: Draw, soon: Boolean = false) {
+        if (kind == Draw.PLAIN) return
+        // Word files that open as their text need no engine, unless one is opening in its pages now.
+        if (kind == Draw.WORD && !soon && FiletApp.graphOf(context).prefs.wordOpens.value == WordOpens.READING) return
+        engineFor(kind).expect(context, kind, soon)
+    }
 
     /**
      * The kind of document a list of these [names] is most likely opened for: the one it has most of,

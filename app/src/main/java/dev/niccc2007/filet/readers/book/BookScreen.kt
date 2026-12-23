@@ -84,10 +84,12 @@ import dev.niccc2007.filet.readers.find.rememberDocFind
 import dev.niccc2007.filet.readers.page.ReaderView
 import dev.niccc2007.filet.readers.pick.PickLayer
 import dev.niccc2007.filet.readers.page.rememberReader
+import dev.niccc2007.filet.settings.ViewerOption
+import dev.niccc2007.filet.settings.ViewerOptionEntries
 import dev.niccc2007.filet.ui.Fingers
+import dev.niccc2007.filet.ui.dialogs.PanelRow
 import dev.niccc2007.filet.ui.reduceMotion
 import dev.niccc2007.filet.ui.theme.Filet
-import dev.niccc2007.filet.ui.theme.Papers
 import dev.niccc2007.filet.vfs.VNode
 import kotlin.math.abs
 import kotlin.math.hypot
@@ -110,25 +112,22 @@ fun BookScreen(vm: BrowserViewModel, node: VNode) {
     val density = LocalDensity.current
     val scope = rememberCoroutineScope()
     val prefs = remember { FiletApp.graphOf(context).prefs }
-    val look by prefs.bookLook.collectAsState()
+    val kept by prefs.bookLook.collectAsState()
+    val comics by prefs.comicTurning.collectAsState()
     val still = reduceMotion()
     val comic = remember(node.path) { if (DocEngines.isComic(node.name)) Comic(FiletApp.graphOf(context), node) else null }
     DisposableEffect(comic) { onDispose { comic?.close() } }
+    // A comic turns its own way. What is written back is always [kept], never this.
+    val look = if (comic != null) kept.copy(turning = comics) else kept
     val state = rememberReader(node, bytes = comic?.bytes)
     val find = rememberDocFind(state)
     val turner = remember(state) { PageTurner(state, context as? Activity, scope) }
-    val paper = when (look.paper) {
-        BookLook.Paper.FILET -> Papers.Paper(scheme.background, scheme.onSurface)
-        BookLook.Paper.WHITE -> Papers.White
-        BookLook.Paper.CREAM -> Papers.Cream
-        BookLook.Paper.SEPIA -> Papers.Sepia
-        BookLook.Paper.BLACK -> Papers.Black
-    }
+    val paper = look.paper.colours()
     val screen = LocalConfiguration.current
     val fixed = state.book?.fixed == true
     val backwards = state.book?.backwards == true
     val scrolls = look.turning == Turning.SCROLL && !fixed
-    val turning = if (still) Turning.INSTANT else if (fixed && look.turning == Turning.SCROLL) Turning.SLIDE else look.turning
+    val turning = if (still) Turning.INSTANT else if (fixed) look.turning.paged else look.turning
     val two = screen.screenWidthDp > screen.screenHeightDp && !fixed && !scrolls && state.book?.single != true
 
     var bars by remember(state) { mutableStateOf(false) }
@@ -271,7 +270,7 @@ fun BookScreen(vm: BrowserViewModel, node: VNode) {
                             // The book itself follows the fingers. Let go where it began, it is only dressed as it was.
                             if (!done && percent != pinched) state.ask(DocOrder.Dress(asked.copy(size = percent), live = true))
                             pinched = if (done) null else percent
-                            if (done) { if (percent != look.size) prefs.setBookLook(look.copy(size = percent)) else state.ask(DocOrder.Dress(asked)) }
+                            if (done) { if (percent != look.size) prefs.setBookLook(kept.copy(size = percent)) else state.ask(DocOrder.Dress(asked)) }
                         },
                     ),
                 )
@@ -295,7 +294,11 @@ fun BookScreen(vm: BrowserViewModel, node: VNode) {
                         ViewerAction(DocIcons.TextSize, "Reading", enabled = state.shown) { reading = true }
                         ViewerAction(FiletIcons.Search, "Search", active = find.open, enabled = state.shown) { find.toggle() }
                     }
-                    ViewerMore(vm, node, ViewerKind.BOOK)
+                    ViewerMore(vm, node, ViewerKind.BOOK, viewHeading = if (comic != null) "For every comic" else "For every book", view = { close ->
+                        val rows = if (comic != null) ViewerOption.COMIC else if (fixed) ViewerOption.PICTURE_BOOK else ViewerOption.BOOK
+                        ViewerOptionEntries(prefs, rows, close, vm::toast)
+                        if (!fixed && comic == null) PanelRow("More reading options", colors.accent, on = null, chevron = true) { close(); reading = true }
+                    })
                 }
                 FindBar(find, state)
             }
@@ -341,7 +344,7 @@ fun BookScreen(vm: BrowserViewModel, node: VNode) {
             onDismiss = { contents = false },
         )
     }
-    if (reading) ReadingSheet(look, onDismiss = { reading = false }) { prefs.setBookLook(it) }
+    if (reading) ReadingSheet(kept, onDismiss = { reading = false }) { prefs.setBookLook(it) }
     if (going) {
         GoToDialog("page", state.pages, onGo = { going = false; jump(DocOrder.ToShare((it + 0.02) / state.pages.coerceAtLeast(1))) }, onDismiss = { going = false })
     }

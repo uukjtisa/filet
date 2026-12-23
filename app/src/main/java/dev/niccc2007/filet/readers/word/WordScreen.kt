@@ -1,5 +1,6 @@
 package dev.niccc2007.filet.readers.word
 
+import dev.niccc2007.filet.FiletApp
 import android.app.ActivityManager
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
@@ -67,6 +68,8 @@ import dev.niccc2007.filet.readers.pick.PickLayer
 import dev.niccc2007.filet.readers.page.ReaderView
 import dev.niccc2007.filet.readers.page.rememberReader
 import dev.niccc2007.filet.readers.word.WordSwap.View
+import dev.niccc2007.filet.settings.ViewerOption
+import dev.niccc2007.filet.settings.ViewerOptionEntries
 import dev.niccc2007.filet.ui.dialogs.DlgSegments
 import dev.niccc2007.filet.ui.dialogs.SegMark
 import dev.niccc2007.filet.ui.theme.Filet
@@ -115,10 +118,16 @@ private fun WordViews(vm: BrowserViewModel, node: VNode, changed: Boolean, onEdi
     var contents by remember { mutableStateOf(false) }
     var going by remember { mutableStateOf(false) }
 
+    // Opened for its text alone, the engine isn't started and the file isn't looked into until the pages are asked for.
+    val prefs = remember { FiletApp.graphOf(context).prefs }
+    val textFirst = remember { prefs.wordOpens.value == WordOpens.READING }
+    val pagesToo = !textFirst || asked || noText
+
     // The engine starts while the file is still being looked into.
-    LaunchedEffect(Unit) { DocEngines.expect(context, DocEngines.Draw.WORD, soon = true) }
+    LaunchedEffect(pagesToo) { if (pagesToo) DocEngines.expect(context, DocEngines.Draw.WORD, soon = true) }
     LaunchedEffect(Unit) { delay(WordSwap.WAIT_MS); waited = true }
-    LaunchedEffect(Unit) {
+    LaunchedEffect(pagesToo) {
+        if (!pagesToo || opened != null) return@LaunchedEffect
         val read = withContext(Dispatchers.IO) {
             runCatching {
                 val look = if (node.size > MOST_LOOKED_AT) null else WordCut.look(vm.openRead(node).use { it.readBytes() })
@@ -138,7 +147,8 @@ private fun WordViews(vm: BrowserViewModel, node: VNode, changed: Boolean, onEdi
 
     val plain = Unshown.of(state.failed, plain = DocEngines.Draw.WORD.plainly)
     val failed = plain == Unshown.PLAIN
-    val held = opened?.heavy == true && !asked
+    // With no text to show instead, the pages are laid out whatever they cost.
+    val held = (opened?.heavy == true || textFirst) && !asked && !noText
     val pagesUp = state.shown && !failed && !held
     LaunchedEffect(pagesUp, waited, failed, held, noText) {
         val next = WordSwap.next(view, ready = pagesUp, waited = (waited || held) && !noText, picked = picked, moved = text.moved, failed = failed)
@@ -221,7 +231,7 @@ private fun WordViews(vm: BrowserViewModel, node: VNode, changed: Boolean, onEdi
             } else if (doc != null) {
                 DocPageActions(text)
             }
-            ViewerMore(vm, node, ViewerKind.DOCUMENT)
+            ViewerMore(vm, node, ViewerKind.DOCUMENT, viewHeading = "For every Word file", view = { close -> ViewerOptionEntries(prefs, ViewerOption.WORD, close, vm::toast) })
         }
         if (view != View.WAIT) {
             val coming = !failed && !held && (!state.shown || !state.counted)

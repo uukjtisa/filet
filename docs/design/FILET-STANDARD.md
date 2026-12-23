@@ -484,6 +484,12 @@ Four kinds, each for one situation:
 - A panel that pages in place (the music player's Look, Glow and beat, The record, This file)
   heads each page with a back row. Paging is for a panel whose rows hold controls (sliders, a
   look picker); a menu of commands opens its submenus beside the row.
+- **A viewer's own options** stand in its three dots under a heading that says who they are for
+  (`PanelHeading`, "FOR EVERY WORD FILE"), as rows with their value and a chevron, or a switch. They
+  come from `ViewerOption` (`settings/ViewerOptions.kt`), the same list Settings › Viewers draws.
+- **A choice in a side card** that is only words has no icon (`SelectionAction.plain`). A choice of
+  colour has a 12 dp square of it in the icon's place (`swatch`, `ui/Swatch.kt`): 3 dp corners and a
+  1 dp edge, `fg3` at half, so white shows on white. The name always stands beside it.
 - **A panel section with a state** says it at the end of its heading
   (`PanelHeading(value = …)`, "VIDEO   turned right"): 11 sp, `accent` while the state is not the
   normal one, `fg3` while it is. The panel then says what is set with no row lit.
@@ -985,11 +991,11 @@ No Material `Card`. [M material] Four kinds:
 - **A row's pin:** a row that can be kept somewhere else (a tool in the side bar,
   `tools/ToolsScreen.kt` `PinToggle`) ends in a pin on a 40 dp round target: `PinFilled` in `accent` when on, `Pin` in `fg3` at 55% when off, 18 dp. Always there, never
   an edit mode: the rows stay rows that open things, and nothing reads as a selection left on.
-- **A tab's parts:** a Settings tab too long for one page is split into two to four parts
+- **A tab's parts:** a Settings tab too long for one page is split into two to five parts
   (`SettingsPart`), shown as one row of segments the width of the page under the tab strip
   (`SettingsParts`, 12 dp in from each side): the segmented control's group and cells, each cell an
-  equal share, the lit one `accent` with `onPrimary` text and semibold. Segments, not a second pill
-  strip, so the row reads as inside the tab rather than as more tabs. Hidden while searching; a
+  equal share, its name drawn smaller before it is cut (`FitLabel`), the lit one `accent` with
+  `onPrimary` text and semibold. Segments, not a second pill strip, so the row reads as inside the tab rather than as more tabs. Hidden while searching; a
   result opens its part.
 - **Search pill:** `SearchPill` (`browser/SearchChips.kt`): round ends (20 dp), 9 × 3 dp
   padding, 10 sp. In force: `sel` fill, 1 dp `accent` edge, `accent` text. Otherwise: 1 dp

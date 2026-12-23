@@ -17,6 +17,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import dev.niccc2007.filet.settings.ViewerOptionEntries
 import dev.niccc2007.filet.browser.BrowserViewModel
 import dev.niccc2007.filet.browser.FiletIcons
 import dev.niccc2007.filet.handlers.HandlerId
@@ -131,7 +132,9 @@ internal fun PlainDocumentScreen(vm: BrowserViewModel, node: VNode, note: String
                 DocFormat.SHEET -> Unit
             }
             if (doc != null) DocPageActions(page)
-            dev.niccc2007.filet.handlers.ViewerMore(vm, node, dev.niccc2007.filet.handlers.ViewerKind.DOCUMENT)
+            dev.niccc2007.filet.handlers.ViewerMore(vm, node, dev.niccc2007.filet.handlers.ViewerKind.DOCUMENT, viewHeading = "For every document", view = { close ->
+                ViewerOptionEntries(vm.prefs, dev.niccc2007.filet.settings.ViewerOption.DOCUMENT, close, vm::toast)
+            })
         }
         val current = doc
         if (note != null && error == null) dev.niccc2007.filet.readers.FellBack(note)

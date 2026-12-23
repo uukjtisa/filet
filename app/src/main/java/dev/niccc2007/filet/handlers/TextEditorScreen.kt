@@ -5,6 +5,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
+import dev.niccc2007.filet.settings.ViewerOptionEntries
 import dev.niccc2007.filet.ui.dialogs.BtnKind
 import dev.niccc2007.filet.ui.dialogs.DlgBtn
 import androidx.compose.foundation.layout.Box
@@ -622,6 +623,11 @@ private fun WholeTextEditor(vm: BrowserViewModel, node: VNode, startRendered: Bo
                     { close ->
                         val shown = if (error != null) modes.filter { it == ViewMode.HEX || it == mode } else modes
                         ModeRows(shown, mode, close, ::pick)
+                        if (rendering && markdown && error == null) {
+                            dev.niccc2007.filet.ui.dialogs.PanelRule()
+                            dev.niccc2007.filet.ui.dialogs.PanelHeading("For every document", first = false)
+                            ViewerOptionEntries(vm.prefs, dev.niccc2007.filet.settings.ViewerOption.DOCUMENT, close, vm::toast)
+                        }
                         if (!rendering && error == null) {
                             dev.niccc2007.filet.ui.dialogs.PanelRule()
                             dev.niccc2007.filet.ui.dialogs.PanelRow("Wrap lines", Filet.colors.accent, on = wrap) {

@@ -11,6 +11,9 @@
  * cannot be missing a row that is on the page: adding one changes what this writes, and
  * check-settingsindex fails until the file is regenerated.
  *
+ * A row that only names its option, `ViewerOptionRow(prefs, ViewerOption.X)`, takes its title and words
+ * from X's declaration in the enum, which the viewers' own menus read too.
+ *
  * A row drawn by a helper (`FiletStorageCard`, `RowDetailCard`, ...) takes its tab and section
  * from the place on the page that calls the helper.
  */
@@ -20,6 +23,7 @@ export const PAGE = "app/src/main/java/dev/niccc2007/filet/settings/SettingsPage
 export const HELPERS = [
   "app/src/main/java/dev/niccc2007/filet/settings/RowDetailCard.kt",
   "app/src/main/java/dev/niccc2007/filet/locker/LockerViews.kt",
+  "app/src/main/java/dev/niccc2007/filet/settings/ViewerOptions.kt",
 ];
 export const OUT = "app/src/main/java/dev/niccc2007/filet/settings/SettingsIndex.kt";
 
@@ -140,6 +144,33 @@ export function rowsIn(src) {
   return found;
 }
 
+/** The entries of `enum class ViewerOption` in [src]: name to the words of its declaration. */
+export function optionsIn(src) {
+  const out = new Map();
+  const head = codeMatches(src, /\benum class ViewerOption\(/g)[0];
+  if (!head) return out;
+  const body = src.indexOf("{", closing(src, head.index + head[0].length - 1));
+  const end = closing(src, body);
+  for (const m of codeMatches(src, /^    ([A-Z][A-Z_]*)\(/gm)) {
+    if (m.index < body || m.index > end) continue;
+    const open = m.index + m[0].length - 1;
+    // The first literal may be the tail of the key (`K_READ_BOOK + ".size"`), which is no word of it.
+    const args = src.slice(open + 1, closing(src, open));
+    const comma = args.indexOf(",");
+    out.set(m[1], literals(src, open + 1 + comma, closing(src, open)));
+  }
+  return out;
+}
+
+/** Each `ViewerOptionRow(prefs, ViewerOption.X)` on the page. An option the enum has not is an error. */
+function optionRows(src, options) {
+  return codeMatches(src, /\bViewerOptionRow\(\s*\w+,\s*ViewerOption\.(\w+)\s*\)/g).map((m) => {
+    const words = options.get(m[1]);
+    if (!words) throw new Error(`ViewerOption.${m[1]} is on the page and not in the enum`);
+    return { at: m.index, kind: "ViewerOptionRow", key: `ViewerOption.${m[1]}.key`, title: words[0] ?? null, words };
+  });
+}
+
 /** Top-level `fun Name(...) { body }` spans, so a row inside one can be traced to its caller. */
 function functionsIn(src) {
   const out = [];
@@ -206,8 +237,11 @@ export function entries(page, helpers = []) {
     }
     return null;
   };
+  const options = new Map(helpers.flatMap((h) => [...optionsIn(h)]));
   for (const src of [page, ...helpers]) {
-    for (const r of rowsIn(src)) {
+    // The options' own file draws whichever it is given: its rows are the ones the page names.
+    const rows = optionsIn(src).size ? [] : rowsIn(src);
+    for (const r of src === page ? [...rows, ...optionRows(page, options)] : rows) {
       const at = where(src, r.at);
       if (at == null) continue;
       const tab = layout.tabs.filter((t) => at > t.from && at < t.to).pop()?.tab;

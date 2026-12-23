@@ -68,8 +68,9 @@ sealed interface DocStart {
     /**
      * @param table a text table and not a workbook. @param at where it was, when it is opened again.
      * @param first a cut copy with the first rows in it, to show while the whole is read.
+     * @param whole whether it opens at the file's own sizes, and not poured over the screen.
      */
-    class Sheet(val password: String?, val table: Boolean, val still: Boolean, val colours: Colours, val at: DocReport.Place?, val first: ByteArray? = null) : DocStart {
+    class Sheet(val password: String?, val table: Boolean, val still: Boolean, val colours: Colours, val at: DocReport.Place?, val first: ByteArray? = null, val whole: Boolean = false) : DocStart {
         /** [ink] and [raised] are a text table's; a workbook brings its own. */
         class Colours(val paper: Color, val head: Color, val line: Color, val quiet: Color, val chosen: Color, val accent: Color, val ink: Color? = null, val raised: Color? = null)
     }

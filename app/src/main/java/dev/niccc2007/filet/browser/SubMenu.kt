@@ -546,7 +546,8 @@ internal fun MenuEntry(
     var row by remember { mutableStateOf(Rect.Zero) }
     val open = subs.isOpen(level, action.id)
     MenuRow(
-        icon = action.icon,
+        icon = action.icon.takeUnless { action.plain },
+        swatch = action.swatch,
         label = action.label,
         // The reason lives in the menu rather than in a toast after the tap, so somebody can see
         // why a row is dim without committing to it.
@@ -587,13 +588,15 @@ internal fun MenuEntry(
  */
 @Composable
 internal fun MenuRow(
-    icon: ImageVector,
+    icon: ImageVector?,
     label: String,
     under: String?,
     tint: Color,
     modifier: Modifier = Modifier,
     lit: Boolean = false,
     info: String? = null,
+    /** Drawn in the icon's place, for a choice of colour. */
+    swatch: Color? = null,
     onClick: () -> Unit,
     end: @Composable () -> Unit = {},
 ) {
@@ -605,8 +608,13 @@ internal fun MenuRow(
             .padding(horizontal = 14.dp, vertical = 9.dp),
         verticalAlignment = androidx.compose.ui.Alignment.CenterVertically,
     ) {
-        Icon(icon, null, tint = tint, modifier = Modifier.size(16.dp))
-        Spacer(Modifier.width(12.dp))
+        if (swatch != null) {
+            dev.niccc2007.filet.ui.Swatch(swatch)
+            Spacer(Modifier.width(12.dp))
+        } else if (icon != null) {
+            Icon(icon, null, tint = tint, modifier = Modifier.size(16.dp))
+            Spacer(Modifier.width(12.dp))
+        }
         Column(Modifier.weight(1f)) {
             Text(label, fontSize = 13.sp, color = tint)
             if (under != null) Text(under, fontSize = 10.sp, lineHeight = 12.5.sp, color = Filet.colors.fg3)
@@ -661,7 +669,8 @@ internal fun ActionChoiceDialog(
             if (section != null && section != heading) MenuHeading(section)
             heading = section
             MenuRow(
-                icon = child.icon,
+                icon = child.icon.takeUnless { child.plain },
+                swatch = child.swatch,
                 label = child.label,
                 under = child.blocked ?: child.detail,
                 tint = when {

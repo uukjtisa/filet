@@ -228,18 +228,22 @@ internal fun ReadingSheet(look: BookLook, onDismiss: () -> Unit, onLook: (BookLo
     }
 }
 
+/** What a page of this paper is coloured. */
+@Composable
+internal fun BookLook.Paper.colours(): Papers.Paper = when (this) {
+    BookLook.Paper.FILET -> Papers.Paper(MaterialTheme.colorScheme.background, MaterialTheme.colorScheme.onSurface)
+    BookLook.Paper.WHITE -> Papers.White
+    BookLook.Paper.CREAM -> Papers.Cream
+    BookLook.Paper.SEPIA -> Papers.Sepia
+    BookLook.Paper.BLACK -> Papers.Black
+}
+
 @Composable
 private fun PaperTile(paper: BookLook.Paper, on: Boolean, modifier: Modifier, onClick: () -> Unit) {
     val colors = Filet.colors
     val scheme = MaterialTheme.colorScheme
     val shape = RoundedCornerShape(11.dp)
-    val shown = when (paper) {
-        BookLook.Paper.FILET -> Papers.Paper(scheme.background, scheme.onSurface)
-        BookLook.Paper.WHITE -> Papers.White
-        BookLook.Paper.CREAM -> Papers.Cream
-        BookLook.Paper.SEPIA -> Papers.Sepia
-        BookLook.Paper.BLACK -> Papers.Black
-    }
+    val shown = paper.colours()
     Row(
         modifier.clip(shape).background(if (on) colors.sel else Color.Transparent).border(1.dp, if (on) colors.accent else scheme.outline, shape).clickable(onClick = onClick).padding(horizontal = 9.dp, vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically,

@@ -253,8 +253,8 @@ enum class SettingsGroup(val label: String) {
 
 /**
  * The parts a tab is split into, each its own page under a row of segments below the tab strip.
- * Only Viewers has them: General, then each player with its own Sound, then Documents, because
- * one page of every viewer's rows ran long and put a player's sound away from the player.
+ * Only Viewers has them: General, then each player with its own Sound, then Documents and Ebooks,
+ * because one page of every viewer's rows ran long and put a player's sound away from the player.
  *
  * The page writes each part as `if (part == SettingsPart.X)`, which the settings index reads
  * (tools/make-settings-index.mjs), so a search result opens its part before it scrolls.
@@ -263,7 +263,8 @@ enum class SettingsPart(val tab: SettingsGroup, val label: String) {
     GENERAL(SettingsGroup.VIEWERS, "General"),
     MUSIC(SettingsGroup.VIEWERS, "Music"),
     VIDEO(SettingsGroup.VIEWERS, "Video"),
-    DOCUMENTS(SettingsGroup.VIEWERS, "Documents");
+    DOCUMENTS(SettingsGroup.VIEWERS, "Documents"),
+    EBOOKS(SettingsGroup.VIEWERS, "Ebooks");
 
     companion object {
         /** [tab]'s parts, in order; empty for a tab of one page. */
@@ -343,7 +344,6 @@ fun SettingsPage(vm: BrowserViewModel) {
     val tabSize by prefs.tabSize.collectAsState()
     val scrollCues by prefs.scrollCues.collectAsState()
     val entry by prefs.entry.collectAsState()
-    val reading by prefs.reading.collectAsState()
     // Read once per visit. The line goes on the next visit after the first hint, never during
     // this one: it sits above the list, and taking it away while somebody is scrolling moved
     // every row by its height under their finger.
@@ -2079,49 +2079,42 @@ fun SettingsPage(vm: BrowserViewModel) {
         }
         if (part == SettingsPart.DOCUMENTS) {
         item { SettingsSection("Documents", "") }
-        anchor(Prefs.K_READ_SIZE)
-        item {
-            SegmentRow(
-                "Text size",
-                READ_SIZES.map { "$it%" },
-                READ_SIZES.indexOf(reading.size),
-                hint = "How large Markdown, Word and slide text is drawn. Pinching a page moves this too.",
-                status = if (reading.size !in READ_SIZES) "Now ${reading.size}%, from a pinch" else null,
-                key = Prefs.K_READ_SIZE,
-            ) { i -> prefs.setReadSize(READ_SIZES[i]) }
+        anchor(ViewerOption.WORD_OPENS.key)
+        item { ViewerOptionRow(prefs, ViewerOption.WORD_OPENS) }
+        anchor(ViewerOption.SHEET_OPENS.key)
+        item { ViewerOptionRow(prefs, ViewerOption.SHEET_OPENS) }
+        anchor(ViewerOption.DOC_SIZE.key)
+        item { ViewerOptionRow(prefs, ViewerOption.DOC_SIZE) }
+        anchor(ViewerOption.DOC_COLUMN.key)
+        item { ViewerOptionRow(prefs, ViewerOption.DOC_COLUMN) }
+        anchor(ViewerOption.DOC_TABLES.key)
+        item { ViewerOptionRow(prefs, ViewerOption.DOC_TABLES) }
+        anchor(ViewerOption.DOC_PICTURES.key)
+        item { ViewerOptionRow(prefs, ViewerOption.DOC_PICTURES) }
         }
-        anchor(Prefs.K_READ_COLUMN)
-        item {
-            ToggleRow(
-                "Readable column",
-                "Holds text to about seventy characters a line on a wide screen. Tables and code still take the width.",
-                reading.column,
-                key = Prefs.K_READ_COLUMN,
-            ) { prefs.setReadColumn(it) }
-        }
-        anchor(Prefs.K_READ_TABLES)
-        item {
-            // Compact is offered in the document's own Aa panel, where the table that needs it is
-            // on screen; here it is said rather than hidden when it is the one in force.
-            val modes = listOf(dev.niccc2007.filet.docs.TableMode.FIT, dev.niccc2007.filet.docs.TableMode.COMFORTABLE)
-            SegmentRow(
-                "Tables",
-                modes.map { it.label },
-                modes.indexOf(reading.tables),
-                hint = "Fit wraps tables to the screen. Comfortable keeps cells on one line and scrolls.",
-                status = if (reading.tables !in modes) "Compact, chosen on a document" else null,
-                key = Prefs.K_READ_TABLES,
-            ) { i -> prefs.setReadTables(modes[i]) }
-        }
-        anchor(Prefs.K_READ_WEB_PICTURES)
-        item {
-            ToggleRow(
-                "Load web pictures automatically",
-                "Pictures a document links from the web, like badges and screenshots, load as it opens. Off, each shows its name and loads when tapped.",
-                reading.webPictures,
-                key = Prefs.K_READ_WEB_PICTURES,
-            ) { prefs.setReadWebPictures(it) }
-        }
+        if (part == SettingsPart.EBOOKS) {
+        item { SettingsSection("Books", "") }
+        anchor(ViewerOption.BOOK_SIZE.key)
+        item { ViewerOptionRow(prefs, ViewerOption.BOOK_SIZE) }
+        anchor(ViewerOption.BOOK_FONT.key)
+        item { ViewerOptionRow(prefs, ViewerOption.BOOK_FONT) }
+        anchor(ViewerOption.BOOK_LINES.key)
+        item { ViewerOptionRow(prefs, ViewerOption.BOOK_LINES) }
+        anchor(ViewerOption.BOOK_MARGINS.key)
+        item { ViewerOptionRow(prefs, ViewerOption.BOOK_MARGINS) }
+        anchor(ViewerOption.BOOK_PAPER.key)
+        item { ViewerOptionRow(prefs, ViewerOption.BOOK_PAPER) }
+        anchor(ViewerOption.BOOK_TURNING.key)
+        item { ViewerOptionRow(prefs, ViewerOption.BOOK_TURNING) }
+        anchor(ViewerOption.BOOK_EDGES.key)
+        item { ViewerOptionRow(prefs, ViewerOption.BOOK_EDGES) }
+        anchor(ViewerOption.BOOK_EVEN.key)
+        item { ViewerOptionRow(prefs, ViewerOption.BOOK_EVEN) }
+        anchor(ViewerOption.BOOK_VOLUME.key)
+        item { ViewerOptionRow(prefs, ViewerOption.BOOK_VOLUME) }
+        item { SettingsSection("Comics", "") }
+        anchor(ViewerOption.COMIC_TURNING.key)
+        item { ViewerOptionRow(prefs, ViewerOption.COMIC_TURNING) }
         }
         }
         if (group == SettingsGroup.STORAGE) {
@@ -2656,7 +2649,6 @@ fun NewTag() {
 private val SUB_INDENT = 30.dp
 
 /** The text sizes Settings offers. The document's Aa panel steps through every ten between. */
-private val READ_SIZES = listOf(80, 100, 120, 140, 160)
 
 @Composable
 fun SliderRow(
@@ -2802,6 +2794,8 @@ fun SegmentRow(
     status: String? = null,
     /** The preference this row writes, shown last in its hint. */
     key: String? = null,
+    /** A colour for each option, drawn as a small square before its name. */
+    swatches: List<Color>? = null,
     onPick: (Int) -> Unit,
 ) = HoldHint(hint, key) {
     val colors = Filet.colors
@@ -2820,18 +2814,26 @@ fun SegmentRow(
         ) {
             options.forEachIndexed { i, opt ->
                 val on = i == selected
-                Text(
-                    opt,
-                    fontSize = 11.5.sp,
-                    maxLines = 1,
-                    softWrap = false,
-                    overflow = TextOverflow.Ellipsis,
-                    color = if (on) MaterialTheme.colorScheme.onPrimary else colors.fg2,
-                    modifier = Modifier
+                Row(
+                    Modifier
                         .background(if (on) colors.accent else Color.Transparent)
                         .clickable { onPick(i) }
                         .padding(horizontal = 12.dp, vertical = 6.dp),
-                )
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    swatches?.getOrNull(i)?.let {
+                        dev.niccc2007.filet.ui.Swatch(it)
+                        Spacer(Modifier.width(6.dp))
+                    }
+                    Text(
+                        opt,
+                        fontSize = 11.5.sp,
+                        maxLines = 1,
+                        softWrap = false,
+                        overflow = TextOverflow.Ellipsis,
+                        color = if (on) MaterialTheme.colorScheme.onPrimary else colors.fg2,
+                    )
+                }
             }
         }
         if (status != null) {
@@ -2861,14 +2863,11 @@ private fun SettingsParts(parts: List<SettingsPart>, on: SettingsPart, pick: (Se
     ) {
         for (p in parts) {
             val chosen = p == on
-            Text(
+            dev.niccc2007.filet.ui.FitLabel(
                 p.label,
-                fontSize = 11.5.sp,
-                maxLines = 1,
-                softWrap = false,
-                overflow = TextOverflow.Ellipsis,
-                textAlign = androidx.compose.ui.text.style.TextAlign.Center,
-                fontWeight = if (chosen) FontWeight.SemiBold else FontWeight.Normal,
+                sp = 11.5f,
+                floor = 8.5f,
+                weight = if (chosen) FontWeight.SemiBold else FontWeight.Normal,
                 color = if (chosen) MaterialTheme.colorScheme.onPrimary else colors.fg2,
                 modifier = Modifier
                     .weight(1f)

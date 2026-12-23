@@ -1,5 +1,6 @@
 package dev.niccc2007.filet.readers.sheet
 
+import dev.niccc2007.filet.FiletApp
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -74,9 +75,13 @@ import dev.niccc2007.filet.readers.page.ReaderState
 import dev.niccc2007.filet.readers.page.ReaderView
 import dev.niccc2007.filet.readers.pick.PickLayer
 import dev.niccc2007.filet.readers.page.rememberReader
+import dev.niccc2007.filet.settings.ViewerOption
+import dev.niccc2007.filet.settings.ViewerOptionEntries
 import dev.niccc2007.filet.ui.dialogs.DlgSegments
 import dev.niccc2007.filet.ui.dialogs.FiletSlider
+import dev.niccc2007.filet.ui.dialogs.PanelHeading
 import dev.niccc2007.filet.ui.dialogs.PanelRow
+import dev.niccc2007.filet.ui.dialogs.PanelRule
 import dev.niccc2007.filet.ui.reduceMotion
 import dev.niccc2007.filet.ui.theme.Filet
 import dev.niccc2007.filet.ui.theme.Papers
@@ -115,6 +120,8 @@ private fun Pages(vm: BrowserViewModel, node: VNode, state: ReaderState, table: 
     val find = rememberDocFind(state)
     var sizes by remember(state) { mutableStateOf(false) }
     var of by remember(state) { mutableStateOf(SheetFit.Of.SIZE) }
+    val prefs = remember { FiletApp.graphOf(context).prefs }
+    val whole = remember(state) { prefs.sheetOpens.value == SheetOpens.WHOLE }
 
     // A long workbook's first rows are cut out of it here, while the engine starts.
     val cut = !table && node.size in CUT_FROM..CUT_TO && node.path.scheme == LocalProvider.SCHEME
@@ -160,6 +167,9 @@ private fun Pages(vm: BrowserViewModel, node: VNode, state: ReaderState, table: 
             if (table) ViewerAction(FiletIcons.Rename, "Edit") { vm.openWith(node, HandlerId.TEXT, remember = false) }
             ViewerMore(vm, node, ViewerKind.SHEET, viewHeading = "Sheet", view = { close ->
                 PanelRow("Search", colors.accent, on = null, icon = FiletIcons.Search) { close(); if (!find.open) find.toggle() }
+                PanelRule()
+                PanelHeading("For every sheet", first = false)
+                ViewerOptionEntries(prefs, ViewerOption.SHEET, close, vm::toast)
             })
         }
         if (!sideways && tabs != null) tabs()
@@ -175,7 +185,7 @@ private fun Pages(vm: BrowserViewModel, node: VNode, state: ReaderState, table: 
                     }
                     // Started again after the phone took its memory back: where it was.
                     val at = state.place
-                    DocStart.Sheet(state.password, table, still, look, at, first = first.takeIf { at == null || at.item < SheetCut.ROWS / 3 })
+                    DocStart.Sheet(state.password, table, still, look, at, first = first.takeIf { at == null || at.item < SheetCut.ROWS / 3 }, whole = whole)
                 }
                 PickLayer(vm, state)
                 ReaderNotes(vm, node, state, plain = DocEngines.Draw.SHEET.plainly)
