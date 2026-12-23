@@ -35,6 +35,17 @@ page(async options => {
   let upright = false, stay = null, L = {}, W = 0, H = 0, wide = false, shut = false, spot = { index: 0, fraction: 0, size: 1 }, quiet = 0, from = null
   // a comic is named by its file, and its pages by nothing
   const comic = /\.cbz$/i.test(options.name), title = comic ? '' : word(book.metadata?.title)
+  // A comic's next pages are taken out and drawn before they are turned to. Each is asked of the archive once, however
+  // often it is wanted meanwhile, and those left behind are let go of: a whole comic would fill the phone.
+  let heading = 1; const near = new Map(), sections = book.sections
+  if (comic) for (const s of sections) { const own = s.load, un = s.unload; let got = null; s.load = () => got ??= own().catch(e => { got = null; throw e }); s.unload = () => { got = null; un?.() } }
+  const fetchAhead = async () => {
+    if (!comic || shut) return; const at = spot.index, want = [1, 2, 3].map(n => at + n * heading).filter(i => i >= 0 && i < sections.length)
+    for (const i of [...near.keys()]) if (Math.abs(i - at) > 6) { near.delete(i); sections[i].unload() }
+    near.has(at) || near.set(at, null)
+    for (const i of want) { if (shut || spot.index !== at) return; if (near.has(i)) continue; near.set(i, null)
+      try { const src = /<img src="([^"]+)"/.exec(await (await fetch(await sections[i].load())).text())?.[1]; if (src && near.has(i)) { const m = new Image(); m.src = src; near.set(i, m); await m.decode() } } catch { near.delete(i) } }
+  }
   leaf.append(view); await view.open(book)
   const r = view.renderer, fixed = view.isFixedLayout, rtl = book.dir === 'rtl', parts = book.sections.map(s => s.linear !== 'no' && s.size > 0 ? s.size : 0), sum = [0]; for (const n of parts) sum.push(sum.at(-1) + n)
   const all = sum.at(-1) || 1, share = (i, f) => fixed ? (i + .5) / book.sections.length : (sum[i] + f * (parts[i] ?? 0)) / all, PAGE = 1500, pages = fixed ? book.sections.length : Math.max(1, Math.ceil(all / PAGE))
@@ -75,7 +86,7 @@ page(async options => {
     try { const e = next.anchor(r.getContents()[0].doc), b = e?.getBoundingClientRect?.(); if (!b) return end; const p = Math.floor((rtl ? r.viewSize - 2 * r.size - b.right : b.left) / r.size + .01); return clamp(p - r.page, 0, end) } catch { return end }
   }
   const tell = () => { const q = share(spot.index, spot.fraction), now = view.lastLocation; saySoon('place', { item: pageOf(q) - 1, within: clamp(spot.fraction || 0, 0, 1), whole: clamp(q, 0, 1), column: fixed || L.turning === 'scroll' ? 0 : clamp(ahead(now), 0, 20000), part: Math.min(spot.index, 10000), label: chapterOf(now).slice(0, 190), mark: (now?.cfi ?? '').slice(0, 1990), top: fixed ? spot.index === 0 : !!r.atStart, end: fixed ? spot.index >= book.sections.length - 1 : !!r.atEnd }, 60) }
-  r.addEventListener('relocate', e => { spot = { index: e.detail.index, fraction: e.detail.fraction ?? 0, size: e.detail.size ?? 1 }; if (sel) setTimeout(() => shut || showPick(), 30); if (e.detail.reason === 'page' || e.detail.reason === 'scroll') stay = null; setTimeout(() => { if (shut || quiet) return; dress(); tell() }) })
+  r.addEventListener('relocate', e => { spot = { index: e.detail.index, fraction: e.detail.fraction ?? 0, size: e.detail.size ?? 1 }; if (sel) setTimeout(() => shut || showPick(), 30); if (e.detail.reason === 'page' || e.detail.reason === 'scroll') stay = null; setTimeout(() => { if (shut) return; fetchAhead(); if (quiet) return; dress(); tell() }) })
 
   let told = false; const tellBook = () => { told = true; say('book', { title: title.slice(0, 190), by: people(book.metadata?.author).slice(0, 190), fixed, backwards: rtl, single: upright }) }
 
@@ -165,7 +176,9 @@ page(async options => {
 
   const api = {
     /** Turns by one and answers with [id] once the new page is on the screen. */
-    turn: (d, id) => inLine(async () => { const was = `${spot.index} ${r.start} ${r.index}`; const p = d > 0 ? view.next() : view.prev(); let done = false; p.finally(() => done = true); while (!done && `${spot.index} ${r.start} ${r.index}` === was) await frame(); await frame(); dress(); await frame(); say('turned', { id }); await p }),
+    turn: (d, id) => inLine(async () => { const was = `${spot.index} ${r.start} ${r.index}`; heading = d > 0 ? 1 : -1; const p = d > 0 ? view.next() : view.prev(); let done = false; p.finally(() => done = true)
+      // a page that is a picture counts as turned to from the start, long before it is there: that one is waited for
+      if (fixed) await p; else while (!done && `${spot.index} ${r.start} ${r.index}` === was) await frame(); await frame(); dress(); await frame(); say('turned', { id }); await p }),
     go: to => inLine(() => go(to)), share: to => inLine(() => go(+to)), look: o => inLine(() => look(o)),
     /** A tap the app took and has no use for of its own: on a link it follows that, else it is handed back. */
     tap: (x, y) => { for (const { doc } of r.getContents()) { const f = doc?.defaultView?.frameElement; if (!f) continue; const b = f.getBoundingClientRect(), k = f.offsetWidth ? b.width / f.offsetWidth : 1, a = doc.elementFromPoint((x * W - b.left) / k, (y * H - b.top) / k)?.closest('a[href]'); if (a) { a.click(); return } } say('tap', { x, y }) },

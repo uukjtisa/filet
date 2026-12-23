@@ -239,7 +239,11 @@ fun BookScreen(vm: BrowserViewModel, node: VNode) {
             ) {
                 DocStart.Book(DocEngines.bookKind(node.name).orEmpty(), asked, mark = state.place?.mark.orEmpty(), onward = "Next chapter")
             }
-            if (turn != null && !under) Canvas(Modifier.fillMaxSize()) { drawTurn(turn, turner.over, backwards, paper.ground) }
+            if (turn != null && !under) Canvas(Modifier.fillMaxSize()) {
+                // Until the next page has come, an empty one lies under the turn, never the one being left.
+                if (!turn.arrived && turner.over > 0f) drawRect(paper.ground)
+                drawTurn(turn, turner.over, backwards, paper.ground)
+            }
             if (state.shown && !scrolls) {
                 Box(
                     Modifier.fillMaxSize().fingers(
