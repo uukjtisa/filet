@@ -105,6 +105,7 @@ object SheetCut {
     }
 
     private const val ROW = "</row>"
+    private const val LESS = '<'.code.toByte()
     private const val END = "</sheetData>"
 
     /** Reads a part a piece at a time, keeping what it is told to: a long sheet is far larger than its first rows. */
@@ -136,6 +137,7 @@ object SheetCut {
             while (more() && !full) {
                 val start = at
                 while (at < n) {
+                    if (a + b == 0) { at = tag(); if (at == n) break }
                     val c = buf[at++].toInt().toChar()
                     a = step(one, a, c)
                     b = step(last, b, c)
@@ -154,6 +156,7 @@ object SheetCut {
             var b = 0
             var seen = 0
             while (more()) while (at < n) {
+                if (a + b == 0) { at = tag(); if (at == n) break }
                 val c = buf[at++].toInt().toChar()
                 a = step(one, a, c)
                 b = step(last, b, c)
@@ -170,6 +173,14 @@ object SheetCut {
         }
 
         fun all(): ByteArray? = finish()
+
+        /** Where the next tag begins in what is read, or its end. Most of a sheet is not tags, and it is long. */
+        private fun tag(): Int {
+            val b = buf
+            var i = at
+            while (i < n && b[i] != LESS) i++
+            return i
+        }
 
         // Each begins with the only '<' in it, so a miss can start again at once.
         private fun step(word: String, j: Int, c: Char): Int = if (c == word[j]) j + 1 else if (c == '<') 1 else 0

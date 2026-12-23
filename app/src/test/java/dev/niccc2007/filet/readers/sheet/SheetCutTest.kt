@@ -44,6 +44,12 @@ class SheetCutTest {
         }
     }
 
+    @Test fun `a sheet that breaks off right after a tag began, or has a lone one in it`() {
+        assertNull(SheetCut.sheet(ByteArrayInputStream((sheet(20).substringBefore("</sheetData>") + "<").toByteArray()), 5))
+        val odd = sheet(20).replace("<v>7</v>", "<v>7</v></r></ro<")
+        assertEquals("near misses don't count", 15, SheetCut.sheet(ByteArrayInputStream(odd.toByteArray()), 5)!!.left)
+    }
+
     @Test fun `not cut when it isn't worth it, or the first rows need the others`() {
         assertNull("short", SheetCut.of(book(one to sheet(900))))
         for (rest in listOf(
