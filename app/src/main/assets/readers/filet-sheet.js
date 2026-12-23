@@ -48,8 +48,11 @@ const book = async (options, given) => {
     await w.renderViewport(document.createElement('canvas'), tab, { row: 1, col: probe, rows: 1, cols: 1 }, { width: 60, height: 40, dpr: 1, freezeRows: 0, freezeCols: 0, cellScale: 1 })
     const at1 = Grid.forWorksheetMeasured(ws, () => w.parsedWorkbook?.layoutMetrics?.maximumDigitWidth ?? 7).axesAtScale(1), one = (a, i) => a.offsetOf(i + 1) - a.offsetOf(i), rect = (row, col) => ({ width: one(at1.col, col), height: one(at1.row, row) })
     const digit = Math.round(rect(1, probe).width / 100), restC = rect(1, 16000).width, restR = rect(1048000, 1).height, reach = (from, far, size) => { let i = from + 1; while ((far -= size(i)) > 0 && i < from + 2000) i++; return i }
-    // one that is placed by its first corner alone may be said to end far past the cell it began in: it takes the cells it lies on
-    for (const a of [...ws.charts, ...ws.images, ...(ws.shapeGroups ?? [])]) { if (a.toColOff > 0) cols = Math.max(cols, reach(a.toCol, a.toColOff / EMU, i => rect(1, i)?.width ?? restC)); if (a.toRowOff > 0) rows = Math.max(rows, reach(a.toRow, a.toRowOff / EMU, i => rect(i, 1)?.height ?? restR)); const cx = a.anchorExtCx || a.nativeExtCx, cy = a.anchorExtCy || a.nativeExtCy; if ((a.editAs === 'oneCell' || a.anchorTag !== undefined) && cx > 0 && cy > 0) { cols = Math.max(cols, reach(a.fromCol, (a.fromColOff + cx) / EMU, i => rect(1, i)?.width ?? restC)); rows = Math.max(rows, reach(a.fromRow, (a.fromRowOff + cy) / EMU, i => rect(i, 1)?.height ?? restR)) } }
+    for (const a of [...ws.charts, ...ws.images, ...(ws.shapeGroups ?? [])]) { const cx = a.anchorExtCx || a.nativeExtCx, cy = a.anchorExtCy || a.nativeExtCy; if ((a.editAs === 'oneCell' || a.anchorTag !== undefined) && cx > 0 && cy > 0) { cols = Math.max(cols, reach(a.fromCol, (a.fromColOff + cx) / EMU, i => rect(1, i)?.width ?? restC)); rows = Math.max(rows, reach(a.fromRow, (a.fromRowOff + cy) / EMU, i => rect(i, 1)?.height ?? restR)) } }
+    // One placed by its first corner alone may be said to end far past the cell it began in. The cells it lies on can
+    // be panned to; only those up to [fitC] and [fitR] are fitted to the screen, or the words would make room for it.
+    const fitC = cols, fitR = rows
+    for (const a of [...ws.charts, ...ws.images, ...(ws.shapeGroups ?? [])]) { if (a.toColOff > 0) cols = Math.max(cols, reach(a.toCol, a.toColOff / EMU, i => rect(1, i)?.width ?? restC)); if (a.toRowOff > 0) rows = Math.max(rows, reach(a.toRow, a.toRowOff / EMU, i => rect(i, 1)?.height ?? restR)) }
     const natC = Array.from({ length: cols }, (_, i) => rect(1, i + 1).width)
     Grid.invalidate(ws); had === undefined ? delete ws.colWidths[probe] : ws.colWidths[probe] = had
     for (const c in ws.colHidden ?? {}) if (ws.colHidden[c] && c <= cols) natC[c - 1] = 0
@@ -76,7 +79,7 @@ const book = async (options, given) => {
     for (const r of ws.rows) if (r.index <= rows) { if (r.hidden) natR[r.index - 1] = -1; else if (r.height != null && !natR[r.index - 1]) natR[r.index - 1] = Math.round(r.height * 4 / 3) }
     const own = natR.slice(), loose = new Set(wraps.filter(t => !natR[t.r - 1]).map(t => t.r - 1)); for (let i = 0; i < rows; i++) if (own[i] < 0 || ws.rowHeights[i + 1] === 0) natR[i] = loR[i] = 0; else { if (!natR[i]) natR[i] = Math.max(restR, loR[i]); if (!loR[i]) loR[i] = Math.min(natR[i], restR * .4) }
     for (const t of wraps) if (!own[t.r - 1]) natR[t.r - 1] = Math.max(natR[t.r - 1], Math.ceil(Math.max(t.hard, lines(t.words, t.space, natC[t.c - 1] - 8)) * t.line + 2))
-    const o = { bare, rows, cols, natC, natR, loC, loR, wraps, restC, restR, digit, loose, pinR: Math.min(ws.freezeRows, rows), pinC: Math.min(ws.freezeCols, cols), all, joined, ws }
+    const o = { bare, rows, cols, fitC, fitR, natC, natR, loC, loR, wraps, restC, restR, digit, loose, pinR: Math.min(ws.freezeRows, rows), pinC: Math.min(ws.freezeCols, cols), all, joined, ws }
     // where charts and pictures are in the file, to be put back over the new sizes
     const across = axis(natC, restC, 1), along = axis(natR, restR, 1), at = (a, i, off) => a.pos(i) + off / EMU
     o.across = across; o.along = along; o.things = [...ws.charts, ...ws.images, ...(ws.shapeGroups ?? [])].map(t => { const x = at(across, t.fromCol, t.fromColOff), y = at(along, t.fromRow, t.fromRowOff), own = t.editAs === 'oneCell' || t.anchorTag !== undefined, cx = t.anchorExtCx || t.nativeExtCx, cy = t.anchorExtCy || t.nativeExtCy, w = own && cx > 0 ? cx / EMU : at(across, t.toCol, t.toColOff) - x, h = own && cy > 0 ? cy / EMU : at(along, t.toRow, t.toRowOff) - y; return { t, x, y, w, h, stretch: !!t.chart } })
@@ -160,12 +163,12 @@ page(async options => {
   /** The sizes at zoom [z], at 100%: the file's own, or poured over the screen. */
   const fit = z => {
     if (s.excel) return [m.natC, m.natR]
-    const up = a => a.map(x => x * z), lc = up(m.loC), full = slide(pour(up(m.natC), lc, W, 3.4), lc, s.cw), c = whole(full, z, s.cw ? 0 : W, lc)
+    const up = a => a.map(x => x * z), nC = m.fitC ?? m.cols, nR = m.fitR ?? m.rows, lc = up(m.loC.slice(0, nC)), full = slide(pour(up(m.natC.slice(0, nC)), lc, W, 3.4), lc, s.cw), c = [...whole(full, z, s.cw ? 0 : W, lc), ...m.natC.slice(nC)]
     const least = m.loR.slice(); for (const t of m.wraps) if (m.natR[t.r - 1]) least[t.r - 1] = Math.max(least[t.r - 1], Math.ceil(Math.max(t.hard, lines(t.words, t.space, c[t.c - 1] - 8)) * t.line + 3))
-    const lr = up(least), r = whole(slide(pour(up(m.natR.map((x, i) => m.loose?.has(i) ? least[i] : x)), lr, H, 1.9), lr, s.rh), z, s.rh ? 0 : H, lr); return [c, r]
+    const lr = up(least.slice(0, nR)), r = whole(slide(pour(up(m.natR.slice(0, nR).map((x, i) => m.loose?.has(i) ? least[i] : x)), lr, H, 1.9), lr, s.rh), z, s.rh ? 0 : H, lr); return [c, nR < m.rows ? [...r, ...m.natR.slice(nR)] : r]
   }
   const sum = a => a.reduce((x, y) => x + y, 0)
-  const opening = () => { if (s.excel) return percent(Math.min(1, W / Math.max(1, sum(m.natC)))); const least = m.loR.slice(); for (const t of m.wraps) least[t.r - 1] = Math.max(least[t.r - 1], lines(t.words, t.space, m.loC[t.c - 1] - 8) * t.line + 3); return percent(Math.floor(start(sum(m.loC), sum(least), W, H) * 100) / 100) }
+  const opening = () => { if (s.excel) return percent(Math.min(1, W / Math.max(1, sum(m.natC.slice(0, m.fitC ?? m.cols))))); const least = m.loR.slice(); for (const t of m.wraps) least[t.r - 1] = Math.max(least[t.r - 1], lines(t.words, t.space, m.loC[t.c - 1] - 8) * t.line + 3); return percent(Math.floor(start(sum(m.loC.slice(0, m.fitC ?? m.cols)), sum(least.slice(0, m.fitR ?? m.rows)), W, H) * 100) / 100) }
   const lay = () => { A = axis(C, m.restC, s.z); B = axis(R, m.restR, s.z); laid++; map.lay(A, B, m.pinC, m.pinR, W, H) }
   const hold = () => { s.x = clamp(Math.round(s.x), 0, Math.max(0, A.all - W)); s.y = clamp(Math.round(s.y), 0, Math.max(0, B.all - H + (B.all > H ? s.under : 0))) }
 
