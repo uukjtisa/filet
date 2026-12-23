@@ -30,10 +30,12 @@ class LetGoTest {
         assertTrue(asked.await(5, TimeUnit.SECONDS))
 
         val released = CountDownLatch(1)
-        val from = System.nanoTime()
-        LetGo(frames).later(careful::cancel) { opened.await(); released.countDown() }
-        assertTrue("the closing itself waited", (System.nanoTime() - from) / 1_000_000 < 500)
+        // Whose thread waits, and not for how long: a clock here failed whenever the PC was busy.
+        val closer = Thread.currentThread()
+        var waited: Thread? = null
+        LetGo(frames).later(careful::cancel) { waited = Thread.currentThread(); opened.await(); released.countDown() }
         assertTrue("let go long before the drive's own limit of 8 s", released.await(3, TimeUnit.SECONDS))
+        assertTrue("the closing itself waited", waited !== closer)
         blocks.close()
     }
 
