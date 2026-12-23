@@ -347,6 +347,7 @@ object ConfigKeys {
         "store_migrated" to "a one-time move of this install's folders",
         "settings.hintsSeen" to "first-run help this phone has already seen",
         "home.editCoach" to "first-run help this phone has already seen",
+        "read.wrongWay" to "which lines about a wrong page turn this phone has already shown",
         "play.videoEngine" to "a name for Settings search only; the choice itself is kept in VideoEngines' own store",
         "cache.remindDismissedAt" to "a reminder dismissed at this phone's cache size",
         "bin.tops" to "the drives this phone's bins are on; another phone has other drives",
