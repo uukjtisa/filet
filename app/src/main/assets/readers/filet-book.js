@@ -85,8 +85,14 @@ page(async options => {
     if (!next || next.index !== spot.index || typeof next.anchor !== 'function') return end
     try { const e = next.anchor(r.getContents()[0].doc), b = e?.getBoundingClientRect?.(); if (!b) return end; const p = Math.floor((rtl ? r.viewSize - 2 * r.size - b.right : b.left) / r.size + .01); return clamp(p - r.page, 0, end) } catch { return end }
   }
+  let seen = [1, 0, 0]
+  const larger = () => { if (!fixed) return; const [z, x, y] = seen; leaf.style.transformOrigin = '50% 50%'; leaf.style.transform = z > 1 ? `translate(${x * root.clientWidth}px,${y * root.clientHeight}px) scale(${z})` : '' }
+  // Bug identified here: the engine fits a page by measuring its box as it is on the screen, zoom and all. One that came,
+  // or was fitted again, while zoomed was laid out that much larger for good, and pinching out couldn't undo it. So it is
+  // fitted once more, before anything is drawn, with the zoom taken off.
+  const fitted = () => { if (!fixed) return; leaf.style.transform = ''; r.setAttribute('zoom', 'fit-page'); larger() }
   const tell = () => { const q = share(spot.index, spot.fraction), now = view.lastLocation; saySoon('place', { item: pageOf(q) - 1, within: clamp(spot.fraction || 0, 0, 1), whole: clamp(q, 0, 1), column: fixed || L.turning === 'scroll' ? 0 : clamp(ahead(now), 0, 20000), part: Math.min(spot.index, 10000), label: chapterOf(now).slice(0, 190), mark: (now?.cfi ?? '').slice(0, 1990), top: fixed ? spot.index === 0 : !!r.atStart, end: fixed ? spot.index >= book.sections.length - 1 : !!r.atEnd }, 60) }
-  r.addEventListener('relocate', e => { spot = { index: e.detail.index, fraction: e.detail.fraction ?? 0, size: e.detail.size ?? 1 }; if (sel) setTimeout(() => shut || showPick(), 30); if (e.detail.reason === 'page' || e.detail.reason === 'scroll') stay = null; setTimeout(() => { if (shut) return; fetchAhead(); if (quiet) return; dress(); tell() }) })
+  r.addEventListener('relocate', e => { fitted(); spot = { index: e.detail.index, fraction: e.detail.fraction ?? 0, size: e.detail.size ?? 1 }; if (sel) setTimeout(() => shut || showPick(), 30); if (e.detail.reason === 'page' || e.detail.reason === 'scroll') stay = null; setTimeout(() => { if (shut) return; fetchAhead(); if (quiet) return; dress(); tell() }) })
 
   let dressing = null, told = false; const tellBook = () => { told = true; say('book', { language: String([book.metadata?.language].flat()[0] ?? '').slice(0, 35).replace(/[^\w-]/g, ''), title: title.slice(0, 190), by: people(book.metadata?.author).slice(0, 190), fixed, backwards: rtl, single: upright }) }
 
@@ -173,7 +179,7 @@ page(async options => {
     tell()
   })().catch(() => {})
 
-  let first = true, resized; new ResizeObserver(() => { if (first) { first = false; return } clearTimeout(resized); resized = setTimeout(() => inLine(() => look({})), 80) }).observe(root)
+  let first = true, resized; new ResizeObserver(() => { fitted(); if (first) { first = false; return } clearTimeout(resized); resized = setTimeout(() => inLine(() => look({})), 80) }).observe(root)
 
   const api = {
     /** Turns by one and answers with [id] once the new page is on the screen. */
@@ -195,7 +201,7 @@ page(async options => {
       if (mine !== looked) return; if (hits.length && hit < 0) { hit = 0; await inLine(see) } setTimeout(() => found(), 160) })() },
     next: () => { if (hits.length) { hit = (hit + 1) % hits.length; return inLine(see) } }, previous: () => { if (hits.length) { hit = (hit - 1 + hits.length) % hits.length; return inLine(see) } },
     /** Only for a book of fixed pages: seen [z] times as large, moved by a share of the screen. */
-    zoom: (z, x, y) => { if (fixed) { leaf.style.transformOrigin = '50% 50%'; leaf.style.transform = z > 1 ? `translate(${x * W}px,${y * H}px) scale(${z})` : '' } },
+    zoom: (...to) => { seen = to; larger() },
     /** A finger held still at a spot: the word there. */
     hold: (x, y) => { const u = under(x, y); drop(!u); if (!u || u.node.nodeType !== 3) return unpicked(); const w = wordAt(u.node.data, u.at); if (!w) return unpicked()
       const q = u.c.doc.createRange(); q.setStart(u.node, w[0]); q.setEnd(u.node, w[1]); if (![...q.getClientRects()].some(e => u.px > e.left - 14 && u.px < e.right + 14 && u.py > e.top - 10 && u.py < e.bottom + 10)) return unpicked()

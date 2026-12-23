@@ -33,7 +33,7 @@ const sha = (b) => createHash("sha256").update(b).digest("hex");
 const NAMES = ["http://www.idpf.org/2008/embedding", "http://ns.adobe.com/pdf/enc#RC"];
 
 /** What Filet's own pages use of an engine beyond what it offers. One released without it would fail on the phone and nowhere before. */
-const LEANS = { "filet-word.js": ["renderedScale", "_slots="], "filet-sheet.js": ["forWorksheetMeasured("] };
+const LEANS = { "filet-word.js": ["renderedScale", "_slots="], "filet-sheet.js": ["forWorksheetMeasured("], "filet-book.js": ["value !== 'fit-width' && value !== 'fit-page'"] };
 
 /** [files] is name to bytes. Answers what is wrong, one line each. */
 export function problems(files, pins, ignored = []) {
@@ -53,7 +53,7 @@ export function problems(files, pins, ignored = []) {
       for (const m of NAMES.reduce((t, n) => t.replaceAll(`'${n}'`, "''"), s).matchAll(/["'(](?:https?:)?\/\/(?!www\.w3\.org\/)[\w.-]+/g)) out.push(`${name}: an address on the network, ${m[0].slice(1)}`);
       // a page that asks for a file by a name an engine no longer has opens nothing at all
       for (const m of s.matchAll(/(?:from |import\()'\.\/([^']+)'/g)) if (!files.has(m[1])) out.push(`${name}: asks for ${m[1]}, which is not here`);
-      for (const n of LEANS[name] ?? []) if (![...files].some(([f, b]) => f.startsWith("silurus/") && b.includes(n))) out.push(`${name}: leans on ${n} of the engine, which no longer has it`);
+      for (const n of LEANS[name] ?? []) if (![...files].some(([f, b]) => /^(silurus|foliate)\//.test(f) && b.includes(n))) out.push(`${name}: leans on ${n} of the engine, which no longer has it`);
     } else if (!pins[name]) out.push(`${name}: not pinned. Engine files come from tools/vendor-readers.mjs`);
     else if (pins[name] !== sha(bytes)) out.push(`${name}: changed since it was vendored`);
   }

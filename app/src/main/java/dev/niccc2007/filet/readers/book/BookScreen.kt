@@ -18,7 +18,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.CircularProgressIndicator
@@ -74,6 +73,8 @@ import dev.niccc2007.filet.readers.DocEngines
 import dev.niccc2007.filet.readers.ContentsRow
 import dev.niccc2007.filet.readers.GoToDialog
 import dev.niccc2007.filet.readers.ReaderNotes
+import dev.niccc2007.filet.readers.behindStatusBar
+import dev.niccc2007.filet.readers.belowStatusBar
 import dev.niccc2007.filet.readers.ReaderMessage
 import dev.niccc2007.filet.readers.book.comic.Comic
 import dev.niccc2007.filet.readers.engine.BookDress
@@ -140,7 +141,8 @@ fun BookScreen(vm: BrowserViewModel, node: VNode) {
     var peeked by remember(state) { mutableStateOf("") }
     ImmersiveViewer(active = state.shown && !bars && !find.open)
 
-    // Where the camera is, whether the bars are up or not: the pages are never laid out again for a bar.
+    // Where the camera is, whether the bars are up or not: the pages lie behind the status bar ([behindStatusBar]) and
+    // are never laid out again for one.
     val top = with(density) { WindowInsets.displayCutout.getTop(this).toDp() }
     val asked = BookDress(
         look.size, look.font.tag, look.lines.height, look.margins.width, paper.ground, paper.ink, colors.accent, look.even, look.edges,
@@ -223,6 +225,7 @@ fun BookScreen(vm: BrowserViewModel, node: VNode) {
     Box(
         Modifier
             .fillMaxSize()
+            .behindStatusBar()
             .background(paper.ground)
             .onPreviewKeyEvent { e ->
                 val way = when (e.key) { Key.VolumeDown -> 1; Key.VolumeUp -> -1; else -> 0 }
@@ -296,7 +299,7 @@ fun BookScreen(vm: BrowserViewModel, node: VNode) {
         // Seen through for the two frames a picture of the page is taken in, never taken away and put back.
         val aside = Modifier.graphicsLayer { alpha = if (turner.hiding) 0f else 1f }
         if (bars || find.open || !state.shown) {
-            Column(aside.fillMaxWidth().then(if (state.shown) Modifier.background(scheme.background.copy(alpha = 0.96f)) else Modifier)) {
+            Column(aside.fillMaxWidth().then(if (state.shown) Modifier.background(scheme.background.copy(alpha = 0.96f)) else Modifier).belowStatusBar()) {
                 ViewerBar(title = node.name, subtitle = node.path.parent?.path.orEmpty(), onClose = { vm.closeHandler() }) {
                     ViewerAction(DocIcons.Contents, "Contents", enabled = state.shown) { contents = true }
                     if (!fixed) {
@@ -336,7 +339,7 @@ fun BookScreen(vm: BrowserViewModel, node: VNode) {
                 modifier = Modifier.align(Alignment.Center).clip(RoundedCornerShape(12.dp)).background(colors.raised).padding(horizontal = 16.dp, vertical = 9.dp),
             )
         }
-        SpotCard(saved.takeIf { state.shown }, aside.align(Alignment.TopEnd).statusBarsPadding().padding(top = if (bars || find.open) 56.dp else 0.dp)) { s ->
+        SpotCard(saved.takeIf { state.shown }, aside.align(Alignment.TopEnd).belowStatusBar().padding(top = if (bars || find.open) 56.dp else 0.dp)) { s ->
             carded = false
             turner.finish()
             state.ask(if (s.anchor.isEmpty()) DocOrder.ToShare(s.within.toDouble()) else DocOrder.ToMark(s.anchor))
