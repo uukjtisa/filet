@@ -108,8 +108,13 @@ class DavConnectionTest {
         val s = up(WebDavServer.Limits())
         val first = wire(s)
         first.send("PUT ${first.base}c.txt HTTP/1.1\r\nHost: x\r\nX-Filet-Upload: 00112233445566778899aabbccddeeff\r\nTransfer-Encoding: chunked\r\n\r\n5\r\n01234\r\n")
-        Thread.sleep(300)
-        first.socket.close()
+        // Waited for, not guessed at: on a busy machine the first half took longer than any fixed pause.
+        val until = System.nanoTime() + 10_000_000_000L
+        while (dir.listFiles().orEmpty().none { it.length() == 5L } && System.nanoTime() < until) {
+            if (!first.socket.isClosed) { Thread.sleep(300); first.socket.close() }
+            Thread.sleep(20)
+        }
+        if (!first.socket.isClosed) first.socket.close()
         Thread.sleep(300)
         val again = wire(s)
         again.send("PUT ${again.base}c.txt HTTP/1.1\r\nHost: x\r\nX-Filet-Upload: 00112233445566778899aabbccddeeff\r\nTransfer-Encoding: chunked\r\nContent-Range: bytes 5-*/*\r\n\r\n5\r\n56789\r\n0\r\n\r\n")
