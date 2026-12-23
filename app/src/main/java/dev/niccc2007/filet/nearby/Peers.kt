@@ -437,7 +437,7 @@ class NearbyDiscovery(private val context: Context) {
                 // Answering this round is what keeps a row past the sweep, even when the lookup
                 // below collides with another and fails.
                 _state.update { it.copy(peers = PeerList.heard(it.peers, info.serviceName, System.currentTimeMillis())) }
-                resolve(manager, info, tries = 0)
+                resolve(info) { scanners.get() > 0 }
             }
 
             override fun onServiceLost(info: NsdServiceInfo) {
@@ -471,38 +471,26 @@ class NearbyDiscovery(private val context: Context) {
         beginScan()
     }
 
-    /**
-     * Look [info] up. Before Android 14 NSD resolves one service at a time and refuses a second
-     * with FAILURE_ALREADY_ACTIVE; several phones announcing at once then lost all but the first
-     * lookup, and those phones never reached the list. A refused lookup is tried again shortly.
-     */
-    private fun resolve(manager: NsdManager, info: NsdServiceInfo, tries: Int) {
-        @Suppress("DEPRECATION")
-        manager.resolveService(info, object : NsdManager.ResolveListener {
-            override fun onResolveFailed(info: NsdServiceInfo, code: Int) {
-                if (code == NsdManager.FAILURE_ALREADY_ACTIVE && tries < RESOLVE_TRIES && scanners.get() > 0) {
-                    handler.postDelayed({ runCatching { resolve(manager, info, tries + 1) } }, RESOLVE_RETRY_MS * (tries + 1))
-                }
-            }
-            override fun onServiceResolved(resolved: NsdServiceInfo) {
-                // Every address the lookup offered, and the shared rule picks: an IPv4 address on
-                // this network first. Taking `host` as given took whichever came first, which
-                // since Android 14 can be an IPv6 one - see NetHost.authority.
-                val host = dev.niccc2007.filet.webdav.NsdPick.address(resolved) ?: return
-                val uuid = resolved.serviceName
-                val peer = Peer(
-                    uuid = uuid,
-                    name = resolved.serviceName.removePrefix("Filet-"),
-                    model = "",
-                    host = host,
-                    port = resolved.port,
-                    foundBy = if (PairedPeers.isTrusted(context, uuid)) FoundBy.PAIRED else FoundBy.MDNS,
-                    lastSeen = System.currentTimeMillis(),
-                    paired = PairedPeers.isTrusted(context, uuid),
-                )
-                _state.update { it.copy(peers = PeerList.found(it.peers, peer)) }
-            }
-        })
+    /** Look [info] up, in the line every list shares ([dev.niccc2007.filet.webdav.NsdLookup]). */
+    private fun resolve(info: NsdServiceInfo, wanted: () -> Boolean) {
+        dev.niccc2007.filet.webdav.NsdLookup.of(context, "nearby", info, wanted) { resolved ->
+            // Every address the lookup offered, and the shared rule picks: an IPv4 address on
+            // this network first. Taking `host` as given took whichever came first, which
+            // since Android 14 can be an IPv6 one - see NetHost.authority.
+            val host = dev.niccc2007.filet.webdav.NsdPick.address(resolved) ?: return@of
+            val uuid = resolved.serviceName
+            val peer = Peer(
+                uuid = uuid,
+                name = resolved.serviceName.removePrefix("Filet-"),
+                model = "",
+                host = host,
+                port = resolved.port,
+                foundBy = if (PairedPeers.isTrusted(context, uuid)) FoundBy.PAIRED else FoundBy.MDNS,
+                lastSeen = System.currentTimeMillis(),
+                paired = PairedPeers.isTrusted(context, uuid),
+            )
+            _state.update { it.copy(peers = PeerList.found(it.peers, peer)) }
+        }
     }
 
     /**
@@ -511,7 +499,6 @@ class NearbyDiscovery(private val context: Context) {
      * replaces the row, keyed by the same name.
      */
     fun refresh(peer: Peer) {
-        val manager = nsd ?: return
         if (peer.foundBy == FoundBy.MANUAL || !LocalNetwork.allowed(context)) return
         // Every name the phone was heard under: the one the row is keyed by may be the record
         // that went stale.
@@ -520,7 +507,7 @@ class NearbyDiscovery(private val context: Context) {
                 serviceName = name
                 serviceType = SERVICE_TYPE
             }
-            runCatching { resolve(manager, info, tries = 0) }
+            resolve(info) { true }
         }
     }
 
@@ -556,8 +543,6 @@ class NearbyDiscovery(private val context: Context) {
         const val HEAL_EVERY_MS = 30_000L
         /** How long a round has to answer before the rows that did not are dropped. */
         const val SWEEP_GRACE_MS = 6_000L
-        const val RESOLVE_TRIES = 3
-        const val RESOLVE_RETRY_MS = 400L
         /** How long a re-announcement waits for the old record's goodbye before going ahead. */
         const val REANNOUNCE_WAIT_MS = 1_500L
     }

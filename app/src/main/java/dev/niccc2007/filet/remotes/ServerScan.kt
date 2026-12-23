@@ -165,17 +165,8 @@ class ServerScan(private val context: Context, private val scope: CoroutineScope
                 override fun onStopDiscoveryFailed(t: String, code: Int) = Unit
 
                 override fun onServiceFound(info: NsdServiceInfo) {
-                    @Suppress("DEPRECATION")
-                    runCatching {
-                        manager.resolveService(
-                            info,
-                            object : NsdManager.ResolveListener {
-                                override fun onResolveFailed(i: NsdServiceInfo, code: Int) = Unit
-                                override fun onServiceResolved(resolved: NsdServiceInfo) {
-                                    onResolved(resolved, protocol)
-                                }
-                            },
-                        )
+                    dev.niccc2007.filet.webdav.NsdLookup.of(context, "servers", info, wanted = { listeners.isNotEmpty() }) {
+                        onResolved(it, protocol)
                     }
                 }
 
@@ -443,8 +434,8 @@ class ServerScan(private val context: Context, private val scope: CoroutineScope
          * **Filet's own type is deliberately NOT here, and must not be added.**
          *
          * It was, for one round, to get other Filets into this list - and it broke Filet-to-Filet
-         * discovery outright. `NsdManager` serves ONE resolve at a time per process: that is why
-         * `DavBeacon.resolve` carries a four-try backoff for `FAILURE_ALREADY_ACTIVE`. A second
+         * discovery outright. `NsdManager` serves ONE resolve at a time, and each list then
+         * asked by itself (they share [dev.niccc2007.filet.webdav.NsdLookup]'s line now). A second
          * listener on the same type in the same process meant two resolvers competing for that
          * one slot, and this one had no retry at all - so it took the slot, failed silently, and
          * left the beacon's resolve backing off until it gave up. The host then appeared in
