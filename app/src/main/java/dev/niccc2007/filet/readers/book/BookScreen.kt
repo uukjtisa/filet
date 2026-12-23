@@ -238,7 +238,16 @@ fun BookScreen(vm: BrowserViewModel, node: VNode) {
             val turn = turner.turn
             // Sliding back, the page comes in over the picture of the one it covers.
             val under = turn != null && turn.turning == Turning.SLIDE && turn.way < 0
-            if (turn != null && under) Canvas(Modifier.fillMaxSize()) { drawImage(turn.shot) }
+            // Bug identified here: a pinch whose first finger had begun a turn zoomed the page behind the turn's picture,
+            // unseen until the turn was taken back. The picture goes with it, unless it was taken of a page already zoomed.
+            val flat = remember(turn) { zoom.scale == 1f }
+            val along = if (!flat) Modifier else Modifier.graphicsLayer {
+                scaleX = zoom.scale
+                scaleY = zoom.scale
+                translationX = zoom.x * size.width
+                translationY = zoom.y * size.height
+            }
+            if (turn != null && under) Canvas(Modifier.fillMaxSize().then(along)) { drawImage(turn.shot) }
             ReaderView(
                 state, DocEngines.Draw.BOOK, paper.ground,
                 Modifier.fillMaxSize().graphicsLayer {
@@ -248,7 +257,7 @@ fun BookScreen(vm: BrowserViewModel, node: VNode) {
             ) {
                 DocStart.Book(DocEngines.bookKind(node.name).orEmpty(), asked, mark = state.place?.mark.orEmpty(), onward = "Next chapter")
             }
-            if (turn != null && !under) Canvas(Modifier.fillMaxSize()) {
+            if (turn != null && !under) Canvas(Modifier.fillMaxSize().then(along)) {
                 // Until the next page has come, an empty one lies under the turn, never the one being left.
                 if (!turn.arrived && turner.over > 0f) drawRect(paper.ground)
                 drawTurn(turn, turner.over, backwards, paper.ground)

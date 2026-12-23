@@ -226,8 +226,11 @@ class PdfDoc private constructor(
             copy: dev.niccc2007.filet.ops.LocalCopy,
             node: dev.niccc2007.filet.vfs.VNode,
             password: String? = null,
+            /** Told once the file is at hand: at once for one on this phone, and after the copying for one that isn't. */
+            onHere: () -> Unit = {},
         ): Opened {
             val file = copy.of(node) ?: return Opened.NoCopy
+            onHere()
             return open(file, password)
         }
 

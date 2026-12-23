@@ -143,10 +143,26 @@ fun PdfScreen(vm: BrowserViewModel, node: VNode) {
 
     val clock = remember(node.path) { ReaderClock(ReaderClock.kind(node.name, node.size)) }
 
+    // Bug identified here: the wait was only counted once the file was open. One that takes a quarter of a
+    // minute to open said nothing until its first page came, and then said it was slow.
+    var here by remember(node.path) { mutableStateOf(false) }
+    var seen by remember(node.path) { mutableStateOf(false) }
+    var missing by remember(node.path) { mutableStateOf<Int?>(null) }
+    var warned by remember(node.path) { mutableStateOf(false) }
+    val wait = PdfWait.of(here, loading, open = doc != null, seen, missing)
+    LaunchedEffect(node.path, wait, warned) {
+        if (wait == null || warned) return@LaunchedEffect
+        delay(HEAVY_MS)
+        // Said once: which page it was that kept somebody waiting makes no difference to them.
+        warned = true
+        vm.toast("This PDF is a heavy one, its pages take longer to load")
+    }
+
     // PdfRenderer needs a seekable descriptor, so an entry in an archive or a file on a share
     // has to be a real local file first. See `LocalCopy`.
     LaunchedEffect(node.path, password, rewritten) {
         loading = true
+        here = rewritten != null
         // Bug identified here: the screen could be left while the file was still opening. The
         // open finished on the IO dispatcher, the effect was cancelled on its way back, and the
         // result - a renderer holding a file descriptor - was dropped on the floor with nothing
@@ -155,7 +171,7 @@ fun PdfScreen(vm: BrowserViewModel, node: VNode) {
         try {
             val bytes = rewritten
             val opened = withContext(Dispatchers.IO) {
-                (if (bytes != null) PdfDoc.open(bytes, password) else PdfDoc.open(vm.localCopy, node, password)).also {
+                (if (bytes != null) PdfDoc.open(bytes, password) else PdfDoc.open(vm.localCopy, node, password) { here = true }).also {
                     if (it is PdfDoc.Opened.Ready) held.set(it.doc)
                 }
             }
@@ -230,7 +246,7 @@ fun PdfScreen(vm: BrowserViewModel, node: VNode) {
                     CircularProgressIndicator(strokeWidth = 2.dp)
                 }
 
-                current != null -> PdfPages(vm, current, node, clock, words)
+                current != null -> PdfPages(vm, current, node, clock, words) { page -> missing = page; if (page == null) seen = true }
 
                 else -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                     Column(horizontalAlignment = Alignment.CenterHorizontally) {
@@ -390,7 +406,7 @@ private val PICKED = Color(0x6B7FA8B8) // STANDARD OK: a mark on the document's 
 private val FOUND = Color(0x85FF7800) // STANDARD OK: a mark on the document's own paper, the same in every reader
 
 @Composable
-private fun PdfPages(vm: BrowserViewModel, doc: PdfDoc, node: VNode, clock: ReaderClock, words: PdfText) {
+private fun PdfPages(vm: BrowserViewModel, doc: PdfDoc, node: VNode, clock: ReaderClock, words: PdfText, onMissing: (Int?) -> Unit) {
     val colors = Filet.colors
     val context = LocalContext.current
     val state = rememberLazyListState()
@@ -499,15 +515,10 @@ private fun PdfPages(vm: BrowserViewModel, doc: PdfDoc, node: VNode, clock: Read
     // The words, once somebody holds one or searches. They are marked on the pages below, and the handles
     // and the bar over them are the ones every reader has.
     val spots = words.state.spots
-    // Said once: which page it was that kept somebody waiting makes no difference to them.
-    var warned by remember(doc) { mutableStateOf(false) }
     val missing by remember(doc) { derivedStateOf { state.layoutInfo.visibleItemsInfo.firstOrNull { it.index !in bases.value }?.index } }
-    LaunchedEffect(missing, warned) {
-        if (missing == null || warned) return@LaunchedEffect
-        delay(HEAVY_MS)
-        warned = true
-        vm.toast("This PDF is a heavy one, its pages take longer to load")
-    }
+    // With nothing laid out yet there is no page to miss, and none to be seen either.
+    val laid by remember(doc) { derivedStateOf { state.layoutInfo.visibleItemsInfo.isNotEmpty() } }
+    LaunchedEffect(missing, laid) { if (laid) onMissing(missing) }
     val hit = words.state.hit
     fun place() = PdfPlace(
         view.value, viewport.width.toFloat(), viewport.height.toFloat(), sidePx,
