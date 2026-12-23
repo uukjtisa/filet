@@ -15,7 +15,7 @@ const late = () => Object.assign(Error('the words took too long'), { late: true 
 const within = (p, ms) => { let t; return Promise.race([p, new Promise((_, no) => { t = setTimeout(() => no(late()), ms) })]).finally(() => clearTimeout(t)) }
 
 page(async options => {
-  const start = await cut(0, RUN), first = new Uint8Array(await start.body.arrayBuffer()); stamp('read')
+  const start = await cut(0, RUN), first = new Uint8Array(await start.body.arrayBuffer()), again = first.slice(); stamp('read') // the engine keeps what it is given
   let source = { data: first }
   if (start.size !== null && start.size > first.length) {
     const range = new PDFDataRangeTransport(start.size, first)
@@ -23,7 +23,7 @@ page(async options => {
     source = { range, length: start.size }
   }
   // only its words are wanted: no pictures decoded, no fonts built, no forms, and none of its scripts, which this never runs
-  const task = getDocument({ ...source, password: options.password || undefined, cMapUrl: './pdfjs/cmaps/', cMapPacked: true, rangeChunkSize: RUN, disableAutoFetch: true, disableStream: true, isEvalSupported: false, enableXfa: false, disableFontFace: true, useSystemFonts: false, useWorkerFetch: false, useWasm: false, isOffscreenCanvasSupported: false, isImageDecoderSupported: false, maxImageSize: 1, verbosity: 0 })
+  const how = { password: options.password || undefined, cMapUrl: './pdfjs/cmaps/', cMapPacked: true, rangeChunkSize: RUN, disableAutoFetch: true, disableStream: true, isEvalSupported: false, enableXfa: false, disableFontFace: true, useSystemFonts: false, useWorkerFetch: false, useWasm: false, isOffscreenCanvasSupported: false, isImageDecoderSupported: false, maxImageSize: 1, verbosity: 0 }, task = getDocument({ ...source, ...how })
   let doc = null, gone = false
   // said once, and nothing more is asked of it
   const give = e => { if (gone) return; gone = true; pages.clear(); sel = null; try { task.destroy() } catch { } say('failed', { why: e?.name === 'PasswordException' ? 'password' : 'engine', detail: String(e?.message ?? e).slice(0, 180), whole: true }) }
@@ -85,6 +85,17 @@ page(async options => {
     o.runs.forEach((r, n) => { if (!r.text.trim()) return; const u = (px - r.x) * r.dx + (py - r.y) * r.dy, v = (px - r.x) * r.dy - (py - r.y) * r.dx, d = (Math.max(-u, u - r.wide, 0) + 3 * Math.max(-r.under - v, v - r.over, 0)) / r.h; if (d < best) { best = d; at = [n, u] } })
     if (!at) return null; const r = o.runs[at[0]], u = r.rtl ? r.wide - at[1] : at[1]; let a = 0, b = r.text.length; while (a < b) { const m = a + b >> 1; (into(r, m) + into(r, m + 1)) / 2 < u ? a = m + 1 : b = m } return { d: best, run: at[0], n: a } }
 
+  /**
+   * Whether a page has a picture on it, without decoding any. Pictures are refused here, which leaves only the place
+   * they were put at; a reader told to stop at the first thing refused gets less far on such a page than this one.
+   * Only a page without words is asked, in a reader of its own.
+   */
+  let strict = null; const scanned = i => within((async () => {
+    strict ??= (() => { let q = { data: again.slice() }; if (source.range) { const range = new PDFDataRangeTransport(start.size, again.slice()); range.requestDataRange = (from, to) => { part(from, to).then(b => range.onDataRange(from, new Uint8Array(b)), () => {}) }; q = { range, length: start.size } } return getDocument({ ...q, ...how, stopAtErrors: true }) })()
+    const ops = async d => { const p = await d.getPage(i + 1), l = (await p.getOperatorList()).fnArray; p.cleanup(); return l }, all = await ops(doc), less = await ops(await strict.promise).catch(() => [])
+    return all.length > less.length && all.includes(OPS.transform) && !all.includes(OPS.showText)
+  })(), READS).catch(() => false)
+
   // ---- selecting. An end is a page, a run and a letter.
 
   const after = (a, b) => a[0] - b[0] || a[1] - b[1] || a[2] - b[2], ends = () => after(sel.a, sel.b) <= 0 ? [sel.a, sel.b] : [sel.b, sel.a]
@@ -125,7 +136,7 @@ page(async options => {
 
   return {
     hold: async (x, y, i) => { drop(); if (gone || !(i >= 0 && i < doc.numPages)) return; let o; try { o = await exact(i) } catch { return say('spots', { what: 'none', page: i, unread: true }) }
-      if (!o.words) return say('spots', { what: 'none', page: i })
+      if (!o.words) return say('spots', { what: 'none', page: i, scan: await scanned(i) })
       const n = near(o, x, y); if (!n || n.d > 1.2) return; // a word may be painted in pieces, down to its letters
       const r = o.runs[n.run], w = wordAt(r.line.text, r.from + n.n); if (!w) return; const spot = (at, last) => { const q = r.line.find(q => last ? at > q.from && at <= q.from + q.text.length : at >= q.from && at < q.from + q.text.length); return [i, o.runs.indexOf(q), at - q.from] }
       sel = { a: spot(w[0]), b: spot(w[1], true) }; showPick() },
@@ -138,7 +149,7 @@ page(async options => {
         per[i] = locate(o, i, q); n += per[i].length; if (per[i].length) { const now = hits[hit]; hits = per.flat().filter(Boolean); hit = now ? hits.indexOf(now) : hits.indexOf(per[i][0]); if (!now) seeHit() } if (k % 8 === 7) saySoon('found', { count: hits.length, at: hit + 1, more: true }) }
       if (mine === looked) setTimeout(() => found(), 160) },
     next: () => { if (hits.length) { hit = (hit + 1) % hits.length; seeHit() } }, previous: () => { if (hits.length) { hit = (hit - 1 + hits.length) % hits.length; seeHit() } },
-    close: () => { gone = true; pages.clear(); task.destroy() },
+    close: () => { gone = true; pages.clear(); task.destroy(); strict?.destroy() },
     ...(options.check ? { check: async i => { const o = await exact(i); return o.runs.map(r => ({ text: r.text, box: box(o, r, 0, r.text.length), words: [...r.text.matchAll(/\S+/g)].map(m => [m[0], ...box(o, r, m.index, m.index + m[0].length)]) })) } } : {}),
   }
 })
