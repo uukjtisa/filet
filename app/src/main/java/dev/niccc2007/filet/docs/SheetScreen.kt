@@ -54,6 +54,7 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.input.pointer.positionChangeIgnoreConsumed
 import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalConfiguration
@@ -529,6 +530,10 @@ private fun SheetGrid(sheet: Sheet, zoom: Float, place: SheetPlace, part: Int, o
         box.held = 1f
         if (!live.idle) land(live)
     }
+    val slide = rememberUpdatedState { by: Offset ->
+        h.dispatchRawDelta(-by.x)
+        list.dispatchRawDelta(-by.y)
+    }
     val doubleTap = rememberUpdatedState { at: Offset ->
         val from = zoomRef.value
         val (across, down) = axes()
@@ -599,7 +604,14 @@ private fun SheetGrid(sheet: Sheet, zoom: Float, place: SheetPlace, part: Int, o
                                 } else {
                                     // One finger lifted and one is left: the pinch is over, and the
                                     // finger left scrolls a grid that is laid out, not a picture of one.
-                                    if (pinched) lift.value()
+                                    if (pinched) {
+                                        lift.value()
+                                        // The grid's own scrolling let go of this touch when the second finger came,
+                                        // and takes none up again until all are off, so it is moved from here.
+                                        val left = event.changes.firstOrNull { it.pressed && it.previousPressed }
+                                        if (left != null) slide.value(left.positionChangeIgnoreConsumed())
+                                        event.changes.forEach { it.consume() }
+                                    }
                                     if (!moved) {
                                         val c = event.changes.firstOrNull { it.id == down.id }
                                         if (c != null && (c.position - down.position).getDistance() > slop) moved = true

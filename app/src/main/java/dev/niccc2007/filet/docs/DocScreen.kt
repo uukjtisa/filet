@@ -57,6 +57,7 @@ import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.input.pointer.positionChangeIgnoreConsumed
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
@@ -538,7 +539,15 @@ private fun Modifier.docZoom(
                     while (true) {
                         val event = awaitPointerEvent(PointerEventPass.Initial)
                         if (event.changes.none { it.pressed }) break
-                        if (event.changes.count { it.pressed } < 2) continue
+                        if (event.changes.count { it.pressed } < 2) {
+                            // After a pinch the list has let go of this touch, so the finger left scrolls it from here.
+                            if (pinch.active) {
+                                val c = event.changes.firstOrNull { it.pressed && it.previousPressed }
+                                if (c != null) list.dispatchRawDelta(-c.positionChangeIgnoreConsumed().y)
+                                event.changes.forEach { it.consume() }
+                            }
+                            continue
+                        }
                         pinch.begin()
                         pinch.add(event.calculateZoom(), event.calculateCentroid(useCurrent = true).y)
                         ticks.trySend(Unit)

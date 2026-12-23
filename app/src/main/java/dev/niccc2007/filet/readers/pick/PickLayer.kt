@@ -71,13 +71,13 @@ internal val PICK_BAR = PickBar.BESIDE
  * @param onward an end held at a side of the page brings the next one.
  */
 @Composable
-fun PickLayer(vm: BrowserViewModel, state: ReaderState, modifier: Modifier = Modifier, onward: Boolean = false) {
-    PickLayer(vm, state.picked ?: return, state::ask, state::text, modifier, onward)
+fun PickLayer(vm: BrowserViewModel, state: ReaderState, modifier: Modifier = Modifier, onward: Boolean = false, all: String = "Select all") {
+    PickLayer(vm, state.picked ?: return, state::ask, state::text, modifier, onward, all)
 }
 
-/** The same over pages the app draws itself: where [p] is, who takes the orders, and who has the text. */
+/** The same over pages the app draws itself: where [p] is, who takes the orders, and who has the text. [all]: what the middle button takes, where that is less than everything. */
 @Composable
-fun PickLayer(vm: BrowserViewModel, p: DocReport.Picked, ask: (DocOrder) -> Unit, text: ((String) -> Unit) -> Unit, modifier: Modifier = Modifier, onward: Boolean = false) {
+fun PickLayer(vm: BrowserViewModel, p: DocReport.Picked, ask: (DocOrder) -> Unit, text: ((String) -> Unit) -> Unit, modifier: Modifier = Modifier, onward: Boolean = false, all: String = "Select all") {
     val context = LocalContext.current
     val touch = LocalHapticFeedback.current
     LaunchedEffect(Unit) { touch.performHapticFeedback(HapticFeedbackType.LongPress) }
@@ -91,7 +91,7 @@ fun PickLayer(vm: BrowserViewModel, p: DocReport.Picked, ask: (DocOrder) -> Unit
             Handle(end, p, room, cells, onward, ask, busy = held == !end, onHeld = { held = if (it) end else null })
         }
         if (held == null && !p.moving) {
-            Bar(p, room, PickText.label(p)) { act ->
+            Bar(p, room, PickText.label(p), all) { act ->
                 when (act) {
                     Act.ALL -> ask(DocOrder.PickAll)
                     Act.COPY -> text { t ->
@@ -194,7 +194,7 @@ private fun Handle(end: Boolean, p: DocReport.Picked, room: IntSize, cells: Bool
 }
 
 @Composable
-private fun Bar(p: DocReport.Picked, room: IntSize, label: String, onAct: (Act) -> Unit) {
+private fun Bar(p: DocReport.Picked, room: IntSize, label: String, all: String, onAct: (Act) -> Unit) {
     val colors = Filet.colors
     val density = LocalDensity.current
     val shape = RoundedCornerShape(14.dp)
@@ -218,7 +218,7 @@ private fun Bar(p: DocReport.Picked, room: IntSize, label: String, onAct: (Act) 
             if (i > 0) Box(Modifier.width(1.dp).height(40.dp).background(colors.seam))
             Row(Modifier.clickable { onAct(act) }.height(40.dp).padding(horizontal = 13.dp), verticalAlignment = Alignment.CenterVertically) {
                 Icon(act.icon, null, Modifier.size(16.dp), tint = colors.accent)
-                Text(act.label, fontSize = 12.5.sp, color = MaterialTheme.colorScheme.onSurface, maxLines = 1, modifier = Modifier.padding(start = 7.dp))
+                Text(if (act == Act.ALL) all else act.label, fontSize = 12.5.sp, color = MaterialTheme.colorScheme.onSurface, maxLines = 1, modifier = Modifier.padding(start = 7.dp))
             }
         }
     }

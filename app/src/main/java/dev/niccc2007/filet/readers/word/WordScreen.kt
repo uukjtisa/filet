@@ -63,6 +63,7 @@ import dev.niccc2007.filet.readers.engine.DocOrder
 import dev.niccc2007.filet.readers.engine.DocStart
 import dev.niccc2007.filet.readers.find.FindBar
 import dev.niccc2007.filet.readers.find.rememberDocFind
+import dev.niccc2007.filet.readers.pick.PickLayer
 import dev.niccc2007.filet.readers.page.ReaderView
 import dev.niccc2007.filet.readers.page.rememberReader
 import dev.niccc2007.filet.readers.word.WordSwap.View
@@ -263,6 +264,7 @@ private fun WordViews(vm: BrowserViewModel, node: VNode, changed: Boolean, onEdi
                     }
                 }
                 else -> {
+                    PickLayer(vm, state, all = "Select page")
                     val at = state.place?.item ?: 0
                     PagePill(
                         if (state.counted) "${at + 1} / ${state.pages}" else "${at + 1} / ${state.pages}…",

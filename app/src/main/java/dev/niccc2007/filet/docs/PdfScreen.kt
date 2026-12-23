@@ -560,9 +560,11 @@ private fun PdfPages(vm: BrowserViewModel, doc: PdfDoc, node: VNode, clock: Read
             .pointerInput(doc) {
                 awaitEachGesture {
                     awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
+                    var pinched = false
                     do {
                         val event = awaitPointerEvent(PointerEventPass.Initial)
                         if (event.changes.count { it.pressed } >= 2) {
+                            pinched = true
                             val c = event.calculateCentroid(useCurrent = true)
                             val pan = event.calculatePan()
                             val step = PdfPaging.pinch(
@@ -571,6 +573,12 @@ private fun PdfPages(vm: BrowserViewModel, doc: PdfDoc, node: VNode, clock: Read
                             )
                             view.value = step.view
                             if (step.scroll != 0f) state.dispatchRawDelta(step.scroll)
+                            event.changes.forEach { it.consume() }
+                        } else if (pinched) {
+                            // The list let go of this touch when the second finger came, and takes nothing up again
+                            // until all are off. The one left moves the page here; sideways is the block below's.
+                            val c = event.changes.firstOrNull { it.pressed && it.previousPressed }
+                            if (c != null) state.dispatchRawDelta(-c.positionChangeIgnoreConsumed().y / view.value.scale)
                             event.changes.forEach { it.consume() }
                         }
                     } while (event.changes.any { it.pressed })
@@ -731,7 +739,7 @@ private fun PdfPages(vm: BrowserViewModel, doc: PdfDoc, node: VNode, clock: Read
     if (spots != null && viewport.width > 0) {
         val picked by remember(spots) { derivedStateOf { place().picked(spots, moving = state.isScrollInProgress && creep == null) } }
         PickLayer(
-            vm, picked, text = words.state::text,
+            vm, picked, text = words.state::text, all = "Select page",
             ask = { o ->
                 if (o !is DocOrder.Reach) words.state.ask(o)
                 else {

@@ -33,7 +33,7 @@ const sha = (b) => createHash("sha256").update(b).digest("hex");
 const NAMES = ["http://www.idpf.org/2008/embedding", "http://ns.adobe.com/pdf/enc#RC"];
 
 /** What Filet's own pages use of an engine beyond what it offers. One released without it would fail on the phone and nowhere before. */
-const LEANS = { "filet-word.js": ["_commitRenderedRuns(", "renderedPage", "renderedScale", "_slots="], "filet-sheet.js": ["forWorksheetMeasured("] };
+const LEANS = { "filet-word.js": ["renderedScale", "_slots="], "filet-sheet.js": ["forWorksheetMeasured("] };
 
 /** [files] is name to bytes. Answers what is wrong, one line each. */
 export function problems(files, pins, ignored = []) {

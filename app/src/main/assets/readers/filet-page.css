@@ -70,8 +70,7 @@ html, body { margin: 0; height: 100%; overflow: hidden; background: var(--ground
 /* Word: one finger scrolls, two are ours */
 #pages { touch-action: pan-x pan-y }
 #pages *::-webkit-scrollbar { display: none }
-/* The letters are drawn under a see-through copy of themselves, which only the highlight may show. That is one
-   colour, made see-through for the whole page at once: the runs of a line lie over each other, more so zoomed in,
-   and each see-through by itself came out as dark stripes. Multiplied, it leaves the letters black. */
-#pages .words { opacity: .42; mix-blend-mode: multiply }
-#pages ::selection { color: transparent; text-shadow: none; background: rgb(127, 168, 184) }
+/* What is selected: one flat colour for the whole page, multiplied, so lines that touch don't darken and letters stay black. */
+#pages { user-select: none; -webkit-user-select: none }
+#pages .marks { position: absolute; inset: 0; pointer-events: none; opacity: .42; mix-blend-mode: multiply }
+#pages .marks i { position: absolute; background: rgb(127, 168, 184) }
