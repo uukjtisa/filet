@@ -20,6 +20,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 
 /**
  * Elevated access: Filet's own shell-level (or root) service, one layer under every power that
@@ -50,8 +51,8 @@ class Elevated(private val app: Context, private val scope: CoroutineScope, priv
         /** [again]: Filet started it by itself, after Android killed the service or the phone restarted. */
         data class Starting(val route: Route, val step: String, val again: Boolean = false) : State
         data class On(val source: ElevatedStart.Source, val root: Boolean, val since: Long = 0) : State
-        /** Turned on, not running: stopped by a restart, or ended some other way. */
-        data class Stopped(val atRestart: Boolean) : State
+        /** Turned on, not running: stopped by a restart, or ended some other way. [waiting]: it starts again by itself on Wi-Fi. [why] its own start again didn't work. */
+        data class Stopped(val atRestart: Boolean, val waiting: Boolean = false, val why: WifiPlan.Why? = null) : State
     }
 
     private val _state = MutableStateFlow<State>(State.Off)
@@ -94,6 +95,26 @@ class Elevated(private val app: Context, private val scope: CoroutineScope, priv
      */
     @Volatile
     private var held = false
+
+    /** The last start ended for want of a Wi-Fi that works: the next one to turn up starts it again. */
+    @Volatile
+    private var waitingWifi = false
+
+    /** The Wi-Fi the last start failed on, and when; joining again makes a new one. */
+    @Volatile
+    private var failedOn: android.net.Network? = null
+
+    @Volatile
+    private var failedAt = 0L
+
+    /** What the last start over Wi-Fi ended with, until the next one. */
+    @Volatile
+    private var stopWhy: WifiPlan.Why? = null
+
+    private val wifiBack = WifiBack(app) { wifiArrived(it) }
+
+    /** Off any Wi-Fi and waiting for one. After a start that failed on a Wi-Fi it waits for another, unsaid. */
+    private val onlyWifiMissing: Boolean get() = waitingWifi && failedOn == null
 
     // Above init: its refresh runs on another thread at once and may revive before the class is built.
 
@@ -143,15 +164,18 @@ class Elevated(private val app: Context, private val scope: CoroutineScope, priv
                 // Started from outside (Filet Desktop) while Filet thought it off: it is on now.
                 if (!turnedOn) noteOn(source)
                 if (source == ElevatedStart.Source.USB) setUpWifiStart(info.pid)
+                // Started over Wi-Fi before Wi-Fis were noted: the one it is on is one it knows.
+                if (source == ElevatedStart.Source.WIRELESS && !wireless.notedAny) wireless.noteWifi()
                 // Up from the PC or root while a Wi-Fi start was still trying: that one isn't needed.
                 if (source != ElevatedStart.Source.WIRELESS) wifiJob?.takeIf { it.isActive }?.cancel()
                 _wifi.value = Try.Idle
                 _pcWaiting.value = false
                 _stoppedWhy.value = null
                 held = false
+                stopWaiting()
                 State.On(source, info.root, info.since)
             }
-            turnedOn -> State.Stopped(atRestart = prefs.getString(KEY_BOOT)?.toIntOrNull() != BootMark.bootCount(app))
+            turnedOn -> State.Stopped(atRestart = prefs.getString(KEY_BOOT)?.toIntOrNull() != BootMark.bootCount(app), waiting = onlyWifiMissing, why = stopWhy)
             else -> State.Off
         }
         // Wanted and not there, in this boot: adbd took it down (a replug, a USB mode change).
@@ -182,7 +206,7 @@ class Elevated(private val app: Context, private val scope: CoroutineScope, priv
 
     /** Whether Wi-Fi pairs on the phone's own screen. Reads the Settings app, so off the main thread. */
     fun pairsOnScreen(): Boolean =
-        ElevatedRoute.pairsOnScreen(android.os.Build.VERSION.SDK_INT, DevOptions.hasWirelessDebugging(app), told = wireless.toldScreen())
+        ElevatedRoute.pairsOnScreen(android.os.Build.VERSION.SDK_INT, DevOptions.hasWirelessDebugging(app), told = wireless.toldScreen(), selfPaired = wireless.selfPaired())
 
     /**
      * Begin [route] without waiting on it: the Wi-Fi start in its own job, so Cancel can end it; the
@@ -207,6 +231,7 @@ class Elevated(private val app: Context, private val scope: CoroutineScope, priv
             Route.WIRELESS -> {
                 // A Cancel of Filet's own start again holds it off until the next Start.
                 held = true
+                stopWaiting(called = true)
                 wifiJob?.cancel()
                 wifiJob = null
                 _wifi.value = Try.Idle
@@ -246,46 +271,105 @@ class Elevated(private val app: Context, private val scope: CoroutineScope, priv
         return starting.withLock {
             withContext(Dispatchers.IO) {
                 held = false
+                stopWaiting()
                 if (client.ping() != null) return@withContext null.also { refresh() }
                 _problem.value = null
-                val step = { word: String ->
-                    if (route == Route.WIRELESS) _wifi.value = Try.Running(word)
-                    _state.value = State.Starting(route, word, again)
-                    if (again) ElevatedNotices.restarting(app, ElevatedWords.over(route), word, cancellable = route == Route.WIRELESS)
-                }
-                val apk = app.applicationInfo.sourceDir
+                // An unplugged phone is often in a pocket with its screen off, where Android may stop
+                // the processor between two steps. Held for the start alone.
+                val awake = if (route == Route.WIRELESS) keepAwake() else null
                 try {
-                    val why: String? = when (route) {
-                        Route.ROOT -> {
-                            step("Asking for root")
-                            val line = ElevatedStart.command(apk, app.packageName, ElevatedStart.Source.ROOT)
-                            if (RootProvider.runAsRoot(line)) null else "Root was not given."
-                        }
-                        else -> wireless.start(step, screens = pairsOnScreen())
+                    if (route == Route.WIRELESS && again) {
+                        var over = false
+                        val why = withTimeoutOrNull(WifiPlan.START_LIMIT_MS) { startNow(route, again).also { over = true } }
+                        if (over) why else fail(route, WifiPlan.Why.NOTHING_HEARD.words, again)
+                    } else {
+                        startNow(route, again)
                     }
-                    if (why != null) return@withContext fail(route, why, again)
-                    val source = if (route == Route.ROOT) ElevatedStart.Source.ROOT else ElevatedStart.Source.WIRELESS
-                    val up = awaitUp()
-                    // Bug identified here: a start whose service didn't answer returned before this line
-                    // and left Wireless debugging on. It is switched off whatever the outcome now.
-                    if (route == Route.WIRELESS && !keepsWirelessDebugging()) wirelessDebugging(false)
-                    if (!up) return@withContext fail(route, "The service did not answer after starting.", again)
-                    if (route == Route.WIRELESS && !keepsWirelessDebugging() && !survivesWirelessOff(step)) {
-                        return@withContext fail(route, "The service stopped when Wireless debugging went off.", again)
-                    }
-                    noteOn(source)
-                    refresh()
-                    if (again) ElevatedNotices.clearRestarting(app)
-                    record(if (again) "Elevated access started again" else "Elevated access started", sourceWords(source), false)
-                    null
-                } catch (e: CancellationException) {
-                    // Cancelled anywhere after Wireless debugging went on: it goes off again.
-                    if (route == Route.WIRELESS && !keepsWirelessDebugging()) wirelessDebugging(false)
-                    _wifi.value = Try.Idle
-                    ElevatedNotices.clearRestarting(app)
-                    throw e
+                } finally {
+                    runCatching { awake?.release() }
                 }
             }
+        }
+    }
+
+    private suspend fun startNow(route: Route, again: Boolean): String? {
+        val step = { word: String ->
+            if (route == Route.WIRELESS) _wifi.value = Try.Running(word)
+            _state.value = State.Starting(route, word, again)
+            if (again) ElevatedNotices.restarting(app, ElevatedWords.over(route), word, cancellable = route == Route.WIRELESS)
+        }
+        val apk = app.applicationInfo.sourceDir
+        try {
+            val why: String? = when (route) {
+                Route.ROOT -> {
+                    step("Asking for root")
+                    val line = ElevatedStart.command(apk, app.packageName, ElevatedStart.Source.ROOT)
+                    if (RootProvider.runAsRoot(line)) null else "Root was not given."
+                }
+                else -> wireless.start(step, asked = !again, screens = pairsOnScreen())
+            }
+            if (why != null) return fail(route, why, again)
+            val source = if (route == Route.ROOT) ElevatedStart.Source.ROOT else ElevatedStart.Source.WIRELESS
+            val up = awaitUp()
+            // Bug identified here: a start whose service didn't answer returned before this line
+            // and left Wireless debugging on. It is switched off whatever the outcome now.
+            if (route == Route.WIRELESS && !keepsWirelessDebugging()) wirelessDebugging(false)
+            if (!up) return fail(route, "The service did not answer after starting.", again)
+            if (route == Route.WIRELESS && !keepsWirelessDebugging() && !survivesWirelessOff(step)) {
+                return fail(route, "The service stopped when Wireless debugging went off.", again)
+            }
+            noteOn(source)
+            refresh()
+            if (again) ElevatedNotices.clearRestarting(app)
+            record(if (again) "Elevated access started again" else "Elevated access started", sourceWords(source), false)
+            return null
+        } catch (e: CancellationException) {
+            // Cancelled anywhere after Wireless debugging went on: it goes off again.
+            if (route == Route.WIRELESS && !keepsWirelessDebugging()) wirelessDebugging(false)
+            _wifi.value = Try.Idle
+            ElevatedNotices.clearRestarting(app)
+            throw e
+        }
+    }
+
+    private fun keepAwake(): android.os.PowerManager.WakeLock? = runCatching {
+        app.getSystemService(android.os.PowerManager::class.java)
+            .newWakeLock(android.os.PowerManager.PARTIAL_WAKE_LOCK, "filet:elevated-start")
+            .apply { setReferenceCounted(false); acquire(WifiPlan.START_LIMIT_MS) }
+    }.getOrNull()
+
+    /** [called] off by hand, or just over because a start begins or the service is up. */
+    private fun stopWaiting(called: Boolean = false) {
+        stopWhy = null
+        if (!waitingWifi && !called) return
+        waitingWifi = false
+        wifiBack.stop(called)
+    }
+
+    /**
+     * A Wi-Fi turned up. When the last start ended for want of one it starts again, a minute at the
+     * soonest after a start that failed on a Wi-Fi, so one that keeps dropping doesn't switch Wireless
+     * debugging on and off all day. The start's job, or null when there is nothing to do.
+     *
+     * [waited] is set by the background job, which only exists while waiting and may run in a new
+     * process, where [waitingWifi] was never set.
+     */
+    fun wifiArrived(net: android.net.Network, waited: Boolean = false): Job? {
+        wifiJob?.takeIf { it.isActive }?.let { return it }
+        fun worth() = WifiPlan.startsOnWifi(
+            turnedOn = turnedOn,
+            waiting = waitingWifi || waited,
+            running = _state.value is State.On,
+            starting = (_state.value as? State.Starting)?.let { it.route != Route.DESKTOP } == true,
+            same = net == failedOn,
+        )
+        if (!worth()) return null
+        return scope.launch(Dispatchers.IO) {
+            val soonest = if (failedAt == 0L) 0L else failedAt + ElevatedRoute.REVIVE_MS - android.os.SystemClock.elapsedRealtime()
+            delay(maxOf(ElevatedRoute.WIFI_SETTLE_MS, soonest))
+            if (!worth() || WifiNow.network(app) == null || client.ping() != null || byItself() != Route.WIRELESS) return@launch
+            begin(Route.WIRELESS, again = true)
+            wifiJob?.join()
         }
     }
 
@@ -299,7 +383,7 @@ class Elevated(private val app: Context, private val scope: CoroutineScope, priv
         if (client.ping() != null) return true
         prefs.putString(KEY_KEEP_WD, "1")
         record("Wireless debugging stays on", "Turning it off stopped elevated access on this phone", true)
-        if (wireless.start(step, screens = pairsOnScreen()) != null) return false
+        if (wireless.start(step, asked = false, screens = pairsOnScreen()) != null) return false
         return awaitUp()
     }
 
@@ -308,6 +392,7 @@ class Elevated(private val app: Context, private val scope: CoroutineScope, priv
 
     /** Stop now. Nothing elevated runs until Start. */
     suspend fun stop() = withContext(Dispatchers.IO) {
+        stopWaiting(called = true)
         wifiJob?.cancel()
         wifiJob = null
         _wifi.value = Try.Idle
@@ -338,7 +423,8 @@ class Elevated(private val app: Context, private val scope: CoroutineScope, priv
             if (refresh() is State.On) return true
             if (_state.value is State.Starting) _state.value = State.Off
         }
-        ElevatedNotices.stoppedAtRestart(app, desktopOnly = by == null)
+        val why = _problem.value?.takeIf { by != null }
+        ElevatedNotices.stoppedAtRestart(app, desktopOnly = by == null, say = why?.let { ElevatedWords.note(it, onlyWifiMissing) }, waiting = onlyWifiMissing)
         return false
     }
 
@@ -371,7 +457,7 @@ class Elevated(private val app: Context, private val scope: CoroutineScope, priv
                     held = true
                     _stoppedWhy.value = ElevatedWords.PLUG_IN
                     _state.value = State.Stopped(atRestart = false)
-                    ElevatedNotices.stoppedNow(app, ElevatedWords.PLUG_IN)
+                    ElevatedNotices.stoppedNow(app, ElevatedWords.PLUG_IN + ".", waiting = false)
                     return@launch
                 }
                 if (by == Route.WIRELESS) _wifi.value = Try.Running(ElevatedWords.FIRST_STEP)
@@ -487,6 +573,14 @@ class Elevated(private val app: Context, private val scope: CoroutineScope, priv
 
     private suspend fun fail(route: Route, why: String, again: Boolean): String {
         held = true
+        // Held, except from a Wi-Fi that could change the answer: it stopped by itself, so it comes
+        // back by itself. Not after a start of its own that never worked, which is not on yet.
+        waitingWifi = route == Route.WIRELESS && turnedOn && WifiPlan.Why.of(why)?.onWifi == true && byItself() == Route.WIRELESS
+        stopWhy = if (route == Route.WIRELESS) WifiPlan.Why.of(why) else null
+        // The one it was on as it ended, not the one there is by now, which may be the next to try.
+        failedOn = if (route == Route.WIRELESS) wireless.lastWifi else null
+        failedAt = if (failedOn == null) 0L else android.os.SystemClock.elapsedRealtime()
+        if (waitingWifi) wifiBack.watch()
         _problem.value = why
         if (route == Route.WIRELESS) _wifi.value = Try.Failed(why)
         _stoppedWhy.value = ElevatedWords.short(why)
@@ -495,7 +589,7 @@ class Elevated(private val app: Context, private val scope: CoroutineScope, priv
         refresh()
         if (again) {
             ElevatedNotices.clearRestarting(app)
-            ElevatedNotices.stoppedNow(app, ElevatedWords.short(why))
+            ElevatedNotices.stoppedNow(app, ElevatedWords.note(why, onlyWifiMissing), onlyWifiMissing)
         }
         record(if (again) "Elevated access didn't start again" else "Elevated access did not start", why, true)
         return why

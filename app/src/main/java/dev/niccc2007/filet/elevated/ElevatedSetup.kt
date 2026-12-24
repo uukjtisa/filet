@@ -354,10 +354,13 @@ private fun ElevatedSetupDialog(onDismiss: () -> Unit) {
                                     done = pairedHere,
                                     found = "On this Wi-Fi",
                                     say = listOf("This phone has no pairing screen, so one start from your PC pairs the Wi-Fi it is on. After that, Wi-Fi starts it with no PC."),
-                                    extra = {
-                                        StepLink("It has Wireless debugging") {
-                                            elevated.wireless.tellScreen(true)
-                                            toldScreen = true
+                                    // Not on a phone Filet has paired by itself: that already says there is no screen.
+                                    extra = if (facts.selfPaired) null else {
+                                        {
+                                            StepLink("It has Wireless debugging") {
+                                                elevated.wireless.tellScreen(true)
+                                                toldScreen = true
+                                            }
                                         }
                                     },
                                     aside = "Open the PC tab",

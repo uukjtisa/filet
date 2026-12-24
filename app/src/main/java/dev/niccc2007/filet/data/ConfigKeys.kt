@@ -392,6 +392,7 @@ object ConfigKeys {
         "promo.never" to "whether Don't show again was chosen on the card for the maker's other apps",
         "promo.peekSeen" to "whether Peek's See button was tapped on this phone, since a phone can't tell if a PC has it",
         "elevated.keepWirelessDebugging" to "whether switching Wireless debugging off stops this phone's Elevated access service, as measured on it",
+        "elevated.wifiSeen" to "which Wi-Fis this phone's Elevated access has started on, as hashed marks, so a new one never brings up Android's question by itself",
         "nearby.boot.first" to "the restart Filet first ran in, see BootMark",
         "nearby.boot.asked" to "the restart in which the maker's auto-start page was opened, see BootMark",
         "nearby.inbox.held" to "the boot and time the listening service holds the inbox open, see InboxMark",
