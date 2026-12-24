@@ -87,7 +87,8 @@ class WindowPictureTest {
         val (old, fine) = r.all()
         return SessionPage(r.count, r.width, old, fine, listOf("D:\\Pictures", "D:\\Work", zDrive), from)
     }
-    private val none = SessionPage(1, Readings.FIRST_WIDTH, emptyList(), listOf(Reading.step(System.currentTimeMillis() - 40_000, System.currentTimeMillis(), 0, 0, 82_000, emptyMap())), emptyList(), System.currentTimeMillis() - 40_000)
+    /** One still reading, up to the moment it is drawn. */
+    private fun none() = SessionPage(1, Readings.FIRST_WIDTH, emptyList(), listOf(Reading.step(System.currentTimeMillis() - 40_000, System.currentTimeMillis(), 0, 0, 82_000, emptyMap())), emptyList(), System.currentTimeMillis() - 40_000)
 
     private val busy: Map<String, Any?> = mapOf(
         Names.FACTS to Facts(
@@ -120,8 +121,8 @@ class WindowPictureTest {
 
     private fun draw(name: String, values: Map<String, Any?>, page: String? = null, width: Int = 1100, height: Int = 860, look: GraphLook = GraphLook(), touch: (ImageComposeScene) -> Unit = {}) {
         val facts = (values[Names.FACTS] as Facts).copy(graph = look)
-        val record = if ((values[Names.TRAFFIC] as TrafficView).readings > 1) session() else none
-        val core = CoreLink("b", (values + (Names.FACTS to facts)).mapValues { MutableStateFlow(it.value) }, mapOf("readings" to { _ -> record }, "graph" to { _ -> null })).also { it.open() }
+        val record = { if ((values[Names.TRAFFIC] as TrafficView).readings > 1) session() else none() }
+        val core = CoreLink("b", (values + (Names.FACTS to facts)).mapValues { MutableStateFlow(it.value) }, mapOf("readings" to { _ -> record() }, "graph" to { _ -> null })).also { it.open() }
         val link = WindowLink(core.port, core.token, "b")
         try {
             val tool = Tool(link, CoroutineScope(Dispatchers.Default))
