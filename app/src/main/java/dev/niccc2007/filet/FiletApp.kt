@@ -169,6 +169,7 @@ class FiletGraph(context: Context) {
             dev.niccc2007.filet.stream.StreamServer.forgetPrivateIfRunning()
             rangedArchives.forgetPrivate()
             marks.forgetPrivate()
+            parts.forgetPrivate()
         },
         notice = { held ->
             dev.niccc2007.filet.locker.LockerNotice.sync(
@@ -461,6 +462,10 @@ class FiletGraph(context: Context) {
     val marks = dev.niccc2007.filet.readers.marks.MarkStore(app, vfs, lockers, scope).also { m ->
         vfs.onRelocated { from, to, _ -> if (!dev.niccc2007.filet.docs.SafeReplace.isStep(from.name, to.name)) m.follow(from, to) }
         dev.niccc2007.filet.docs.ReadingSpots.of(app).inLocker = m.spots
+    }
+    /** What the players remember of each film and song: chapters, favourite parts, the last repeat. Kept like [marks]. */
+    val parts = dev.niccc2007.filet.playback.parts.PartStore(app, vfs, lockers, scope).also { p ->
+        vfs.onRelocated { from, to, _ -> if (!dev.niccc2007.filet.docs.SafeReplace.isStep(from.name, to.name)) p.follow(from, to) }
     }
     /** Filet Portal: sending over the internet. Lazy, as nothing of it runs until a send. */
     val portal: dev.niccc2007.filet.portal.Portal by lazy {

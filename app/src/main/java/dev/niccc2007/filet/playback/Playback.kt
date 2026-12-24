@@ -535,6 +535,7 @@ class Playback(
             return
         }
         onTrack(track.id)
+        if (partTrack != track.id) _part.value = null
         _state.value = _state.value.copy(playing = false, positionMs = 0, durationMs = 0, error = null)
         _art.value = null
         _source.value = null
@@ -730,12 +731,14 @@ class Playback(
         pausedByFocusLoss = false
         _state.value = _state.value.copy(playing = true, error = null)
         startTicker()
+        armPart()
         onServiceWanted(PlaybackNotice.shouldKeepService(_state.value))
     }
 
     fun pause() {
         runCatching { player?.pause() }
         ticker?.cancel()
+        partJob?.cancel()
         // The position is taken from the player here rather than left at the last tick. With
         // nobody watching the ticker runs every five seconds, so the last tick can be that old
         // - and this is the value the resume store, the lock screen and the strip all keep.
@@ -793,9 +796,18 @@ class Playback(
     }
 
     fun seekTo(ms: Long) {
+        // Gone elsewhere on purpose, from the bar, the disc or the shade: that ends the repeat.
+        _part.value?.let { if (ms < it.from || ms >= it.to) { _part.value = null; player?.let(::applyLooping) } }
+        seekPlayer(ms)
+        armPart()
+    }
+
+    private fun seekPlayer(ms: Long) {
         val p = player ?: return
         val to = ms.coerceIn(0, _state.value.durationMs.coerceAtLeast(0))
-        runCatching { p.seekTo(to.toInt()) }
+        // To the moment itself. The plain seek lands on the nearest sync point before it, which in a
+        // variable-rate MP3 can be off by more than a part is long.
+        runCatching { if (_part.value != null) p.seekTo(to, MediaPlayer.SEEK_CLOSEST) else p.seekTo(to.toInt()) }
         _state.value = _state.value.copy(positionMs = to)
     }
 
@@ -817,6 +829,7 @@ class Playback(
         if (!soundState.editPlayback(SoundTarget.MUSIC) { it.copy(speed = clamped) }) generalSpeed = clamped
         _speed.value = clamped
         player?.let { applySpeed(it) }
+        armPart()
     }
 
     /**
@@ -1038,6 +1051,49 @@ class Playback(
         onServiceWanted(PlaybackNotice.shouldKeepService(_state.value))
     }
 
+    private val _part = MutableStateFlow<dev.niccc2007.filet.playback.parts.MediaPart?>(null)
+
+    /** The part of this track that is played over and over, or null. Gone with the track. */
+    val part: StateFlow<dev.niccc2007.filet.playback.parts.MediaPart?> = _part.asStateFlow()
+
+    private var partJob: Job? = null
+
+    /** The track [part] is of. The same one opened again, for a new speed say, keeps it. */
+    private var partTrack: String? = null
+
+    /**
+     * Play [part] over and over, or no part. Kept beside [Repeat] and not a fourth state of it: what the
+     * queue does after this is as it was, and the shade's button goes on cycling the three.
+     */
+    fun repeatPart(part: dev.niccc2007.filet.playback.parts.MediaPart?) {
+        _part.value = part
+        partTrack = _state.value.current?.id
+        player?.let { applyLooping(it) }
+        armPart()
+    }
+
+    /**
+     * Goes back to the part's beginning when its end comes.
+     *
+     * Not on the ticker: that looks every five seconds with nobody watching. This one sleeps for exactly
+     * what is left, by the player's own clock, and only while something plays.
+     */
+    private fun armPart() {
+        partJob?.cancel()
+        if (_part.value == null || !_state.value.playing) return
+        partJob = scope.launch(Dispatchers.Main.immediate) {
+            while (true) {
+                val p = _part.value ?: return@launch
+                val at = positionNow() ?: return@launch
+                val wait = dev.niccc2007.filet.playback.parts.PartLoop.waitMs(at, p, playedRate())
+                if (wait > 0) { delay(wait); continue }
+                seekPlayer(p.from)
+                // The playhead goes on saying the end until the seek has landed.
+                delay(PART_SETTLE_MS)
+            }
+        }
+    }
+
     /** Cycle off -> all -> one -> off. One implementation, for the screen and the shade. */
     fun cycleRepeat() = setRepeat(
         when (_state.value.repeat) {
@@ -1054,7 +1110,8 @@ class Playback(
      * also why this has to be kept in step with [setRepeat] rather than set once at load.
      */
     private fun applyLooping(p: MediaPlayer) {
-        runCatching { p.isLooping = _state.value.repeat == Repeat.ONE }
+        // Not while a part repeats: one that ends with the track would start over at the track's beginning.
+        runCatching { p.isLooping = _state.value.repeat == Repeat.ONE && _part.value == null }
     }
 
     fun setShuffle(on: Boolean) {
@@ -1144,6 +1201,7 @@ class Playback(
         _source.value = null
         _asAudio.value = false
         _state.value = NowPlaying()
+        _part.value = null
         _opened.value = null
         onServiceWanted(false)
         // On no file: a sheet opened now has nothing to remember.
@@ -1177,6 +1235,13 @@ class Playback(
     }
 
     private fun onCompletion() {
+        // A part that ends with the track: the decoder can be done before the last look at the clock.
+        _part.value?.let { p ->
+            seekPlayer(p.from)
+            runCatching { player?.start() }
+            armPart()
+            return
+        }
         // The end is written, not forgotten. Bug identified here: a finished track was dropped
         // from Carry on, so the list lost the one fact worth keeping about it - that it was heard
         // to the end. It stays, tagged finished, and opens from the top. See [Finished].
@@ -1301,6 +1366,7 @@ class Playback(
 
     private fun releasePlayer() {
         ticker?.cancel()
+        partJob?.cancel()
         fadeJob?.cancel()
         fadeJob = null
         fade = 1f
@@ -1338,6 +1404,9 @@ class Playback(
          * position and a timestamp and runs its own clock between them.
          */
         fun tickInterval(watched: Boolean): Long = if (watched) TICK_MS else SAVE_EVERY_MS
+
+        /** How long after going back to a part's beginning the player's clock is believed again. */
+        const val PART_SETTLE_MS = 60L
 
         /** Lowered to this for a ducking request rather than silenced. */
         const val DUCKED = 0.2f

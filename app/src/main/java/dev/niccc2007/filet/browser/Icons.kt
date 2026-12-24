@@ -374,6 +374,9 @@ object FiletIcons {
         "M10.9 10.9 12.4 10v4.4", "M11.2 14.4h2.4",
         width = 1.7f,
     )
+    /** A stretch held between two posts: a part of it, over and over. */
+    val RepeatPart = stroke("repeatpart", "M6.5 4v16M17.5 4v16", "M8 12h8", "m10.5 9.5-2.5 2.5 2.5 2.5", "m13.5 9.5 2.5 2.5-2.5 2.5", width = 1.7f)
+    val RepeatOff = stroke("repeatoff", "M4 11V9a3 3 0 0 1 3-3", "M11 6h6", "m14 3 3 3-3 3", "M20 13v2a3 3 0 0 1-1 2.2", "M14 18H7", "m10 21-3-3 3-3", "M4 3.5 20.5 20", width = 1.7f)
     val Expand = stroke("expand", "M4 9V4h5", "M20 9V4h-5", "M4 15v5h5", "M20 15v5h-5")
 
     /**
@@ -497,6 +500,7 @@ object FiletIcons {
 
     /** "This opens": the mark after a heading that leads somewhere. */
     val Chevron = stroke("chevron", "m9.5 5.5 6.5 6.5-6.5 6.5", width = 1.9f)
+    val ChevronBack = stroke("chevronback", "m14.5 5.5-6.5 6.5 6.5 6.5", width = 1.9f)
 
     /** A viewfinder over a code: the scanner. */
     val Scan = stroke(

@@ -3302,6 +3302,8 @@ private fun CacheCard(vm: BrowserViewModel) {
         }
         }
     }
+    // Beside the folders, never among them: what cannot be made again has its own rows and its own question.
+    RememberedRows()
     // Restoring, for the case the silent path cannot cover.
     //
     // A cleared app whose All-files access survived is put back before the first preference is

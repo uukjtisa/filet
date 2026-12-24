@@ -1271,6 +1271,7 @@ fun PlayerScrub(
     shownPosition: () -> Long,
     state: NowPlaying,
     tint: Color,
+    parts: PartControls,
     onScrub: (Long) -> Unit,
     onScrubEnd: (Long) -> Unit,
 ) {
@@ -1281,6 +1282,7 @@ fun PlayerScrub(
         durationMs = state.durationMs,
         enabled = state.durationMs > 0,
         fill = tint,
+        marks = parts.marks(),
         onScrub = onScrub,
         onScrubEnd = onScrubEnd,
     )
@@ -1289,7 +1291,7 @@ fun PlayerScrub(
             clockOf(shownPosition),
             fontSize = 10.5.sp, fontFamily = FontFamily.Monospace, color = colors.fg3,
         )
-        Spacer(Modifier.weight(1f))
+        PartMiddle(parts, tint, MaterialTheme.colorScheme.onSurface, Modifier.weight(1f))
         Text(
             remainingOf(shownPosition, state.durationMs),
             fontSize = 10.5.sp, fontFamily = FontFamily.Monospace, color = colors.fg3,
@@ -1305,6 +1307,7 @@ fun PlayerTransport(
     onTint: Color,
     scale: Float = 1f,
     playback: dev.niccc2007.filet.playback.Playback,
+    parts: PartControls,
 ) {
     Row(
         Modifier.fillMaxWidth(),
@@ -1336,21 +1339,22 @@ fun PlayerTransport(
 
         TransportButton(FiletIcons.Next, "Next", size = (48 * scale).dp) { playback.next() }
 
-        TransportButton(
+        Box {
             // The glyph carries the state. See FiletIcons.RepeatOne.
-            if (state.repeat == Repeat.ONE) FiletIcons.RepeatOne else FiletIcons.Repeat,
-            when (state.repeat) {
-                Repeat.OFF -> "Repeat off"
-                Repeat.ALL -> "Repeating the queue"
-                Repeat.ONE -> "Repeating this track"
-            },
-            size = (40 * scale).dp,
-            active = state.repeat != Repeat.OFF,
-            fill = tint, onFill = onTint,
-        ) {
-            // The cycle lives on the player, because the notification's repeat button runs
-            // the same one. Two copies of off-all-one-off is two places for the order to drift.
-            playback.cycleRepeat()
+            val look = RepeatLook.of(state.repeat, part = parts.on != null)
+            var menu by remember { mutableStateOf(false) }
+            TransportButton(
+                look.icon, look.label,
+                size = (40 * scale).dp,
+                active = look.lit,
+                fill = tint, onFill = onTint,
+                onHold = { menu = true },
+            ) {
+                // The cycle lives on the player, because the notification's repeat button runs
+                // the same one. Two copies of off-all-one-off is two places for the order to drift.
+                parts.tap(playback::cycleRepeat)
+            }
+            RepeatMenu(parts, menu) { menu = false }
         }
     }
 }
@@ -1593,6 +1597,8 @@ fun BoxScope.QueueSheet(
     onShuffle: (() -> Unit)? = null,
     repeat: Repeat = Repeat.OFF,
     onRepeat: (() -> Unit)? = null,
+    /** What a hold on Repeat opens, and whether a part repeats. Null where there is no player behind the list. */
+    parts: PartControls? = null,
     /** Take one row out. Null where the queue cannot be edited. */
     onDrop: ((Int) -> Unit)? = null,
     onClear: (() -> Unit)? = null,
@@ -1705,17 +1711,23 @@ fun BoxScope.QueueSheet(
                     Spacer(Modifier.width(7.dp))
                 }
                 if (onRepeat != null) {
-                    QueueChip(
-                        if (repeat == Repeat.ONE) FiletIcons.RepeatOne else FiletIcons.Repeat,
-                        when (repeat) {
-                            Repeat.OFF -> "Repeat"
-                            Repeat.ALL -> "Repeating"
-                            Repeat.ONE -> "This track"
-                        },
-                        lit = repeat != Repeat.OFF,
-                        tint = tint,
-                        onClick = onRepeat,
-                    )
+                    Box {
+                        val part = parts?.on != null
+                        var menu by remember { mutableStateOf(false) }
+                        QueueChip(
+                            RepeatLook.of(repeat, part).icon,
+                            if (part) "A part" else when (repeat) {
+                                Repeat.OFF -> "Repeat"
+                                Repeat.ALL -> "Repeating"
+                                Repeat.ONE -> "This track"
+                            },
+                            lit = part || repeat != Repeat.OFF,
+                            tint = tint,
+                            onHold = parts?.let { { menu = true } },
+                            onClick = { parts?.tap(onRepeat) ?: onRepeat() },
+                        )
+                        parts?.let { RepeatMenu(it, menu) { menu = false } }
+                    }
                 }
                 Spacer(Modifier.weight(1f))
                 if (onClear != null) {
@@ -2216,6 +2228,7 @@ private fun QueueChip(
     label: String,
     lit: Boolean,
     tint: Color,
+    onHold: (() -> Unit)? = null,
     onClick: () -> Unit,
 ) {
     val colors = Filet.colors
@@ -2223,7 +2236,7 @@ private fun QueueChip(
         Modifier
             .clip(RoundedCornerShape(50))
             .background(if (lit) tint.copy(alpha = 0.16f) else colors.sunken)
-            .clickable(onClick = onClick)
+            .tapOrHold(holdLabel = REPEAT_HOLD, onHold = onHold, onTap = onClick)
             .padding(horizontal = 10.dp, vertical = 6.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
@@ -2289,12 +2302,15 @@ fun MiniControls(
     tint: Color,
     onTint: Color,
     playback: dev.niccc2007.filet.playback.Playback,
+    parts: PartControls,
     onQueue: () -> Unit,
     onScrub: (Long) -> Unit,
     onScrubEnd: (Long) -> Unit,
 ) {
     val shownPosition = shownPosition()
     Column(Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 14.dp)) {
+        // The clocks are at the bar's ends on this face, so the part or the chapter stands over it.
+        if (parts.shown != null || parts.pad.chapters.size > 1) PartMiddle(parts, tint, Color.White, Modifier.fillMaxWidth().padding(horizontal = 40.dp))
         Row(
             Modifier.padding(horizontal = 6.dp, vertical = 0.dp),
             verticalAlignment = Alignment.CenterVertically,
@@ -2310,6 +2326,7 @@ fun MiniControls(
                     durationMs = state.durationMs,
                     enabled = state.durationMs > 0,
                     fill = tint,
+                    marks = parts.marks(),
                     onScrub = onScrub,
                     onScrubEnd = onScrubEnd,
                 )
@@ -2344,15 +2361,12 @@ fun MiniControls(
                 size = 42.dp, ground = tint, ink = onTint,
             ) { playback.toggle() }
             MiniButton(FiletIcons.Next, "Next") { playback.next() }
-            MiniButton(
-                if (state.repeat == Repeat.ONE) FiletIcons.RepeatOne else FiletIcons.Repeat,
-                when (state.repeat) {
-                    Repeat.OFF -> "Repeat off"
-                    Repeat.ALL -> "Repeating the queue"
-                    Repeat.ONE -> "Repeating this track"
-                },
-                ink = if (state.repeat != Repeat.OFF) tint else Color.White,
-            ) { playback.cycleRepeat() }
+            Box {
+                val look = RepeatLook.of(state.repeat, part = parts.on != null)
+                var menu by remember { mutableStateOf(false) }
+                MiniButton(look.icon, look.label, ink = if (look.lit) tint else Color.White, onHold = { menu = true }) { parts.tap(playback::cycleRepeat) }
+                RepeatMenu(parts, menu) { menu = false }
+            }
             MiniButton(FiletIcons.Rows, "Up next", onClick = onQueue)
         }
     }
@@ -2365,6 +2379,7 @@ private fun MiniButton(
     size: Dp = 34.dp,
     ground: Color = Color.Transparent,
     ink: Color = Color.White,
+    onHold: (() -> Unit)? = null,
     onClick: () -> Unit,
 ) {
     Box(
@@ -2372,7 +2387,7 @@ private fun MiniButton(
             .size(size)
             .clip(CircleShape)
             .background(ground)
-            .clickable(onClick = onClick),
+            .tapOrHold(holdLabel = REPEAT_HOLD, onHold = onHold, onTap = onClick),
         contentAlignment = Alignment.Center,
     ) {
         Icon(icon, label, tint = ink, modifier = Modifier.size(size * 0.5f))

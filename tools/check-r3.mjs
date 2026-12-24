@@ -67,6 +67,11 @@ const ALLOWED = [
   // FiletStore makes in the app's own cache, the files in it are numbers and never a name out of
   // the archive, and all of it is deleted when the comic closes.
   "app/src/main/java/dev/niccc2007/filet/readers/book/comic/ComicShelf.kt",
+  // Chapters put into a film where it lies: a new index after everything, and four bytes that retire the
+  // old one. The Vfs has no call for changing a file in its middle, and copying gigabytes to name a few
+  // places is no substitute. Only for a path the Vfs itself gives as the phone's own (osPath); a drive's
+  // file or a Locker's goes through SafeReplace like every other save.
+  "app/src/main/java/dev/niccc2007/filet/playback/parts/PartPad.kt",
   // The Locker's own folder in app-private storage: its sealed key, its sealed index and its
   // sealed files under random names. Never a path somebody browsed to, and no handle leaves the
   // file - the provider above it hands out streams of plain bytes and nothing else.

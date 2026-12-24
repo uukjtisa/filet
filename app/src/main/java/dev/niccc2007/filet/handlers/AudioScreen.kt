@@ -216,6 +216,7 @@ private fun AudioScreenOnDark(vm: BrowserViewModel, node: VNode, app: dev.niccc2
     // A function, read by the bar that draws it. See `PlayerScrub`.
     val shownPosition: () -> Long = remember { { scrubTo ?: position.value } }
     val queuePosition: () -> Long = remember { { position.value } }
+    val parts = rememberMusicParts(vm, livePath, state.repeat, queuePosition)
 
     /**
      * The colour borrowed from the artwork, and the one to draw on top of it.
@@ -340,6 +341,7 @@ private fun AudioScreenOnDark(vm: BrowserViewModel, node: VNode, app: dev.niccc2
         sub = sub,
         folderLine = folderLine,
         shownPosition = shownPosition,
+        parts = parts,
         onScrub = { scrubTo = it },
         onScrubEnd = { target -> scrubTo = null; playback.seekTo(target) },
         onQueue = { showQueue = !showQueue },
@@ -428,6 +430,7 @@ private fun AudioScreenOnDark(vm: BrowserViewModel, node: VNode, app: dev.niccc2
                 onShuffle = { playback.setShuffle(!state.shuffle) },
                 repeat = state.repeat,
                 onRepeat = { playback.cycleRepeat() },
+                parts = parts,
                 onDrop = { i -> playback.dropFromQueue(i) },
                 cards = vm.trackCards,
                 // Clearing closes the sheet first: the alternative is a sheet that stays open
@@ -448,6 +451,7 @@ private fun AudioScreenOnDark(vm: BrowserViewModel, node: VNode, app: dev.niccc2
                     null
                 },
             )
+            PartSheet(parts)
             applyAsk?.let { plan ->
                 // Songs by their titles where they are known, else their file names.
                 fun title(id: String): String = state.queue.firstOrNull { it.id == id }?.title
@@ -561,6 +565,8 @@ private class PlayerCtx(
     val folderLine: String,
     /** Where the playhead is drawn. Read by the bar, not by the face. See `PlayerScrub`. */
     val shownPosition: () -> Long,
+    /** Repeating a part, chapters and favourite parts of this track. */
+    val parts: PartControls,
     val onScrub: (Long) -> Unit,
     val onScrubEnd: (Long) -> Unit,
     val onQueue: () -> Unit,
@@ -816,9 +822,9 @@ private fun ClassicFace(c: PlayerCtx) {
             )
             FaceError(c)
             Spacer(Modifier.height(16.dp))
-            PlayerScrub(c.shownPosition, c.state, c.tint, c.onScrub, c.onScrubEnd)
+            PlayerScrub(c.shownPosition, c.state, c.tint, c.parts, c.onScrub, c.onScrubEnd)
             Spacer(Modifier.height(10.dp))
-            PlayerTransport(c.state, c.tint, c.onTint, scale = 0.94f, playback = c.playback)
+            PlayerTransport(c.state, c.tint, c.onTint, scale = 0.94f, playback = c.playback, parts = c.parts)
             Spacer(Modifier.height(PlayerMetrics.CHIPS_TOP))
             // The chips are here too, even though "Classic" means what the player looked
             // like before and the row did not exist then. Leaving them off would make the
@@ -995,9 +1001,9 @@ private fun BoxScope.AmbientFace(c: PlayerCtx) {
                 )
                 FaceError(c)
                 Spacer(Modifier.height(PlayerMetrics.SCRUB_TOP))
-                PlayerScrub(c.shownPosition, c.state, c.tint, c.onScrub, c.onScrubEnd)
+                PlayerScrub(c.shownPosition, c.state, c.tint, c.parts, c.onScrub, c.onScrubEnd)
                 Spacer(Modifier.height(PlayerMetrics.TRANSPORT_TOP))
-                PlayerTransport(c.state, c.tint, c.onTint, playback = c.playback)
+                PlayerTransport(c.state, c.tint, c.onTint, playback = c.playback, parts = c.parts)
                 Spacer(Modifier.height(PlayerMetrics.CHIPS_TOP))
                 PlayerChips(
                     c.speed, c.maxSpeed, c.sleepLeft, c.pitch, c.tint, c.onTint, c.playback,
@@ -1085,9 +1091,9 @@ private fun BoxScope.EditorialFace(c: PlayerCtx) {
     val controlsBlock: @Composable ColumnScope.() -> Unit = {
         FaceError(c)
         Spacer(Modifier.height(8.dp))
-        PlayerScrub(c.shownPosition, c.state, c.tint, c.onScrub, c.onScrubEnd)
+        PlayerScrub(c.shownPosition, c.state, c.tint, c.parts, c.onScrub, c.onScrubEnd)
         Spacer(Modifier.height(PlayerMetrics.TRANSPORT_TOP))
-        PlayerTransport(c.state, c.tint, c.onTint, playback = c.playback)
+        PlayerTransport(c.state, c.tint, c.onTint, playback = c.playback, parts = c.parts)
         Spacer(Modifier.height(PlayerMetrics.CHIPS_TOP))
         PlayerChips(
             c.speed, c.maxSpeed, c.sleepLeft, c.pitch, c.tint, c.onTint, c.playback,
@@ -1516,9 +1522,9 @@ private fun BoxScope.HaloFace(c: PlayerCtx) {
                 )
                 FaceError(c)
                 Spacer(Modifier.height(PlayerMetrics.SCRUB_TOP))
-                PlayerScrub(c.shownPosition, c.state, c.tint, c.onScrub, c.onScrubEnd)
+                PlayerScrub(c.shownPosition, c.state, c.tint, c.parts, c.onScrub, c.onScrubEnd)
                 Spacer(Modifier.height(PlayerMetrics.TRANSPORT_TOP))
-                PlayerTransport(c.state, c.tint, c.onTint, playback = c.playback)
+                PlayerTransport(c.state, c.tint, c.onTint, playback = c.playback, parts = c.parts)
                 Spacer(Modifier.height(PlayerMetrics.CHIPS_TOP))
                 PlayerChips(
                     c.speed, c.maxSpeed, c.sleepLeft, c.pitch, c.tint, c.onTint, c.playback,
@@ -1618,6 +1624,7 @@ private fun BoxScope.ImmersiveFace(c: PlayerCtx) {
                     tint = c.tint,
                     onTint = c.onTint,
                     playback = c.playback,
+                    parts = c.parts,
                     onQueue = c.onQueue,
                     onScrub = c.onScrub,
                     onScrubEnd = c.onScrubEnd,

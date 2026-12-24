@@ -139,6 +139,9 @@ private const val MEASURED_STEPS = 20
 /** How long after a seek lands the picture is looked at: a frame or two for it to be drawn. */
 private const val PRINT_AFTER_MS = 150L
 
+/** The longest a repeated part waits to hear that its seek has landed: a film on a slow drive goes on all the same. */
+private const val PART_SEEK_MS = 700L
+
 /**
  * The handle, kept out of Compose state so exactly one place starts and stops it.
  *
@@ -395,6 +398,9 @@ private fun VideoPlayer(
     // Kept, not per screen. It was per screen once, so every video opened with it on again after
     // it had been switched off.
     var repeating by remember(node.path) { mutableStateOf(vm.prefs.videoLoop.value) }
+    // The part played over and over, or null. The screen's own, like the player: it goes with it.
+    val partNow = remember(node.path) { mutableStateOf<dev.niccc2007.filet.playback.parts.MediaPart?>(null) }
+    var repeatMenu by remember(node.path) { mutableStateOf(false) }
 
     /**
      * True from the moment Play as audio is pressed until this screen goes away.
@@ -803,7 +809,13 @@ private fun VideoPlayer(
     // Played to the end and not moved since: the pause that comes with finishing is no stop.
     var finished by remember(node.path) { mutableStateOf(false) }
 
+    /** Gone somewhere the part would never take it: that ends the repeat. */
+    fun leavePart(target: Long) {
+        partNow.value?.let { if (target < it.from || target >= it.to) partNow.value = null }
+    }
+
     fun seekTo(target: Long) {
+        leavePart(target)
         handle.seekExactly(target)
         position = target
         finished = false
@@ -814,9 +826,64 @@ private fun VideoPlayer(
      * one is close (see `seekNear`); frame steps and resume points stay exact through [seekTo].
      */
     fun skipTo(target: Long) {
+        leavePart(target)
         handle.seekNear(target)
         position = target
         finished = false
+    }
+
+    val parts = rememberVideoParts(vm, node.path, partNow) {
+        at = { position }
+        exact = { handle.engine?.position?.coerceAtLeast(0L) ?: position }
+        length = { duration }
+        go = { seekTo(it) }
+        repeat = { partNow.value = it }
+        play = {
+            if (!playing) handle.engine?.let { v -> runCatching { v.start() }.onSuccess { playing = true } }
+            wake()
+        }
+        choices = {
+            listOf(
+                RepeatChoice(FiletIcons.Repeat, "Repeat this video", repeating) { repeating = true; vm.prefs.setVideoLoop(true) },
+                RepeatChoice(FiletIcons.RepeatOff, "No repeat", !repeating) { repeating = false; vm.prefs.setVideoLoop(false) },
+            )
+        }
+    }
+    val handleHeld = parts.held != null
+    // Back to the part's beginning when its end comes, slept for by the player's own clock. A look every
+    // so often would run past the end by a different amount each time round, which is what is heard.
+    LaunchedEffect(partNow.value, playing, ready, handleHeld, speed, soundRate) {
+        val p = partNow.value ?: return@LaunchedEffect
+        if (!playing || !ready || handleHeld) return@LaunchedEffect
+        while (isActive) {
+            val v = handle.engine ?: return@LaunchedEffect
+            val wait = dev.niccc2007.filet.playback.parts.PartLoop.waitMs(v.position ?: p.from, p, speed * soundRate)
+            if (wait > 0) { delay(wait); continue }
+            val before = handle.seekDoneAt
+            handle.seekExactly(p.from)
+            position = p.from
+            // Its clock goes on saying the end until the seek has landed.
+            kotlinx.coroutines.withTimeoutOrNull(PART_SEEK_MS) { while (handle.seekDoneAt == before) delay(8) }
+        }
+    }
+    // While a handle is held the picture is the very one at that handle, and the film waits.
+    LaunchedEffect(handleHeld) {
+        if (!handleHeld) return@LaunchedEffect
+        val going = playing
+        runCatching { handle.engine?.pause() }
+        try {
+            var asked = -1L
+            while (isActive) {
+                val ms = parts.held?.ms ?: break
+                if (ms == asked) { delay(16); continue }
+                asked = ms
+                val before = handle.seekDoneAt
+                handle.seekExactly(ms)
+                kotlinx.coroutines.withTimeoutOrNull(PART_SEEK_MS) { while (handle.seekDoneAt == before) delay(8) }
+            }
+        } finally {
+            if (going) runCatching { handle.engine?.start() }
+        }
     }
 
     // Carry on's record of this video. This screen plays on its own player, which the music
@@ -987,7 +1054,7 @@ private fun VideoPlayer(
                 handle.engine?.position ?: position
             },
             // The cue to let go, and the start of everything that looks like a hand-off.
-            whenPlaying = { handedOver = true },
+            whenPlaying = { handedOver = true; partNow.value?.let(vm.playback::repeatPart) },
             whenFailed = { handingOver = false },
         )
     }
@@ -1103,7 +1170,7 @@ private fun VideoPlayer(
                     // A drag on the picture or the scrubber holds them open; letting go starts
                     // the clock from there rather than from the touch that began the drag. So
                     // does the open menu, which lives inside the bar and would go with it.
-                    interacting = scrubTo != null || overflow || dev.niccc2007.filet.ui.dialogs.OverlayHold.held,
+                    interacting = scrubTo != null || overflow || parts.held != null || dev.niccc2007.filet.ui.dialogs.OverlayHold.held,
                     idleMs = CHROME_MS,
                 )
             ) {
@@ -1225,8 +1292,9 @@ private fun VideoPlayer(
 
     // Repeat is a live setting, not a start-up one: turning it on halfway through a clip has
     // to take effect on that clip.
-    LaunchedEffect(repeating, ready) {
-        handle.engine?.looping = repeating
+    // Not while a part repeats: one that ends with the video would start over at the video's beginning.
+    LaunchedEffect(repeating, ready, partNow.value != null) {
+        handle.engine?.looping = repeating && partNow.value == null
     }
 
     // A locked orientation belongs to the viewer, not to the app. Leaving it set would rotate
@@ -1521,7 +1589,7 @@ private fun VideoPlayer(
                                 onPan = { sideVolume(lastVolume[0]) },
                             ) { soundLevel = it }
                             sideVolume(if (muted) 0f else handle.sound?.level ?: 1f)
-                            engine.looping = repeating
+                            engine.looping = repeating && partNow.value == null
                             duration = prepared.durationMs
                             ready = true
                             // Armed per prepare, and only for a file with a picture to wait for.
@@ -1543,6 +1611,8 @@ private fun VideoPlayer(
                                     point?.positionMs,
                                     point?.durationMs ?: 0L,
                                 )
+                                // A part repeated in the music player goes on being repeated here.
+                                vm.playback.part.value?.let { partNow.value = it }
                                 vm.playback.stop()
                                 takingOver = false
                             }
@@ -1583,6 +1653,13 @@ private fun VideoPlayer(
                         }
 
                         override fun onCompletion() {
+                            // A part that ends with the video: over before the last look at the clock.
+                            partNow.value?.let { p ->
+                                handle.seekExactly(p.from)
+                                position = p.from
+                                runCatching { handle.engine?.start() }
+                                return
+                            }
                             // Only reached when repeat is off: a looping player never completes.
                             // Rewinding rather than sitting on a black last frame, so the play
                             // button does what it says.
@@ -2134,6 +2211,10 @@ private fun VideoPlayer(
                         modifier = Modifier.onSizeChanged { seekBarPx = it.width.toFloat() },
                         enabled = duration > 0,
                         bufferedFraction = buffered / 100f,
+                        marks = parts.marks(
+                            frame = { ms -> Storyboard.nearest(ms, storyboard.keys)?.let { storyboard[it] } },
+                            onTouch = { wake() },
+                        ),
                         onScrub = { scrubTo = it; wake() },
                         onScrubEnd = { target ->
                             scrubTo = null
@@ -2147,7 +2228,7 @@ private fun VideoPlayer(
                             color = Color.White, fontSize = 10.5.sp,
                             fontFamily = FontFamily.Monospace,
                         )
-                        Spacer(Modifier.weight(1f))
+                        PartMiddle(parts, Filet.colors.accent, Color.White, Modifier.weight(1f))
                         Text(
                             remainingOf(shownPosition, duration),
                             color = Color.White.copy(alpha = 0.8f), fontSize = 10.5.sp,
@@ -2169,11 +2250,16 @@ private fun VideoPlayer(
                         // The left group takes the row's width, so the buttons on the right stay
                         // at the right edge however short the label is.
                         Row(Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically) {
-                            OverlayAction(
-                                FiletIcons.Repeat,
-                                if (repeating) "Repeat is on" else "Repeat is off",
-                                active = repeating,
-                            ) { repeating = !repeating; vm.prefs.setVideoLoop(repeating); wake() }
+                            Box {
+                                val part = parts.on != null
+                                OverlayAction(
+                                    if (part) FiletIcons.RepeatPart else FiletIcons.Repeat,
+                                    if (part) "Repeating a part" else if (repeating) "Repeat is on" else "Repeat is off",
+                                    active = part || repeating,
+                                    onHold = { repeatMenu = true; wake() },
+                                ) { parts.tap { repeating = !repeating; vm.prefs.setVideoLoop(repeating) }; wake() }
+                                RepeatMenu(parts, repeatMenu) { repeatMenu = false; wake() }
+                            }
                             OverlayAction(
                                 SoundSheetGlyph,
                                 "Speed and sound",
@@ -2305,6 +2391,7 @@ private fun VideoPlayer(
             }
         }
 
+        PartSheet(parts)
         if (speedOpen) {
             SoundSheet(
                 speed = speed,
@@ -2499,6 +2586,7 @@ private fun OverlayAction(
     icon: androidx.compose.ui.graphics.vector.ImageVector,
     label: String,
     active: Boolean = false,
+    onHold: (() -> Unit)? = null,
     onClick: () -> Unit,
 ) {
     Icon(
@@ -2506,7 +2594,7 @@ private fun OverlayAction(
         modifier = Modifier
             .size(32.dp)
             .clip(RoundedCornerShape(8.dp))
-            .clickable(onClick = onClick)
+            .tapOrHold(holdLabel = REPEAT_HOLD, onHold = onHold, onTap = onClick)
             .padding(7.dp),
     )
 }

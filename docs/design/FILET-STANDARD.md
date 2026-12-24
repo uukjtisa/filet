@@ -783,6 +783,26 @@ No Material `Card`. [M material] Four kinds:
   keep their colours.
 - **A page still being drawn** has a 28 dp `accent` ring in its middle after 250 ms, never sooner. One
   that takes over 3 s is said once for each opening, in a toast.
+- **Repeating a part, and chapters** (`handlers/PartControls.kt`, the bar in `handlers/Transport.kt`) are one
+  set of parts for the video and the music player. Neither player looks any different until they are used.
+  - **A hold on Repeat** opens its menu (`RepeatMenu`, a `PopMenu`): the ordinary ways with a tick on the one
+    in force, Repeat a part with its last times in mono at the end, then Chapters and parts. A tap cycles as
+    before, and ends a part first when one repeats.
+  - **The part on the bar**: a stretch 16 dp tall in the bar's colour at 30% with a 1.5 dp edge above and below, and
+    a handle at each end, 7 x 24 dp (8 x 28 dp in the hand) with a dark rim. A handle is taken within 20 dp. While one is
+    held, a card over it shows the time to a tenth and, for a video, the picture there; the video itself stands
+    at that very frame. Pulling away from the bar makes it finer, as seeking does.
+  - **Chapters on the bar** are 2 dp gaps in it. Two nearer than 5 dp are drawn as one piece.
+  - **The middle of the clock row** is the part's pill (24 dp, the times, a heart, a cross), else the chapter's name
+    between two chevrons, else empty. It is laid out no taller than the clocks, so nothing moves when it comes.
+    On Immersive, whose clocks are at the bar's ends, it stands over the bar.
+  - **The sheet** has two tabs, Chapters and Favourite parts. One made here has the ribbon in `accent`, a pencil that
+    renames it where it stands and a bin; one of the file's own has neither. Save is at its head, dim when
+    there is nothing to save or the file can't hold chapters, and a tap on the dim one says which.
+- **A drive that can't be reached** takes its files with it (`browser/DriveStanding.kt`): off Home's cards, Recents,
+  the categories and a search's remembered rows, and back by itself. Bookmarks and playlists keep theirs, since
+  those were put there by hand. A tap that finds a drive gone says "<drive> can't be reached any more" and both
+  lists change with it. With Settings > Browsing > Show files of drives that are off, such rows stay at 45%.
 - **A pinch is live**: what it sizes follows the fingers, words that flow included. A number may stand
   over it; it never stands in for it.
 

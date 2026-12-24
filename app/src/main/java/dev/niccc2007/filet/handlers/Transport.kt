@@ -1,5 +1,30 @@
 package dev.niccc2007.filet.handlers
 
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.border
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.systemGestureExclusion
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.IntRect
+import androidx.compose.ui.unit.IntSize
+import androidx.compose.ui.unit.LayoutDirection
+import androidx.compose.ui.window.Popup
+import androidx.compose.ui.window.PopupPositionProvider
+import androidx.compose.ui.window.PopupProperties
+import dev.niccc2007.filet.playback.parts.MediaPart
+import dev.niccc2007.filet.playback.parts.PartBar
+import dev.niccc2007.filet.playback.parts.PartEnd
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -44,6 +69,22 @@ import dev.niccc2007.filet.playback.Scrub
  */
 
 /**
+ * What a [ScrubBar] shows besides the time: where chapters begin, and a part with a handle at each end.
+ *
+ * @param cuts the chapters' beginnings, in ms. The bar is parted at each.
+ * @param part the part being repeated, as it stands under the finger while a handle is held.
+ * @param frame the picture at a time, for the card over a held handle, or null for none.
+ * @param onDrag a handle moved: the part as it is now. [onDrop] is the finger lifting.
+ */
+class BarMarks(
+    val cuts: List<Long>,
+    val part: MediaPart?,
+    val frame: (Long) -> ImageBitmap? = { null },
+    val onDrag: (MediaPart, PartEnd) -> Unit,
+    val onDrop: (MediaPart, PartEnd) -> Unit,
+)
+
+/**
  * A playback bar you can grab anywhere.
  *
  * Two things make this different from the stock one. The touch target is [TOUCH_HEIGHT] tall
@@ -70,6 +111,7 @@ fun ScrubBar(
      * video player and everything else wants.
      */
     fill: Color? = null,
+    marks: BarMarks? = null,
     onScrub: (Long) -> Unit = {},
     onScrubEnd: (Long) -> Unit,
 ) {
@@ -106,6 +148,23 @@ fun ScrubBar(
     // tools/check-deadswitch.mjs.
     val liveScrub = rememberUpdatedState(onScrub)
     val liveScrubEnd = rememberUpdatedState(onScrubEnd)
+    val liveMarks = rememberUpdatedState(marks)
+
+    // The handle in the finger's hold. While there is one, the drag moves it and the playhead stays.
+    var held by remember { mutableStateOf<PartEnd?>(null) }
+    // Where the finger came down. By the time a drag is one, it has gone some way past the handle it was on.
+    val downX = remember { floatArrayOf(0f) }
+    fun handleAt(x: Float): PartEnd? {
+        val p = liveMarks.value?.part ?: return null
+        if (width <= 0f || durationMs <= 0L) return null
+        return PartBar.grabbed(x, p.from.toFloat() / durationMs * width, p.to.toFloat() / durationMs * width, HANDLE_REACH_DP * pxPerDp)
+    }
+    fun letGo(end: PartEnd) {
+        held = null
+        scrubMs = null
+        pullDp = 0f
+        liveMarks.value?.let { m -> m.part?.let { m.onDrop(it, end) } }
+    }
 
     // What the drag is asking for: whole seconds once it is fine, so the readout stops
     // flickering through values nobody can aim at.
@@ -127,9 +186,17 @@ fun ScrubBar(
             .fillMaxWidth()
             .height(TOUCH_HEIGHT)
             .onSizeChanged { width = it.width.toFloat() }
+            // A part often begins at the very start, where the edge of the screen is Android's own Back.
+            .then(if (marks?.part != null) Modifier.systemGestureExclusion() else Modifier)
+            .pointerInput(Unit) {
+                awaitEachGesture { downX[0] = awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial).position.x }
+            }
             .pointerInput(enabled, durationMs) {
                 if (enabled) {
-                    detectTapGestures(onTap = { at -> liveScrubEnd.value(seekPosition(at.x, width, durationMs)) })
+                    detectTapGestures(onTap = { at ->
+                        val end = handleAt(at.x)
+                        if (end != null) letGo(end) else liveScrubEnd.value(seekPosition(at.x, width, durationMs))
+                    })
                 }
             }
             // After the tap detector so it wins the main pass: a drag that starts as a press
@@ -137,22 +204,32 @@ fun ScrubBar(
             .pointerInput(enabled, durationMs) {
                 if (enabled) {
                     detectDragGestures(
-                        onDragStart = { at ->
-                            dragging = true
+                        onDragStart = start@{ at ->
                             pullDp = 0f
+                            held = handleAt(downX[0])
+                            held?.let { end ->
+                                val m = liveMarks.value ?: return@start
+                                val p = m.part ?: return@start
+                                scrubMs = (if (end == PartEnd.FROM) p.from else p.to).toDouble()
+                                m.onDrag(p, end)
+                                return@start
+                            }
+                            dragging = true
                             // Unrounded, and from where the finger landed - a drag that begins
                             // by jumping the playhead to the touch is what the bar has always
                             // done and is what makes the first movement feel connected.
                             scrubMs = Scrub.barStart(at.x, width, durationMs)
                             liveScrub.value(target())
                         },
-                        onDragEnd = {
+                        onDragEnd = end@{
+                            held?.let { return@end letGo(it) }
                             dragging = false
                             liveScrubEnd.value(target())
                             scrubMs = null
                             pullDp = 0f
                         },
-                        onDragCancel = {
+                        onDragCancel = cancel@{
+                            held?.let { return@cancel letGo(it) }
                             dragging = false
                             scrubMs = null
                             pullDp = 0f
@@ -171,27 +248,51 @@ fun ScrubBar(
                             pullDp = pullDp,
                             pxPerDp = pxPerDp,
                         )
+                        held?.let { end ->
+                            val m = liveMarks.value ?: return@detectDragGestures
+                            val at = scrubMs ?: return@detectDragGestures
+                            val p = m.part?.moved(end, at.toLong(), durationMs) ?: return@detectDragGestures
+                            // Stopped by its other end, it is picked up again from where it stopped.
+                            val stands = if (end == PartEnd.FROM) p.from else p.to
+                            if (kotlin.math.abs(stands - at) > 1.0) scrubMs = stands.toDouble()
+                            m.onDrag(p, end)
+                            return@detectDragGestures
+                        }
                         liveScrub.value(target())
                     }
                 }
             },
         contentAlignment = Alignment.Center,
     ) {
+        val cuts = remember(marks?.cuts, durationMs, width) { PartBar.cuts(marks?.cuts.orEmpty(), durationMs, width, LEAST_CHAPTER_DP * pxPerDp) }
         Canvas(Modifier.fillMaxWidth().height(TOUCH_HEIGHT)) {
             val trackHeight = (if (dragging) 6.dp else 4.dp).toPx()
             val y = size.height / 2f
-            val radius = trackHeight / 2f
-            drawRoundRectLine(colors.lineSoft, 0f, size.width, y, trackHeight, radius)
-            if (bufferedFraction > 0f) {
-                drawRoundRectLine(
-                    colors.fg3.copy(alpha = 0.35f),
-                    0f, size.width * bufferedFraction.coerceIn(0f, 1f), y, trackHeight, radius,
-                )
+            val radius = if (cuts.isEmpty()) trackHeight / 2f else 1.dp.toPx()
+            val half = 1.dp.toPx()
+            // The bar in one piece, or in a piece for each chapter with 2 dp between them.
+            fun line(colour: Color, to: Float) {
+                var from = 0f
+                for (i in 0..cuts.size) {
+                    val end = cuts.getOrNull(i)
+                    drawRoundRectLine(colour, if (i == 0) 0f else from + half, minOf(to, if (end == null) size.width else end - half), y, trackHeight, radius)
+                    from = end ?: return
+                    if (from >= to) return
+                }
             }
-            drawRoundRectLine(
-                if (enabled) played else colors.fg3,
-                0f, size.width * shownFraction, y, trackHeight, radius,
-            )
+            line(colors.lineSoft, size.width)
+            if (bufferedFraction > 0f) line(colors.fg3.copy(alpha = 0.35f), size.width * bufferedFraction.coerceIn(0f, 1f))
+            line(if (enabled) played else colors.fg3, size.width * shownFraction)
+            val part = marks?.part?.takeIf { durationMs > 0 }
+            val left = if (part == null) 0f else part.from.toFloat() / durationMs * size.width
+            val right = if (part == null) 0f else part.to.toFloat() / durationMs * size.width
+            if (part != null) {
+                val top = y - 8.dp.toPx()
+                val edge = 1.5.dp.toPx()
+                drawRect(played.copy(alpha = 0.3f), Offset(left, top), Size(right - left, 16.dp.toPx()))
+                drawRect(played, Offset(left, top), Size(right - left, edge))
+                drawRect(played, Offset(left, top + 16.dp.toPx() - edge), Size(right - left, edge))
+            }
             if (enabled) {
                 // The knob grows under the finger. It is feedback that the bar took the touch,
                 // which a bar that only moves does not give on a fast drag.
@@ -201,7 +302,14 @@ fun ScrubBar(
                     Offset(size.width * shownFraction, y),
                 )
             }
+            if (part != null) {
+                handle(played, left, y, held == PartEnd.FROM)
+                handle(played, right, y, held == PartEnd.TO)
+            }
         }
+        val end = held
+        val part = marks?.part
+        if (end != null && part != null) HandleCard(part, end, durationMs, width, mode, marks.frame)
         // What the pull has bought, said while it is being bought. Without this the finer
         // mapping is indistinguishable from the bar having stopped responding - the finger
         // moves the same distance and the playhead moves a quarter as far, which reads as a
@@ -214,6 +322,67 @@ fun ScrubBar(
                 letterSpacing = 0.4.sp,
                 color = played,
                 modifier = Modifier.align(Alignment.TopCenter),
+            )
+        }
+    }
+}
+
+/** One end of a part: a post with a dark rim, so that it stands on any picture and any cover. */
+private fun androidx.compose.ui.graphics.drawscope.DrawScope.handle(colour: Color, x: Float, y: Float, held: Boolean) {
+    fun post(c: Color, w: Float, h: Float) = drawRoundRect(
+        c, Offset(x - w / 2f, y - h / 2f), Size(w, h),
+        cornerRadius = androidx.compose.ui.geometry.CornerRadius(w / 2f, w / 2f),
+    )
+    val w = (if (held) 8.dp else 7.dp).toPx()
+    val h = (if (held) 28.dp else 24.dp).toPx()
+    val rim = 1.5.dp.toPx()
+    post(HANDLE_RIM, w + rim * 2, h + rim * 2)
+    post(colour, w, h)
+    post(HANDLE_RIM, rim, 9.dp.toPx())
+}
+
+/** The time at a held handle to a tenth of a second, over it and clear of the finger, with the picture there when there is one. */
+@Composable
+private fun HandleCard(part: MediaPart, end: PartEnd, durationMs: Long, width: Float, mode: Scrub.Mode, frame: (Long) -> ImageBitmap?) {
+    val colors = Filet.colors
+    val ms = if (end == PartEnd.FROM) part.from else part.to
+    val x = (ms.toFloat() / durationMs.coerceAtLeast(1) * width).toInt()
+    val density = LocalDensity.current
+    val gap = with(density) { 10.dp.roundToPx() }
+    val side = with(density) { 8.dp.roundToPx() }
+    // STANDARD OK: not a menu or a dialogue: the time at a held handle, which takes no touch and no focus
+    Popup(
+        popupPositionProvider = remember(x, gap, side) {
+            object : PopupPositionProvider {
+                override fun calculatePosition(anchorBounds: IntRect, windowSize: IntSize, layoutDirection: LayoutDirection, popupContentSize: IntSize): IntOffset = IntOffset(
+                    (anchorBounds.left + x - popupContentSize.width / 2).coerceAtMost(windowSize.width - popupContentSize.width - side).coerceAtLeast(side),
+                    (anchorBounds.top - gap - popupContentSize.height).coerceAtLeast(side),
+                )
+            }
+        },
+        // Never the finger's: it is on the bar.
+        properties = PopupProperties(focusable = false),
+    ) {
+        Column(
+            Modifier
+                .clip(RoundedCornerShape(10.dp))
+                .background(colors.raised)
+                .border(1.dp, colors.lineSoft, RoundedCornerShape(10.dp))
+                .padding(horizontal = 6.dp, vertical = 6.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+        ) {
+            frame(ms)?.let {
+                Image(it, "Picture at ${clockOf(ms)}", Modifier.width(138.dp).height(78.dp).clip(RoundedCornerShape(6.dp)).background(Color.Black), contentScale = ContentScale.Crop)
+                Spacer(Modifier.height(6.dp))
+            }
+            Text(tenthsOf(ms), fontSize = 12.sp, fontWeight = FontWeight.SemiBold, fontFamily = FontFamily.Monospace, color = MaterialTheme.colorScheme.onSurface, modifier = Modifier.padding(horizontal = 10.dp))
+            Text(
+                when (mode) {
+                    Scrub.Mode.NORMAL -> if (end == PartEnd.FROM) "Starts here" else "Ends here"
+                    Scrub.Mode.QUARTER -> "Quarter speed"
+                    Scrub.Mode.FINE -> "Fine"
+                },
+                fontSize = 10.sp, color = colors.fg2, modifier = Modifier.padding(top = 1.dp),
             )
         }
     }
@@ -238,6 +407,14 @@ private fun androidx.compose.ui.graphics.drawscope.DrawScope.drawRoundRectLine(
 
 /** Big enough to hit with a thumb while the drawn bar stays thin. */
 private val TOUCH_HEIGHT = 30.dp
+
+/** How near a touch has to be to a handle to take it rather than the bar. */
+private const val HANDLE_REACH_DP = 20f
+
+/** Two chapters nearer than this are drawn as one piece of the bar. */
+private const val LEAST_CHAPTER_DP = 5f
+
+private val HANDLE_RIM = Color.Black.copy(alpha = 0.45f)
 
 /**
  * A transport control.
@@ -264,6 +441,8 @@ fun TransportButton(
      */
     fill: Color? = null,
     onFill: Color? = null,
+    /** What a hold opens, on the one button that has more to offer than its tap. */
+    onHold: (() -> Unit)? = null,
     onClick: () -> Unit,
 ) {
     val colors = Filet.colors
@@ -287,7 +466,7 @@ fun TransportButton(
                     else -> Color.Transparent
                 },
             )
-            .clickable(enabled = enabled, onClick = onClick),
+            .tapOrHold(enabled, REPEAT_HOLD, onHold, onClick),
         contentAlignment = Alignment.Center,
     ) {
         Icon(icon, label, tint = tint, modifier = Modifier.size(size * 0.46f))

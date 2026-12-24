@@ -421,6 +421,8 @@ fun DlgHeader(
     name: String? = null,
     /** False only where [title] itself says Elevated access, so the tag would say it twice. */
     tagged: Boolean = true,
+    /** One icon button before the close, for what is done to the whole of what the dialogue lists. */
+    action: (@Composable () -> Unit)? = null,
 ) {
     val colors = Filet.colors
     val ink = when (tone) {
@@ -464,6 +466,11 @@ fun DlgHeader(
                 Spacer(Modifier.height(6.dp))
                 ElevatedTag()
             }
+        }
+        if (action != null) {
+            Spacer(Modifier.width(8.dp))
+            // Lifted, so that its larger touch area stands level with the close.
+            Box(Modifier.padding(top = 0.dp).height(26.dp), contentAlignment = Alignment.Center) { action() }
         }
         if (onClose != null) {
             Spacer(Modifier.width(11.dp))

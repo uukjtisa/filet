@@ -25,6 +25,8 @@ import dev.niccc2007.filet.ui.dialogs.PopSeparator
  * default), Replace at once, or Save as new at once. The menu carries Remember my choice, which
  * sets this editor's way to the row picked with it ticked. Ticking it leaves the menu open.
  *
+ * @param editor whose choice is remembered, or null where it is asked every time: the menu then has no
+ *   Remember my choice, since nothing would show it or take it back.
  * @param quiet drawn dim while there is nothing new to write, still pressed for Save as new.
  * @param replaceDetail what replacing would do, or null where it is not offered: a folder that
  *   cannot be written to, a format Android cannot write back, or nothing changed. A new file can
@@ -34,7 +36,7 @@ import dev.niccc2007.filet.ui.dialogs.PopSeparator
 @Composable
 internal fun SaveChoice(
     vm: BrowserViewModel,
-    editor: SaveEditor,
+    editor: SaveEditor?,
     label: String,
     enabled: Boolean,
     replaceDetail: String?,
@@ -42,13 +44,15 @@ internal fun SaveChoice(
     onReplace: () -> Unit,
     onNew: () -> Unit,
     quiet: Boolean = false,
+    replaceLabel: String = "Replace original",
+    newLabel: String = "Save as new",
 ) {
-    val way by vm.prefs.saveWay(editor).collectAsState()
+    val way = if (editor == null) SaveWay.ASK else vm.prefs.saveWay(editor).collectAsState().value
     var open by remember { mutableStateOf(false) }
     var keep by remember { mutableStateOf(false) }
     fun picked(w: SaveWay, act: () -> Unit) {
         open = false
-        if (keep) {
+        if (keep && editor != null) {
             vm.prefs.setSaveWay(editor, w)
             vm.toast(SavePlan.rememberedWord(editor, w) + " · More › When saving")
         }
@@ -68,12 +72,14 @@ internal fun SaveChoice(
         }
         PopMenu(expanded = open, onDismiss = { open = false }, below = 44.dp) {
             if (replaceDetail != null) {
-                PopRow(FiletIcons.Save, "Replace original", detail = replaceDetail) { picked(SaveWay.REPLACE, onReplace) }
+                PopRow(FiletIcons.Save, replaceLabel, detail = replaceDetail) { picked(SaveWay.REPLACE, onReplace) }
             }
-            PopRow(FiletIcons.Copy, "Save as new", detail = newDetail) { picked(SaveWay.NEW, onNew) }
-            PopSeparator()
-            // A switch, so it stays open when ticked; the next row picked is what it remembers.
-            PopRow(null, "Remember my choice", checked = keep) { keep = !keep }
+            PopRow(FiletIcons.Copy, newLabel, detail = newDetail) { picked(SaveWay.NEW, onNew) }
+            if (editor != null) {
+                PopSeparator()
+                // A switch, so it stays open when ticked; the next row picked is what it remembers.
+                PopRow(null, "Remember my choice", checked = keep) { keep = !keep }
+            }
         }
     }
 }
