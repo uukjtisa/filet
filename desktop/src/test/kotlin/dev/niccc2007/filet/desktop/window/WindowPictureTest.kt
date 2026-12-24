@@ -85,9 +85,9 @@ class WindowPictureTest {
             r.add(Reading.step(at - ms, at, a + c, b + a / 11, ((90 + min / 4) * 1_024).toInt() + if (min in 100.0..120.0) 98_000 else 0, mapOf(0 to longArrayOf(a, a / 11), 1 to longArrayOf(0, b), 2 to longArrayOf(c, 0))))
         }
         val (old, fine) = r.all()
-        return SessionPage(r.count, r.width, old, fine, listOf("D:\\Pictures", "D:\\Work", zDrive))
+        return SessionPage(r.count, r.width, old, fine, listOf("D:\\Pictures", "D:\\Work", zDrive), from)
     }
-    private val none = SessionPage(1, Readings.FIRST_WIDTH, emptyList(), listOf(Reading.step(System.currentTimeMillis() - 40_000, System.currentTimeMillis(), 0, 0, 82_000, emptyMap())), emptyList())
+    private val none = SessionPage(1, Readings.FIRST_WIDTH, emptyList(), listOf(Reading.step(System.currentTimeMillis() - 40_000, System.currentTimeMillis(), 0, 0, 82_000, emptyMap())), emptyList(), System.currentTimeMillis() - 40_000)
 
     private val busy: Map<String, Any?> = mapOf(
         Names.FACTS to Facts(

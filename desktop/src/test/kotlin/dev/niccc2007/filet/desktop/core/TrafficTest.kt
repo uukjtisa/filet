@@ -52,6 +52,16 @@ class TrafficTest {
         assertTrue(after.ms <= 15_000)
     }
 
+    @Test fun `a sleep of fifty seconds is one too, a slow step isn't`() {
+        val t = traffic()
+        t.after(10_000)
+        t.after(20_000)
+        t.after(60_000)
+        val (a, b, c) = t.all()
+        assertTrue(b.from - a.at <= Readings.BREAK_MS)
+        assertTrue(c.from - b.at > Readings.BREAK_MS)
+    }
+
     @Test fun `each folder and drive has its own figure`() {
         val t = traffic()
         val drive = Traffic.drive("Z:", "Living room phone")

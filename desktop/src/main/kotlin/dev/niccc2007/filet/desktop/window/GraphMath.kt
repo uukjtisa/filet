@@ -188,9 +188,15 @@ internal object GraphMath {
     }
 
     /** The clock's time the way this PC writes it. */
-    fun clock(at: Long, seconds: Boolean = false): String =
-        (if (seconds) WITH_SECONDS else SHORT).format(Instant.ofEpochMilli(at).atZone(ZoneId.systemDefault()))
+    fun clock(at: Long, seconds: Boolean = false, now: Long = System.currentTimeMillis()): String {
+        val zone = ZoneId.systemDefault()
+        val then = Instant.ofEpochMilli(at).atZone(zone)
+        val time = (if (seconds) WITH_SECONDS else SHORT).format(then)
+        // A session runs past midnight: another day's time says which day.
+        return if (then.toLocalDate() == Instant.ofEpochMilli(now).atZone(zone).toLocalDate()) time else DAY.format(then) + " " + time
+    }
 
+    private val DAY = DateTimeFormatter.ofPattern("EEE")
     private val SHORT = DateTimeFormatter.ofLocalizedTime(FormatStyle.SHORT)
     private val WITH_SECONDS = DateTimeFormatter.ofLocalizedTime(FormatStyle.MEDIUM)
     private val MEMORY_TOPS = longArrayOf(100, 150, 200, 250, 300, 400, 500, 750, 1_000)

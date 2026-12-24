@@ -37,6 +37,18 @@ class ReadingsTest {
         assertEquals("from the first to the last", 40L * 86_400_000, r.last!!.at - r.first!!.from)
     }
 
+    @Test fun `a sleep is still a break when the steps are wide`() {
+        val r = Readings()
+        var at = t0
+        // Four days, asleep for two minutes in every hour.
+        for (i in 1..34_560) { at += if (i % 360 == 0) 130_000 else 10_000; r.add(step(at, ms = 10_000)) }
+        assertTrue("wider than a sleep: ${r.width}", r.width >= 40_000)
+        var breaks = 0
+        var last = 0L
+        r.each { if (last > 0 && it.from - last > Readings.BREAK_MS) breaks++; last = it.at }
+        assertEquals(96, breaks)
+    }
+
     @Test fun `without the history the last ten minutes stay and nothing older`() {
         val r = Readings()
         for (i in 1..200) r.add(step(t0 + i * 10_000L, ms = 10_000))

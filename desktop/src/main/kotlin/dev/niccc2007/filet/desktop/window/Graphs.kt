@@ -108,8 +108,20 @@ internal class Session {
     var now by mutableLongStateOf(System.currentTimeMillis())
     val began: Long get() = readings.first?.from ?: now
 
+    /** Whether the readings still reach back to the tool's start. Without the history they were let go. */
+    val whole: Boolean get() = began - started < Readings.BREAK_MS
+    private var started = Long.MAX_VALUE
+
+    /** The copy lets go of what the record does. */
+    fun keep(yes: Boolean) {
+        if (readings.keep == yes) return
+        readings.keep = yes
+        changed++
+    }
+
     fun take(p: SessionPage) {
         sources = p.sources
+        started = p.began
         val old = p.old
         if (old != null) readings.fill(old, p.fine, p.width, p.count) else p.fine.forEach(readings::add)
         changed++
@@ -133,6 +145,7 @@ internal fun rememberSession(tool: Tool, look: GraphLook): Session {
             if (v.readings > 0 && v.readings != session.readings.count) runCatching { session.take(tool.readings(session.readings.count)) }
         }
     }
+    LaunchedEffect(look.keep) { session.keep(look.keep) }
     val range by rememberUpdatedState(look.range)
     LaunchedEffect(Unit) {
         while (true) {
@@ -154,8 +167,20 @@ internal class Places {
     /** The one moved last: switched to moving together, the others come to it. */
     private var last: Place? = null
 
-    fun add(p: Place) { all += p }
-    fun remove(p: Place) { all -= p }
+    /** Where the last graph of all was when it went, for the ones drawn in its place. */
+    private var left: Long? = null
+
+    /** A graph that comes joins the others where they are looking, when they move together. */
+    fun add(p: Place, look: GraphLook, s: Session) {
+        if (look.together && look.keep) p.go(if (all.isEmpty()) left else all.first().end, look, s, glide = false)
+        all += p
+    }
+
+    fun remove(p: Place) {
+        all -= p
+        if (last === p) last = null
+        if (all.isEmpty()) left = p.end
+    }
 
     /** [p] goes to [end], null for along with now, and with it the others when they move together. */
     fun move(p: Place, end: Long?, look: GraphLook, s: Session, glide: Boolean) {
@@ -163,7 +188,7 @@ internal class Places {
         for (o in if (look.together) all.toList() else listOf(p)) o.go(end, look, s, glide)
     }
 
-    fun gather(look: GraphLook, s: Session) = last?.let { move(it, it.end, look, s, glide = true) }
+    fun gather(look: GraphLook, s: Session) = (last ?: all.firstOrNull { it.end != null })?.let { move(it, it.end, look, s, glide = true) }
 }
 
 /** One graph's place: [end] null goes along with now. */
@@ -209,7 +234,7 @@ internal class Place {
 @Composable
 private fun rememberPlace(places: Places, look: GraphLook, s: Session): Place {
     val p = remember { Place() }
-    DisposableEffect(places) { places.add(p); onDispose { places.remove(p) } }
+    DisposableEffect(places) { places.add(p, look, s); onDispose { places.remove(p) } }
     var was by remember { mutableStateOf(look.range) }
     LaunchedEffect(look.range) {
         if (was != look.range) p.turn(was, look, s)
@@ -329,7 +354,7 @@ private fun Cell(session: Session, places: Places, look: GraphLook, lines: List<
                         val span = GraphMath.span(look.range, end, session.now, session.began)
                         when {
                             end != null -> GraphMath.clock(span.from) + " to " + GraphMath.clock(span.to)
-                            look.range == GraphRange.SESSION || span.from <= session.began -> "Since Filet Desktop started, " + GraphMath.lasted(GraphMath.awake(session.readings))
+                            look.range == GraphRange.SESSION || span.from <= session.began -> (if (session.whole) "Since Filet Desktop started, " else "Since " + GraphMath.clock(session.began) + ", ") + GraphMath.lasted(GraphMath.awake(session.readings))
                             else -> "Last " + look.range.label
                         }
                     }

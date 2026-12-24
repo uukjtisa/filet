@@ -134,7 +134,7 @@ internal class Core(private val args: List<String>, private val instance: Single
                 delay(12 * 60 * 60 * 1000L)
             }
         }
-        // The memory a copy took goes back once nothing moves and no window is waiting to be drawn.
+        // The memory a copy took goes back once nothing has moved for a while.
         scope.launch {
             var quiet = 0L
             var since = Long.MAX_VALUE / 2

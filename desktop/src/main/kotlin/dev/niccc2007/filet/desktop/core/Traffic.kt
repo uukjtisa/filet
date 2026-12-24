@@ -57,7 +57,8 @@ internal class Traffic(
     private val lately = ArrayDeque<LongArray>()
     private val sources = ArrayList<String>()
     private val record = Readings()
-    private var stepped = now()
+    private val began = now()
+    private var stepped = began
     private var memory = 0
 
     private val wake = Channel<Unit>(Channel.CONFLATED)
@@ -127,7 +128,7 @@ internal class Traffic(
     fun page(n: Long): SessionPage {
         val new = record.since(n)
         val (old, fine) = if (new == null) record.all() else null to new
-        return SessionPage(record.count, record.width, old, fine, ArrayList(sources))
+        return SessionPage(record.count, record.width, old, fine, ArrayList(sources), began)
     }
 
     /** Off, only the last ten minutes are kept, and what is older goes now. */

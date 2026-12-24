@@ -111,7 +111,8 @@ internal class Readings {
 
     private fun put(to: ArrayList<Reading>, r: Reading) {
         val end = to.lastOrNull()
-        if (end == null || end.at / width != r.at / width) to.add(r) else to[to.lastIndex] = end.with(r)
+        // Never across a sleep, however wide a step has become: the break would be merged away with it.
+        if (end == null || end.at / width != r.at / width || r.from - end.at > BREAK_MS) to.add(r) else to[to.lastIndex] = end.with(r)
     }
 
     /** From the oldest on, without a copy: for drawing. */
@@ -145,8 +146,11 @@ internal class Readings {
         const val FIRST_WIDTH = 10_000L
         const val MOST = 4_000
 
-        /** Readings further apart than this have a break between them: the PC slept. */
-        const val BREAK_MS = 45_000L
+        /**
+         * Readings further apart than this have a break between them: the PC slept. A step covers 15 s
+         * at the most, so this is 45 s from one reading to the next.
+         */
+        const val BREAK_MS = 30_000L
     }
 }
 
@@ -158,4 +162,6 @@ internal class SessionPage(
     val fine: List<Reading>,
     /** Each source's name, by its number: a shared folder's path, or [Traffic.drive]. */
     val sources: List<String>,
+    /** When the tool started, which the readings may no longer reach back to. */
+    val began: Long,
 ) : java.io.Serializable

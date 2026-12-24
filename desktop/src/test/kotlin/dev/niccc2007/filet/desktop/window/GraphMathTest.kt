@@ -100,6 +100,14 @@ class GraphMathTest {
         assertEquals(listOf("41 s", "57 min", "2 h 57 min", "3 d 4 h"), listOf(41_000L, 57 * 60_000L, 177 * 60_000L, 76 * hour).map(GraphMath::lasted))
     }
 
+    @Test fun `another day's time says which day`() {
+        val zone = java.time.ZoneId.systemDefault()
+        val noon = java.time.LocalDate.of(2026, 1, 8).atTime(12, 0).atZone(zone).toInstant().toEpochMilli()
+        val today = GraphMath.clock(noon, now = noon + hour)
+        assertTrue(GraphMath.clock(noon, now = noon + 24 * hour).endsWith(" $today"))
+        assertTrue(GraphMath.clock(noon, now = noon + 24 * hour).length > today.length + 2)
+    }
+
     @Test fun `height left over is shared out, each up to its most`() {
         assertEquals(listOf(0, 50, 50), shareOut(100, listOf(0f, 1f, 1f), listOf(9, 999, 999)))
         assertEquals("what one can't take goes to the rest", listOf(20, 80), shareOut(100, listOf(1_000f, 1f), listOf(20, 999)))
