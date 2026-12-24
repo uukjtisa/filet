@@ -63,7 +63,7 @@ internal enum class WhoIndexes {
 }
 
 /** [WhoIndexes] as it is, asked again after [keepMs]: it is wanted at every search, and changes with an install. */
-internal class WhoNow(private val explorer: ExplorerIndex, private val keepMs: Long = 10_000) {
+internal class WhoNow(private val explorer: ExplorerIndex, private val keepMs: Long = 30_000) {
     private var known: WhoIndexes? = null
     private var at = 0L
 

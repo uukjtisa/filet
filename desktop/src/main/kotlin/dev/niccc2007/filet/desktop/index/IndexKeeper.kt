@@ -43,6 +43,9 @@ internal class IndexKeeper(
     @Volatile private var closed = false
     private var worker: Thread? = null
 
+    /** Takes in what Windows told of while a reading is under way, which can last minutes. */
+    private var meanwhile: () -> Unit = {}
+
     /** Whether a reading is under way, for the settings to say. */
     @Volatile var reading = false
         private set
@@ -122,15 +125,18 @@ internal class IndexKeeper(
                 }
                 if (now() >= next && state.first in READERS) {
                     reading = true
-                    val whole = try { if (state.first == WhoIndexes.EXPLORER) fromExplorer(state.second) else fromDisk(state.second) } finally { reading = false }
+                    val w = watch
+                    var lost = false
+                    meanwhile = { w?.take(0)?.let { c -> follow(c, state.second); lost = lost || c.lost } }
+                    val whole = try { if (state.first == WhoIndexes.EXPLORER) fromExplorer(state.second) else fromDisk(state.second) } finally { reading = false; meanwhile = {} }
                     // Called off because something changed: that is looked at first, and this right after.
-                    next = now() + if (!whole) (if (again) 0 else RETRY_MS) else if (watch?.whole == true) DAY_MS else HOUR_MS
+                    next = now() + if (!whole) (if (again) 0 else RETRY_MS) else if (lost) RETRY_MS else if (w?.whole == true) DAY_MS else HOUR_MS
                 }
                 val changes = watch?.take(BATCH_MS) ?: Watch.Changes()
                 if (state.first != WhoIndexes.OFF) follow(changes, state.second)
                 // Too much at once to be told of: read again, once that has quietened down.
                 if (changes.lost) next = minOf(next, now() + RETRY_MS)
-                if (watch == null || changes.empty) synchronized(soon) { if (!again && !closed) soon.wait(LOOK_MS) }
+                if (watch == null) synchronized(soon) { if (!again && !closed) soon.wait(LOOK_MS) }
             } catch (e: InterruptedException) {
                 break
             } catch (e: Exception) {
@@ -170,6 +176,7 @@ internal class IndexKeeper(
                     if (!k.folder && HiveList.under(root, path) && wanted(root, path)) list(root, path, k.size, k.modified * 1_000, k.created * 1_000, first = root !in before)
                 }
                 list.commit()
+                meanwhile()
                 skip += page.items.size
                 if (page.items.isEmpty() || skip >= page.total) break
                 Thread.sleep(pauseMs)
@@ -220,7 +227,7 @@ internal class IndexKeeper(
                 if (name != null) open.lastOrNull()?.second?.add(name)
                 open.addLast(path(d) to ArrayList())
                 // Gently: somebody is using this PC.
-                if (++folders % 100 == 0) { Thread.sleep(pauseMs); list.commit() }
+                if (++folders % 100 == 0) { Thread.sleep(pauseMs); list.commit(); if (noiseToo) meanwhile() }
                 return FileVisitResult.CONTINUE
             }
 
@@ -285,7 +292,7 @@ internal class IndexKeeper(
             val until = System.nanoTime() + ms * 1_000_000
             while (paths.size < 5_000) {
                 val left = until - System.nanoTime()
-                val key = (if (left <= 0) null else service.poll(left, TimeUnit.NANOSECONDS)) ?: break
+                val key = (if (left <= 0) service.poll() else service.poll(left, TimeUnit.NANOSECONDS)) ?: break
                 val root = keys[key]
                 for (e in key.pollEvents()) {
                     if (e.kind() == StandardWatchEventKinds.OVERFLOW || root == null) { lost = true; continue }
