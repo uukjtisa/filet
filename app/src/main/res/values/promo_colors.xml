@@ -1,0 +1,33 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The card for the maker's other apps: each page wears its product's own colours, in either theme. -->
+<resources>
+    <color name="promo_fdnt_top">#3E6E82</color>
+    <color name="promo_fdnt_mid">#17272F</color>
+    <color name="promo_fdnt_bottom">#0E1518</color>
+    <color name="promo_fdnt_accent">#8FC1D3</color>
+    <color name="promo_fdnt_on">#0B171C</color>
+    <color name="promo_fdnt_dim">#A9BDC5</color>
+    <color name="promo_fdnt_menu">#22363F</color>
+    <color name="promo_fdnt_tick">#6FD69A</color>
+    <color name="promo_fdnt_hue">#3E8CA8</color>
+
+    <color name="promo_trawl_top">#8E4F2A</color>
+    <color name="promo_trawl_mid">#2A1A11</color>
+    <color name="promo_trawl_bottom">#150E0A</color>
+    <color name="promo_trawl_accent">#E0925A</color>
+    <color name="promo_trawl_on">#1A1008</color>
+    <color name="promo_trawl_dim">#C3B0A1</color>
+    <color name="promo_trawl_menu">#3B271B</color>
+    <color name="promo_trawl_tick">#E0A868</color>
+    <color name="promo_trawl_hue">#C96F3F</color>
+
+    <color name="promo_peek_top">#12857B</color>
+    <color name="promo_peek_mid">#0B3F3A</color>
+    <color name="promo_peek_bottom">#0A2422</color>
+    <color name="promo_peek_accent">#5EEAD4</color>
+    <color name="promo_peek_on">#06201B</color>
+    <color name="promo_peek_dim">#B7D6D1</color>
+    <color name="promo_peek_menu">#124F49</color>
+    <color name="promo_peek_tick">#7CF3E2</color>
+    <color name="promo_peek_hue">#12857B</color>
+</resources>

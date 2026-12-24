@@ -272,6 +272,8 @@ class MainActivity : ComponentActivity() {
                     dev.niccc2007.filet.apk.ApkSavePrompt(browser)
                     dev.niccc2007.filet.clash.ClashPrompt(browser.vfs) { browser.ledger.cancel(it) }
                     dev.niccc2007.filet.elevated.ElevatedSetupHost()
+                    // The card for the maker's other apps: only on Home, when nothing else asks for the person.
+                    dev.niccc2007.filet.promo.PromoHost(browser)
                     // Everything that appears without being asked for: the first-run welcome
                     // and the update offer, one at a time through `Notices`.
                     //
