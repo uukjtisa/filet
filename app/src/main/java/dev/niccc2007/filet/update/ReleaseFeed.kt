@@ -72,8 +72,10 @@ object ReleaseFeed {
     fun markdownOf(html: String): String {
         var s = html.replace("\r\n", "\n")
         s = HEADING.replace(s) { "\n\n" + "#".repeat(it.groupValues[1].toInt()) + " " + it.groupValues[2].trim() + "\n\n" }
-        s = IMG.replace(s) { "![](" + it.groupValues[1] + ")" }
-        s = A.replace(s) { "[" + it.groupValues[2] + "](" + it.groupValues[1] + ")" }
+        s = IMG.replace(s) { "![" + ALT.find(it.value)?.groupValues?.get(1).orEmpty().filterNot { c -> c == '[' || c == ']' } + "](" + it.groupValues[1] + ")" }
+        // Bug identified here: GitHub wraps every picture in a link to itself. As a link's words a picture is only its
+        // "!", so notes with four pictures showed "!!!!". The picture is what is kept, and the link to it isn't.
+        s = A.replace(s) { m -> m.groupValues[2].takeIf { PICTURES.matches(it) }?.trim() ?: ("[" + m.groupValues[2] + "](" + m.groupValues[1] + ")") }
         // turning html back into text. backwards progress
         s = s.replace(Regex("<li[^>]*>\\s*(<p[^>]*>)?", RegexOption.IGNORE_CASE), "\n- ")
         s = s.replace(Regex("</p>\\s*</li>|</li>", RegexOption.IGNORE_CASE), "")
@@ -104,6 +106,10 @@ object ReleaseFeed {
     private val CONTENT = Regex("<content[^>]*>(.*?)</content>", RegexOption.DOT_MATCHES_ALL)
     private val HEADING = Regex("<h([1-6])[^>]*>(.*?)</h\\1>", setOf(RegexOption.IGNORE_CASE, RegexOption.DOT_MATCHES_ALL))
     private val IMG = Regex("<img[^>]*src=\"([^\"]+)\"[^>]*>", RegexOption.IGNORE_CASE)
+    private val ALT = Regex("\\salt=\"([^\"]*)\"", RegexOption.IGNORE_CASE)
+
+    /** Nothing but pictures, as [IMG] has just been written. */
+    private val PICTURES = Regex("\\s*(!\\[[^\\]]*]\\([^)]*\\)\\s*)+")
     private val A = Regex("<a[^>]*href=\"([^\"]+)\"[^>]*>(.*?)</a>", setOf(RegexOption.IGNORE_CASE, RegexOption.DOT_MATCHES_ALL))
     private val NUMERIC = Regex("&#([xX]?[0-9a-fA-F]+);")
 }

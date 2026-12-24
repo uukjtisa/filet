@@ -73,6 +73,16 @@ class ReleaseFeedTest {
     }
 
     @Test
+    fun `pictures come out as pictures though each is wrapped in a link to itself`() {
+        fun pic(n: String, alt: String) = """<a target="_blank" rel="noopener noreferrer nofollow" href="https://x.test/$n.png"><img src="https://x.test/$n.png" width="23%" alt="$alt" style="max-width: 100%;"></a>"""
+        val notes = ReleaseFeed.markdownOf("""<h2>New</h2><div align="center">""" + "\n" + pic("25-book", "A book [open]") + "\n" + pic("17-slides", "Slides") + "\n</div><p>See <a href=\"https://x.test/p\">the <b>page</b></a>.</p>")
+        assertTrue(notes, "![A book open](https://x.test/25-book.png)\n![Slides](https://x.test/17-slides.png)" in notes)
+        assertTrue("a link round words is still a link: $notes", "[the **page**](https://x.test/p)" in notes)
+        val row = ReleaseNotes.parse(notes).filterIsInstance<NoteBlock.ImageRow>().single()
+        assertEquals(listOf("https://x.test/25-book.png", "https://x.test/17-slides.png"), row.images.map { it.url })
+    }
+
+    @Test
     fun `entities in the notes are unescaped`() {
         val (latest, previous) = parse()
 
