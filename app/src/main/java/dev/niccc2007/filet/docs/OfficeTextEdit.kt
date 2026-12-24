@@ -32,7 +32,23 @@ internal object OfficeTextEdit {
     enum class Flavor { WORD, SLIDES }
 
     /** One `t` element's content: [start, end) in the XML, already decoded to [text]. */
-    class TextNode(val start: Int, val end: Int, val text: String, val tagEnd: Int, val preserve: Boolean)
+    class TextNode(val start: Int, val end: Int, val text: String, val tagEnd: Int, val preserve: Boolean, val run: Run? = null) {
+        /** The whole `t` element, its tags included. */
+        var from = start
+        var to = end
+    }
+
+    /**
+     * The run a text node is in: where its tag opens and ends, and where it closes. [look] is its own
+     * `rPr` element, or null for a run with none.
+     */
+    class Run(val start: Int, val tagEnd: Int) {
+        var end = -1
+        var closing = -1
+        var look: IntRange? = null
+        /** Everything in it that isn't its look: more than its texts, and it can't be told from them alone. */
+        val texts = ArrayList<TextNode>()
+    }
 
     sealed interface Piece {
         val text: String
@@ -62,6 +78,9 @@ internal object OfficeTextEdit {
         val out = ArrayList<Paragraph>()
         val open = ArrayList<Builder>()
         val stack = ArrayList<String>()
+        val runs = ArrayList<Run>()
+        var lookFrom = -1
+        var pendingFrom = -1
         var count = 0
         var pendingStart = -1
         var pendingTagEnd = -1
@@ -107,7 +126,11 @@ internal object OfficeTextEdit {
                             current()?.editable = false
                             current()?.pieces?.add(Piece.Fixed(raw))
                         } else {
-                            current()?.pieces?.add(Piece.Text(TextNode(pendingStart, lt, decoded, pendingTagEnd, pendingPreserve)))
+                            val node = TextNode(pendingStart, lt, decoded, pendingTagEnd, pendingPreserve, runs.lastOrNull())
+                            node.from = pendingFrom
+                            node.to = gt
+                            node.run?.texts?.add(node)
+                            current()?.pieces?.add(Piece.Text(node))
                         }
                     } else {
                         current()?.editable = false
@@ -115,6 +138,9 @@ internal object OfficeTextEdit {
                     pendingStart = -1
                 }
                 if (stack.isNotEmpty()) stack.removeAt(stack.size - 1)
+                if (local == "r") runs.removeLastOrNull()?.let { it.closing = lt; it.end = gt }
+                // A run's own look, and not the one before a tracked change inside it.
+                if (local == "rPr" && stack.lastOrNull() == "r" && lookFrom >= 0) { runs.lastOrNull()?.look = lookFrom until gt; lookFrom = -1 }
                 if (local == "p" && !skipping) {
                     val b = open.removeLastOrNull()
                     if (b != null) out.add(Paragraph(b.index, b.pieces, b.editable))
@@ -134,6 +160,7 @@ internal object OfficeTextEdit {
                             parent == "r" && !selfClosing && b != null -> {
                                 pendingStart = gt
                                 pendingTagEnd = gt
+                                pendingFrom = lt
                                 pendingPreserve = xml.substring(lt, gt).contains("xml:space=\"preserve\"")
                             }
                             parent == "fld" && !selfClosing && b != null -> {
@@ -151,6 +178,8 @@ internal object OfficeTextEdit {
                         "noBreakHyphen" -> if (parent == "r" && flavor == Flavor.WORD) b?.pieces?.add(Piece.Fixed("-"))
                     }
                 }
+                if (local == "r" && !selfClosing) runs.add(Run(lt, gt))
+                if (local == "rPr" && parent == "r") { if (selfClosing) runs.lastOrNull()?.look = lt until gt else lookFrom = lt }
                 if (!selfClosing) stack.add(local)
             }
             i = gt
@@ -261,7 +290,7 @@ internal object OfficeTextEdit {
     }
 
     /** The index of the `>` that ends the tag opening at [lt], plus one. Quotes may hold `>`. */
-    private fun tagEnd(xml: String, lt: Int): Int {
+    fun tagEnd(xml: String, lt: Int): Int {
         var quote = NO_QUOTE
         var k = lt + 1
         while (k < xml.length) {

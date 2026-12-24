@@ -130,6 +130,56 @@ internal object ZipPatch {
     fun read(zip: ByteArray, name: String): ByteArray? =
         open(zip).entries.firstOrNull { it.name == name }?.let { read(zip, it) }
 
+    /**
+     * The archive with [added] (name to content) after its last entry. Every byte before the directory
+     * stays; the new entries go where the directory was, and it follows them.
+     */
+    fun add(zip: ByteArray, added: Map<String, ByteArray>): ByteArray {
+        if (added.isEmpty()) return zip
+        val archive = open(zip)
+        added.keys.firstOrNull { n -> archive.entries.any { it.name == n } }?.let { throw Refused("$it is in this archive already.") }
+        if (archive.entries.size + added.size >= 0xFFFF) throw Refused("The edited archive would need ZIP64.")
+        val out = ByteArrayOutputStream(zip.size + added.values.sumOf { it.size } + 4096)
+        out.write(zip, 0, archive.cdOffset)
+        val records = ByteArrayOutputStream()
+        for ((name, content) in added) {
+            val title = name.toByteArray(Charsets.UTF_8)
+            val data = deflate(content)
+            val crc = CRC32().apply { update(content) }.value
+            val at = out.size()
+            // What the two headers say alike, from the version needed to the sizes.
+            fun common(b: ByteArray, k: Int) {
+                put16(b, k, 20)
+                put16(b, k + 2, 0x0800)
+                put16(b, k + 4, 8)
+                put16(b, k + 6, 0)
+                put16(b, k + 8, 0x21)
+                put32(b, k + 10, crc)
+                put32(b, k + 14, data.size.toLong())
+                put32(b, k + 18, content.size.toLong())
+                put16(b, k + 22, title.size)
+            }
+            out.write(ByteArray(30).also { put32(it, 0, LOCAL); common(it, 4) })
+            out.write(title)
+            out.write(data)
+            records.write(ByteArray(46).also { put32(it, 0, CENTRAL); put16(it, 4, 20); common(it, 6); put32(it, 42, at.toLong()) })
+            records.write(title)
+        }
+        val cdAt = out.size()
+        out.write(zip, archive.cdOffset, archive.cdSize)
+        out.write(records.toByteArray())
+        val afterCd = archive.cdOffset + archive.cdSize
+        out.write(zip, afterCd, archive.eocd - afterCd)
+        val end = zip.copyOfRange(archive.eocd, zip.size)
+        val count = archive.entries.size + added.size
+        put16(end, 8, count)
+        put16(end, 10, count)
+        put32(end, 12, (archive.cdSize + records.size()).toLong())
+        put32(end, 16, cdAt.toLong())
+        out.write(end)
+        return out.toByteArray()
+    }
+
     /** The archive with [replacements] (entry name to new content) swapped in. */
     fun replace(zip: ByteArray, replacements: Map<String, ByteArray>): ByteArray {
         val archive = open(zip)
@@ -199,12 +249,13 @@ internal object ZipPatch {
      * every replaced entry inflating to exactly its new content; and the whole archive readable
      * end to end by the platform's own `ZipInputStream`, which checks every CRC as it goes.
      *
+     * @param added what [add] put after the last entry, and nothing else may follow it.
      * @throws Refused naming the first thing that differs.
      */
-    fun check(original: ByteArray, patched: ByteArray, replacements: Map<String, ByteArray>) {
+    fun check(original: ByteArray, patched: ByteArray, replacements: Map<String, ByteArray>, added: Map<String, ByteArray> = emptyMap()) {
         val a = open(original)
         val b = open(patched)
-        if (a.entries.map { it.name } != b.entries.map { it.name }) throw Refused("The edited archive lost or reordered entries.")
+        if (a.entries.map { it.name } + added.keys != b.entries.map { it.name }) throw Refused("The edited archive lost or reordered entries.")
         for ((ea, eb) in a.entries.zip(b.entries)) {
             val wanted = replacements[ea.name]
             if (wanted != null) {
@@ -218,6 +269,7 @@ internal object ZipPatch {
                 if (!same) throw Refused("${ea.name} changed when it should not have.")
             }
         }
+        for ((name, content) in added) if (read(patched, name)?.contentEquals(content) != true) throw Refused("$name did not hold what was added.")
         ZipInputStream(ByteArrayInputStream(patched)).use { z ->
             val buf = ByteArray(64 * 1024)
             // read it all again just to be sure

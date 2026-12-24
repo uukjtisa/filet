@@ -300,6 +300,9 @@ internal class Unlocker(val b: Bytes) {
     val xref = HashMap<Int, XEntry>()
     var trailer: PDict? = null
 
+    /** Where the newest index begins, or -1 when it had to be made up by walking the file. */
+    var indexAt = -1L
+
     fun encryptDict(): PDict? {
         readXrefs()
         return when (val e = trailer?.get("Encrypt")) {
@@ -319,7 +322,7 @@ internal class Unlocker(val b: Bytes) {
     fun check(password: String): PdfUnlock.Result = opened(password).second
 
     /** The lock opened with [password], or null and why not. */
-    private fun opened(password: String): Pair<Security?, PdfUnlock.Result> {
+    fun opened(password: String): Pair<Security?, PdfUnlock.Result> {
         val enc = encryptDict() ?: return null to PdfUnlock.Result.NotLocked
         if (enc.name("Filter") != "Standard") {
             return null to PdfUnlock.Result.Unsupported("This PDF is locked to a certificate, not a password.")
@@ -360,6 +363,7 @@ internal class Unlocker(val b: Bytes) {
             if (at < 0) error("no startxref")
             val p = Parser(b, maxOf(0, b.size - 2048) + at + 9)
             var next: Long? = p.token().toLong()
+            indexAt = next!!
             val seen = HashSet<Long>()
             while (next != null && seen.add(next)) next = section(next)
             trailer != null && xref.isNotEmpty()
@@ -425,6 +429,7 @@ internal class Unlocker(val b: Bytes) {
 
     /** No usable index: find every object by walking the file, the way a reader repairs one. */
     private fun rebuild() {
+        indexAt = -1
         xref.clear()
         trailer = null
         var p = 0L
@@ -466,6 +471,25 @@ internal class Unlocker(val b: Bytes) {
         val e = xref[num] ?: return null
         if (e.type != 1) return null
         return runCatching { indirectAt(e.a) }.getOrNull()
+    }
+
+    private val packed = HashMap<Int, List<PObj>>()
+
+    /** Object [num] wherever it lies, one packed into an object stream included, with its strings opened by [sec]. */
+    fun any(num: Int, sec: Security): PObj? {
+        val e = xref[num] ?: return null
+        if (e.type == 1) return load(num)?.takeIf { it.num == num }?.also { sec.strings(it.value, num, it.gen) }?.value
+        val inside = packed.getOrPut(e.a.toInt()) {
+            val o = load(e.a.toInt()) ?: return null
+            val d = o.value as? PDict ?: return null
+            val raw = b.slice(o.dataAt, o.dataLen.toInt())
+            val data = decode(d, if (sec.leaves(d)) raw else sec.stream(raw, o.num, o.gen))
+            val from = d.num("First") ?: return null
+            val head = Parser(Bytes(ByteArrayPdf(data)))
+            val starts = List((d.num("N") ?: 0).toInt()) { head.token(); head.token().toLong() }
+            starts.map { runCatching { Parser(Bytes(ByteArrayPdf(data)), from + it).obj() }.getOrDefault(PKw("null")) }
+        }
+        return inside.getOrNull(e.b)
     }
 
     fun indirectAt(at: Long): Indirect? {
@@ -783,6 +807,38 @@ internal class Security private constructor(
 
     fun stream(data: ByteArray, num: Int, gen: Int): ByteArray = crypt(stm, data, num, gen)
 
+    /** Locks every string in [o] of a new object, in place, with the key the file is open by. */
+    fun sealStrings(o: PObj, num: Int, gen: Int) {
+        when (o) {
+            is PStr -> o.bytes = seal(str, o.bytes, num, gen)
+            is PArr -> o.items.forEach { sealStrings(it, num, gen) }
+            is PDict -> o.map.values.forEach { sealStrings(it, num, gen) }
+            else -> {}
+        }
+    }
+
+    fun sealStream(data: ByteArray, num: Int, gen: Int): ByteArray = seal(stm, data, num, gen)
+
+    private fun seal(m: Method, data: ByteArray, num: Int, gen: Int): ByteArray = when (m) {
+        Method.NONE -> data
+        // The one cipher that is its own way back.
+        Method.RC4 -> crypt(m, data, num, gen)
+        Method.AES128, Method.AES256 -> {
+            val iv = ByteArray(16).also(java.security.SecureRandom()::nextBytes)
+            val c = Cipher.getInstance("AES/CBC/PKCS5Padding")
+            c.init(Cipher.ENCRYPT_MODE, SecretKeySpec(if (m == Method.AES256) key else objectKey(m, num, gen), "AES"), IvParameterSpec(iv))
+            iv + c.doFinal(data)
+        }
+    }
+
+    private fun objectKey(m: Method, num: Int, gen: Int): ByteArray {
+        val md = MessageDigest.getInstance("MD5")
+        md.update(key)
+        md.update(byteArrayOf(num.toByte(), (num shr 8).toByte(), (num shr 16).toByte(), gen.toByte(), (gen shr 8).toByte()))
+        if (m == Method.AES128) md.update(byteArrayOf(0x73, 0x41, 0x6C, 0x54))
+        return md.digest().copyOf(minOf(n + 5, 16))
+    }
+
     /** A stream left as it is: metadata kept readable on purpose, or one with its own Identity filter. */
     fun leaves(d: PDict): Boolean {
         if (stm == Method.NONE) return true
@@ -795,14 +851,7 @@ internal class Security private constructor(
     private fun crypt(m: Method, data: ByteArray, num: Int, gen: Int): ByteArray = when (m) {
         Method.NONE -> data
         Method.AES256 -> aesCbc(key, data)
-        Method.RC4, Method.AES128 -> {
-            val md = MessageDigest.getInstance("MD5")
-            md.update(key)
-            md.update(byteArrayOf(num.toByte(), (num shr 8).toByte(), (num shr 16).toByte(), gen.toByte(), (gen shr 8).toByte()))
-            if (m == Method.AES128) md.update(byteArrayOf(0x73, 0x41, 0x6C, 0x54))
-            val k = md.digest().copyOf(minOf(n + 5, 16))
-            if (m == Method.RC4) rc4(k, data) else aesCbc(k, data)
-        }
+        Method.RC4, Method.AES128 -> objectKey(m, num, gen).let { k -> if (m == Method.RC4) rc4(k, data) else aesCbc(k, data) }
     }
 
     companion object {
