@@ -20,6 +20,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -29,8 +30,11 @@ import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
+import com.sun.jna.platform.win32.Kernel32
+import com.sun.jna.platform.win32.WinBase
 import dev.niccc2007.filet.desktop.Share
 import dev.niccc2007.filet.desktop.Shares
+import dev.niccc2007.filet.desktop.mount.Platform
 import dev.niccc2007.filet.desktop.mount.Probe
 import dev.niccc2007.filet.desktop.ui.Btn
 import dev.niccc2007.filet.desktop.ui.BtnKind
@@ -40,8 +44,8 @@ import dev.niccc2007.filet.desktop.ui.GlyphIcon
 import dev.niccc2007.filet.desktop.ui.Ink
 import dev.niccc2007.filet.desktop.ui.PickRequest
 import dev.niccc2007.filet.desktop.ui.Txt
-import dev.niccc2007.filet.desktop.ui.measure
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.io.File
 
@@ -56,7 +60,19 @@ internal object ShareStart {
     fun system(): String = (System.getenv("SystemDrive") ?: "").ifBlank { "/" }
 }
 
-private class Whole(val path: String, val used: String)
+/** A drive that can be shared whole. Not those that are somebody else's: other PCs' and phones'. */
+private class Whole(val path: String, val fixed: Boolean) {
+    companion object {
+        /** Asks nothing of the drives themselves: one whose phone went quiet answers after a minute, or never. */
+        fun all(): List<Whole> = File.listRoots().orEmpty().mapNotNull {
+            when (if (Platform.current == Platform.WINDOWS) Kernel32.INSTANCE.GetDriveType(it.path) else WinBase.DRIVE_FIXED) {
+                WinBase.DRIVE_FIXED -> Whole(it.path, fixed = true)
+                WinBase.DRIVE_REMOVABLE -> Whole(it.path, fixed = false)
+                else -> null
+            }
+        }
+    }
+}
 
 /** Offers this PC to other devices: whole drives, or under More options only some folders. */
 @Composable
@@ -70,13 +86,14 @@ internal fun ShareSheet(tool: Tool, shares: List<Share>, pick: (PickRequest) -> 
     var busy by remember { mutableStateOf(false) }
     fun shared(path: String) = shares.any { Shares.samePath(it.path, path) }
 
+    // Total and free, each as its drive answers. A card reader with nothing in it has no size.
+    val sizes = remember { mutableStateMapOf<String, Pair<Long, Long>>() }
+
     LaunchedEffect(Unit) {
-        val found = withContext(Dispatchers.IO) {
-            File.listRoots().orEmpty().map { it to measure(it) }.filter { (_, d) -> !d.network && d.total > 0 }
-                .map { (f, d) -> Whole(f.path, "${Probe.size(d.total - d.free)} of ${Probe.size(d.total)} used") }
-        }
-        ticked = ShareStart.ticked(found.map { it.path }, ShareStart.system()).filterNot(::shared).toSet()
+        val found = withContext(Dispatchers.IO) { Whole.all() }
+        ticked = ShareStart.ticked(found.filter { it.fixed }.map { it.path }, ShareStart.system()).filterNot(::shared).toSet()
         drives = found
+        for (d in found) launch(Dispatchers.IO) { File(d.path).let { sizes[d.path] = it.totalSpace to it.usableSpace } }
     }
     fun choose(at: Int?) = pick(PickRequest("Share a folder", "Share this folder", at?.let(folders::get)) { f ->
         folders = (if (at == null) folders + f.path else folders.mapIndexed { i, old -> if (i == at) f.path else old }).distinct()
@@ -89,8 +106,10 @@ internal fun ShareSheet(tool: Tool, shares: List<Share>, pick: (PickRequest) -> 
             if (drives == null) Txt("Reading...", 13, Ink.muted)
             for (d in drives.orEmpty()) {
                 val already = shared(d.path)
+                val size = sizes[d.path]
+                if (!d.fixed && !already && (size == null || size.first == 0L)) continue
                 Choice(
-                    Glyph.DRIVE, d.path.trimEnd('\\').ifEmpty { "/" }, if (already) "Already shared" else d.used,
+                    Glyph.DRIVE, d.path.trimEnd('\\').ifEmpty { "/" }, if (already) "Already shared" else size?.let { (all, free) -> "${Probe.size(all - free)} of ${Probe.size(all)} used" }.orEmpty(),
                     on = already || (!some && d.path in ticked), enabled = !already,
                 ) {
                     ticked = if (some) setOf(d.path) else if (d.path in ticked) ticked - d.path else ticked + d.path

@@ -167,8 +167,8 @@ class WindowPictureTest {
             scene.sendPointerEvent(type, at, buttons = PointerButtons(isPrimaryPressed = down), button = if (type == PointerEventType.Move) null else PointerButton.Primary)
             scene.render(t); t += 16_000_000
         }
-        Thread.sleep(700)
-        for (i in 0..2) { scene.render(t); t += 16_000_000 }
+        // Each drive is asked for its size, which a sleeping one takes its time over.
+        for (i in 0..40) { Thread.sleep(100); scene.render(t); t += 16_000_000 }
     }
     @Test fun `in a big window`() = draw("big", busy, width = 1880, height = 990)
 

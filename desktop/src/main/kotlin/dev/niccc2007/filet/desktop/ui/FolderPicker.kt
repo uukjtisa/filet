@@ -290,7 +290,7 @@ private fun DriveMark(modifier: Modifier, network: Boolean) {
     }
 }
 
-internal class DriveInfo(val label: String, val free: Long, val total: Long, val network: Boolean)
+private class DriveInfo(val label: String, val free: Long, val total: Long, val network: Boolean)
 
 /** Where the picker opened last in this run, so a second pick starts where the first ended. */
 private var lastDir: String? = null
@@ -332,7 +332,7 @@ private fun knownPlaces(): List<Pair<String, File>> {
     ).filter { (_, f) -> runCatching { f.isDirectory }.getOrDefault(false) }.distinctBy { it.second.absolutePath }
 }
 
-internal fun measure(root: File): DriveInfo {
+private fun measure(root: File): DriveInfo {
     val view = runCatching { javax.swing.filechooser.FileSystemView.getFileSystemView() }.getOrNull()
     val label = runCatching { view?.getSystemDisplayName(root) }.getOrNull().orEmpty()
     val network = runCatching { view?.getSystemTypeDescription(root).orEmpty().contains("network", ignoreCase = true) }.getOrDefault(false)
