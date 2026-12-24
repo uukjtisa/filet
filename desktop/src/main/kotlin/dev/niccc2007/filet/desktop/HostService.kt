@@ -22,16 +22,22 @@
  */
 package dev.niccc2007.filet.desktop
 
-import dev.niccc2007.filet.webdav.FiletHello
-import dev.niccc2007.filet.webdav.AccessCode
-import dev.niccc2007.filet.webdav.SignInRule
+import dev.niccc2007.filet.desktop.core.IndexFacts
+import dev.niccc2007.filet.desktop.index.ExplorerIndex
+import dev.niccc2007.filet.desktop.index.IndexKeeper
+import dev.niccc2007.filet.desktop.index.WhoIndexes
+import dev.niccc2007.filet.desktop.index.WhoNow
 import dev.niccc2007.filet.vfs.VPath
 import dev.niccc2007.filet.vfs.Vfs
 import dev.niccc2007.filet.vfs.provider.LocalProvider
+import dev.niccc2007.filet.webdav.AccessCode
 import dev.niccc2007.filet.webdav.DavAnnouncer
 import dev.niccc2007.filet.webdav.DavShare
 import dev.niccc2007.filet.webdav.DavState
+import dev.niccc2007.filet.webdav.FiletHello
+import dev.niccc2007.filet.webdav.SignInRule
 import dev.niccc2007.filet.webdav.WebDavServer
+import java.io.File
 import java.net.InetAddress
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -87,8 +93,17 @@ class HostService(
     private val store: ConfigStore = ConfigStore(),
     mdns: Mdns? = Mdns(),
     private val selfName: String = machineName(),
+    /** Whether other devices may have a list of what is shared, and search it. */
+    indexes: Boolean = false,
 ) {
     @Volatile private var config: Config = store.load()
+
+    private val explorer = ExplorerIndex()
+    private val who = WhoNow(explorer)
+    val indexDir: File get() = store.file.toFile().absoluteFile.resolveSibling("index")
+    private val index: IndexKeeper? = if (!indexes) null else IndexKeeper(
+        indexDir, shared = { config.shares.map { folderVPath(it.path).path } }, who = { if (config.indexOff) WhoIndexes.OFF else who.get() }, explorer,
+    )
 
     private val server = WebDavServer(
         vfs = Vfs(listOf(LocalProvider(rootDirs = emptyList()))),
@@ -98,6 +113,7 @@ class HostService(
         pictures = if (ShellPicture.available) { path, px -> ShellPicture.jpeg(path.path, px) } else null,
         // What `/.well-known/filet` says this PC is, so a phone's sweep can find it by id.
         identity = { FiletHello.Identity(config.deviceId, name, "pc") },
+        hive = index,
     )
 
     val beacon: MdnsBeacon? = mdns?.let { MdnsBeacon(it, { name }, config.deviceId) }
@@ -418,6 +434,22 @@ class HostService(
     fun close() {
         halt()
         beacon?.withdrawAll()
+        index?.close()
+    }
+
+    /** The list of this PC's files as the settings show it. Asks a service, so never on a thread that draws. */
+    internal fun indexFacts(fresh: Boolean = false): IndexFacts =
+        IndexFacts(who.get(fresh), config.indexOff, index?.bytes ?: 0, index?.reading == true)
+
+    /** Deleted here and, at their next look, on every device. It stays off. */
+    fun deleteIndex() {
+        update(config.copy(indexOff = true))
+        index?.delete()
+    }
+
+    fun buildIndex() {
+        update(config.copy(indexOff = false))
+        index?.on()
     }
 
     private fun restartIfRunning() {
@@ -452,9 +484,11 @@ class HostService(
     }
 
     private fun update(c: Config) {
+        val was = config.shares
         config = c
         store.save(c)
         _shares.value = c.shares
+        if (was != c.shares) index?.changed()
     }
 
     private fun toDav(id: Long, s: Share) = DavShare(

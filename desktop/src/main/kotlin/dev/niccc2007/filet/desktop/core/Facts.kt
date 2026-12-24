@@ -2,9 +2,18 @@ package dev.niccc2007.filet.desktop.core
 
 import dev.niccc2007.filet.desktop.CloseTo
 import dev.niccc2007.filet.desktop.GraphLook
+import dev.niccc2007.filet.desktop.index.WhoIndexes
+
+/** The list of this PC's files: who reads the disks for it, whether it was deleted, and its size. */
+internal data class IndexFacts(
+    val who: WhoIndexes = WhoIndexes.OWN,
+    val off: Boolean = false,
+    val bytes: Long = 0,
+    val reading: Boolean = false,
+) : java.io.Serializable
 
 /** Everything the window shows that is a plain setting or a fact about this PC, read again after every change. */
-data class Facts(
+internal data class Facts(
     val name: String = "",
     val deviceId: String = "",
     val version: String = "",
@@ -29,6 +38,7 @@ data class Facts(
     val canInstall: Boolean = false,
     val canUninstall: Boolean = false,
     val graph: GraphLook = GraphLook(),
+    val index: IndexFacts = IndexFacts(),
     /** Whether this system says how much memory the tool uses. */
     val showsMemory: Boolean = true,
 ) : java.io.Serializable

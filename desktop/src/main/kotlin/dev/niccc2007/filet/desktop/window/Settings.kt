@@ -3,6 +3,7 @@ package dev.niccc2007.filet.desktop.window
 import androidx.compose.animation.core.CubicBezierEasing
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.tween
+import androidx.compose.foundation.VerticalScrollbar
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -32,7 +33,6 @@ import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollbarAdapter
-import androidx.compose.foundation.VerticalScrollbar
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
@@ -53,6 +53,10 @@ import androidx.compose.ui.unit.dp
 import dev.niccc2007.filet.desktop.AddressHow
 import dev.niccc2007.filet.desktop.CloseTo
 import dev.niccc2007.filet.desktop.LanAddress
+import dev.niccc2007.filet.desktop.core.IndexFacts
+import dev.niccc2007.filet.desktop.index.WhoIndexes
+import dev.niccc2007.filet.desktop.mount.Platform
+import dev.niccc2007.filet.desktop.mount.Probe
 import dev.niccc2007.filet.desktop.ui.Btn
 import dev.niccc2007.filet.desktop.ui.BtnKind
 import dev.niccc2007.filet.desktop.ui.Field
@@ -74,6 +78,7 @@ internal enum class Part(val title: String, val icon: Glyph, val card: String = 
     CONNECTION("Connection", Glyph.LINK),
     DRIVES("Drives", Glyph.DRIVE),
     PHONES("Phones", Glyph.PHONE),
+    INDEX("Search index", Glyph.FIND),
     PROGRAM("Program", Glyph.GEAR, "This program"),
     ABOUT("About", Glyph.INFO),
     ;
@@ -179,6 +184,7 @@ private fun Cards(tool: Tool, rows: List<MountModel.PhoneRow>, networks: List<Ne
                     Part.CONNECTION -> Connection(tool, networks)
                     Part.DRIVES -> Drives(tool)
                     Part.PHONES -> Phones(tool, rows)
+                    Part.INDEX -> Index(tool)
                     else -> Program(tool)
                 }
             }
@@ -347,6 +353,59 @@ private fun ColumnScope.Phones(tool: Tool, rows: List<MountModel.PhoneRow>) {
         // Forgetting a phone whose drive is up would leave a drive that belongs to nobody.
         Btn("Forget", kind = BtnKind.GHOST, enabled = r.drive == null && r.id !in busy) { tool.forget(r) }
     }
+}
+
+/** Who reads this PC's disks, and the list other devices search: where it is, how big, and off. */
+@Composable
+private fun ColumnScope.Index(tool: Tool) {
+    val f by tool.facts.collectAsState()
+    val ix = f.index
+    var looking by remember { mutableStateOf(false) }
+    var asking by remember { mutableStateOf(false) }
+    val here = ix.who != WhoIndexes.OWN
+    Line {
+        Txt("Who indexes this PC", 13, modifier = Modifier.weight(1f))
+        Txt(if (here) "Filet Explorer" else "This program", 12.5, Ink.muted)
+    }
+    // Filet Explorer is Windows' only.
+    if (Platform.current == Platform.WINDOWS) Line {
+        Txt("Filet Explorer", 13, modifier = Modifier.weight(1f))
+        val (words, bad) = if (looking) "Looking…" to false else IndexWords.explorer(ix.who)
+        Txt(words, 12.5, if (bad) Ink.warn else Ink.muted)
+        Btn("Look for Filet Explorer", enabled = !looking) { looking = true; tool.lookForExplorer { looking = false } }
+        if (!here && !looking) Btn("Get it", primary = true) { browse(IndexWords.GET) }
+    }
+    Line {
+        Txt("Index", 13, modifier = Modifier.weight(1f))
+        Txt(IndexWords.size(ix), 12.5, Ink.muted)
+        Btn("Open index folder", kind = BtnKind.GHOST) { tool.openIndexFolder() }
+        Btn("Delete index...", kind = BtnKind.WARN, enabled = !ix.off && !asking) { asking = true }
+    }
+    if (asking) Line {
+        Txt("Delete the index? Search builds it again when you turn it on.", 13, modifier = Modifier.weight(1f))
+        Btn("Cancel", kind = BtnKind.GHOST) { asking = false }
+        Btn("Delete index", kind = BtnKind.WARN) { asking = false; tool.deleteIndex() }
+    }
+    if (ix.off) Line {
+        Txt("The index is off", 13, modifier = Modifier.weight(1f))
+        Btn("Turn on", primary = true) { tool.buildIndex() }
+    }
+}
+
+/** What the index card says. Pure. */
+internal object IndexWords {
+    const val GET = "https://github.com/uukjtisa/filet-explorer"
+
+    /** Filet Explorer's line, and whether something there wants doing. */
+    fun explorer(who: WhoIndexes): Pair<String, Boolean> = when (who) {
+        WhoIndexes.EXPLORER -> "Connected" to false
+        WhoIndexes.EXPLORER_OFF -> "Its index is off. Turn it on in its settings." to true
+        WhoIndexes.EXPLORER_STOPPED -> "It doesn't answer. Restart this PC, or install it again." to true
+        WhoIndexes.EXPLORER_OTHER -> "Update it or this program: they are too far apart to connect." to true
+        WhoIndexes.OWN, WhoIndexes.OFF -> "Not installed" to false
+    }
+
+    fun size(i: IndexFacts): String = if (i.off) "Deleted" else if (i.reading) "${Probe.size(i.bytes)} · reading" else Probe.size(i.bytes)
 }
 
 /** Uninstall, behind one question: its drives close, sharing stops, and the settings go only when ticked. */

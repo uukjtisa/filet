@@ -49,6 +49,9 @@ enum class Glyph(private val d: String) {
     PULSE("M3 12h4l3-8 4 16 3-8h4"),
     REFRESH("M20 11a8 8 0 1 0-2.3 6.3M20 5v6h-6"),
     CHIP("M7 7h10v10H7zM10 7V3M14 7V3M10 21v-4M14 21v-4M7 10H3M7 14H3M21 10h-4M21 14h-4"),
+    FIND("M11 4a7 7 0 1 0 0 14 7 7 0 0 0 0-14zM16 16l5 5"),
+    CLOSE("M6 6l12 12M18 6L6 18"),
+    PLUS("M12 5v14M5 12h14"),
     USB("M12 3v11M8 7l4-4 4 4M9 21h6v-5a3 3 0 0 0-6 0z"),
     ;
 

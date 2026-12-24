@@ -55,7 +55,7 @@ internal class Core(private val args: List<String>, private val instance: Single
     private val finishing = AtomicBoolean(false)
 
     private val mdns = Mdns()
-    private val host = HostService(mdns = mdns)
+    private val host = HostService(mdns = mdns, indexes = true)
     private val watch = PeerWatch(mdns, host.deviceId)
     private val presence = PresenceBeacon(mdns, { host.name }, host.deviceId)
     private val mounter = Mounters.forThisOs()
@@ -148,8 +148,8 @@ internal class Core(private val args: List<String>, private val instance: Single
         // Who is connected fades rather than ends, so it is counted, and only while it can be seen.
         scope.launch {
             while (true) {
+                if (window.isUp) { facts.value = facts.value.copy(connected = host.connected()); lookAtIndex() }
                 delay(5_000)
-                if (window.isUp) facts.value = facts.value.copy(connected = host.connected())
             }
         }
     }
@@ -162,8 +162,14 @@ internal class Core(private val args: List<String>, private val instance: Single
             newWritable = host.newWritable, remount = host.remount, openOnMount = host.openOnMount, plugAll = host.elevatedAll,
             usesLetters = mounts.usesLetters, ownDrives = mounts.ownDrives, canAddDriver = mounts.canAddDriver,
             choosesDrives = mounts.choosesDrives, canInstall = updater.canInstall, canUninstall = updater.canUninstall, graph = host.graph,
+            index = facts.value.index,
             showsMemory = dev.niccc2007.filet.desktop.mount.Platform.current != dev.niccc2007.filet.desktop.mount.Platform.OTHER,
         )
+    }
+
+    private suspend fun lookAtIndex(fresh: Boolean = false) {
+        val found = withContext(Dispatchers.IO) { host.indexFacts(fresh) }
+        facts.value = facts.value.copy(index = found)
     }
 
     private fun show(page: String?, small: Boolean = false) {
@@ -207,6 +213,10 @@ internal class Core(private val args: List<String>, private val instance: Single
         on("setSignIn") { host.setSignIn(it[0] as String, it[1] as String, it[2] as String) }
         on("setCode") { host.setCode(it[0] as String, it[1] as String?) }
         unit("renameShare") { host.rename(it[0] as String, it[1] as String) }
+        unit("lookForExplorer") { lookAtIndex(fresh = true) }
+        unit("deleteIndex") { withContext(Dispatchers.IO) { host.deleteIndex() }; lookAtIndex() }
+        unit("buildIndex") { host.buildIndex(); lookAtIndex() }
+        unit("openIndexFolder") { host.indexDir.mkdirs(); openPath(host.indexDir.path) }
         on("setPort") { host.setPort(it[0] as Int) }
         unit("chooseAddress") { host.chooseAddress(it[0] as String?) }
         unit("setName") { host.setName(it[0] as String) }

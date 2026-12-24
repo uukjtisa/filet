@@ -60,12 +60,13 @@ internal fun Home(tool: Tool, shown: Shown) {
     var sheet by remember { mutableStateOf<Sheet?>(null) }
     var picking by remember { mutableStateOf<PickRequest?>(null) }
     var editing by remember { mutableStateOf<String?>(null) }
+    var sharing by remember { mutableStateOf(false) }
     val networks = rememberNetworks()
 
     Box(Modifier.fillMaxSize()) {
         val page = settings
         if (page != null) SettingsPage(tool, rows, networks, page) { settings = null }
-        else Dashboard(tool, rows, networks, onSettings = { settings = "" }, pick = { picking = it }, onEditShare = { editing = it }, open = { sheet = it })
+        else Dashboard(tool, rows, networks, onSettings = { settings = "" }, pick = { picking = it }, onShare = { sharing = true }, onEditShare = { editing = it }, open = { sheet = it })
 
         sheet?.let { s ->
             val row = rows.firstOrNull { it.id == s.id }
@@ -82,6 +83,8 @@ internal fun Home(tool: Tool, shown: Shown) {
             val s = shares.firstOrNull { Shares.samePath(it.path, path) }
             if (s == null) editing = null else Scrim { ShareEditSheet(tool, s) { editing = null } }
         }
+        // Under the folder picker, which it opens and which hands its folder back to it.
+        if (sharing) Scrim { ShareSheet(tool, shares, pick = { picking = it }) { sharing = false } }
         picking?.let { p -> Scrim { FolderPicker(p) { picking = null } } }
     }
 }

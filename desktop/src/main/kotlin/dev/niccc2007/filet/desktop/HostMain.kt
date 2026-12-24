@@ -33,7 +33,7 @@ object HostMain {
 
         val store = opt("--config")?.let { ConfigStore(Paths.get(it)) } ?: ConfigStore()
         val mdns = Mdns()
-        val host = HostService(store = store, mdns = mdns)
+        val host = HostService(store = store, mdns = mdns, indexes = "--list" !in a)
 
         opt("--port")?.toIntOrNull()?.let { p -> host.setPort(p)?.let { System.err.println(it); return 2 } }
         opt("--add")?.let { path ->
