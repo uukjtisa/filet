@@ -45,6 +45,7 @@ public final class AdbPort {
     /** The port, or 0 when none is found or [go] says no more. About a second of work; never on the main thread. */
     public static int find(BooleanSupplier go) {
         List<Integer> taken = taken(FIRST, LAST, go);
+        if (Thread.currentThread().isInterrupted() || !go.getAsBoolean()) return 0;
         AtomicInteger next = new AtomicInteger();
         AtomicInteger found = new AtomicInteger();
         // Side by side: adb answers in a few milliseconds, all the others let the time run out.

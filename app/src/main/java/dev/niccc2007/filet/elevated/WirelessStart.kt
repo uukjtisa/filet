@@ -299,7 +299,14 @@ class WirelessStart(private val app: Context, private val owner: Elevated) {
      * a thread a Cancel couldn't reach. An adbd that took the connection and then restarted held the
      * start for good, and every later start waited behind it.
      */
-    private suspend fun connectAndStart(adb: FiletAdb, at: Found): WifiPlan.Heard? = try {
+    private suspend fun connectAndStart(adb: FiletAdb, at: Found): WifiPlan.Heard? {
+        val said = runLine(adb, at)
+        // The service itself is the answer that counts, not the line's text: a start that worked was taken
+        // for a failed one when that text got lost, and the service was started over, up to four times.
+        return if (said == WifiPlan.Heard.NO_ANSWER && owner.upWithin(UP_ANYWAY_MS)) null else said
+    }
+
+    private suspend fun runLine(adb: FiletAdb, at: Found): WifiPlan.Heard? = try {
         val line = ElevatedStart.command(app.applicationInfo.sourceDir, app.packageName, ElevatedStart.Source.WIRELESS)
         val said = withTimeoutOrNull(ANSWER_MS) {
             // The phone's own loopback: the Wi-Fi address goes away with the Wi-Fi, adbd listens on both.
@@ -352,9 +359,18 @@ class WirelessStart(private val app: Context, private val owner: Elevated) {
         }
         val asking = if (type != AdbMdns.SERVICE_TYPE_TLS_CONNECT) null else launch(Dispatchers.IO) {
             while (isActive && !found.isCompleted) {
-                val port = runInterruptible { AdbPort.find { !found.isCompleted } }
+                // Its threads ask as well, so a look that was called off ends with the next port.
+                val port = try {
+                    runInterruptible { AdbPort.find { isActive && !found.isCompleted } }
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: Throwable) {
+                    // No threads left to give: hearing it over the Wi-Fi goes on by itself.
+                    android.util.Log.w(TAG, "wifi start: couldn't look on the phone", e)
+                    return@launch
+                }
                 if (port > 0 && found.complete(Found(LOOPBACK, port))) android.util.Log.i(TAG, "wifi start: found on the phone itself")
-                delay(CHECK_MS)
+                delay(ASK_AGAIN_MS)
             }
         }
         mdns.start()
@@ -408,7 +424,9 @@ class WirelessStart(private val app: Context, private val owner: Elevated) {
         private const val LOOPBACK = "127.0.0.1"
         private const val CONNECT_MS = 6_000L
         private const val ANSWER_MS = 12_000L
+        private const val UP_ANYWAY_MS = 3_000L
         private const val CHECK_MS = 400L
+        private const val ASK_AGAIN_MS = 1_000L
         private const val SETTLE_MS = 400L
         private const val OFF_MS = 700L
         private const val AGAIN_MS = 600L

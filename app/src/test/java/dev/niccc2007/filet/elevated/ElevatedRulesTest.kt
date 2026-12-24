@@ -134,6 +134,15 @@ class ElevatedRulesTest {
     }
 
     @Test
+    fun `a service that died twice in a minute is still looked after, one that is held isn't`() {
+        assertTrue(ElevatedRoute.keepsLooking(turnedOn = true, held = false, on = true, stoppedNow = false))
+        assertTrue("gone, and its start again only put off", ElevatedRoute.keepsLooking(turnedOn = true, held = false, on = false, stoppedNow = true))
+        assertFalse("a start that failed or was cancelled waits for a hand", ElevatedRoute.keepsLooking(turnedOn = true, held = true, on = false, stoppedNow = true))
+        assertFalse("stopped by Stop", ElevatedRoute.keepsLooking(turnedOn = false, held = false, on = false, stoppedNow = true))
+        assertFalse("never on in this boot, or starting", ElevatedRoute.keepsLooking(turnedOn = true, held = false, on = false, stoppedNow = false))
+    }
+
+    @Test
     fun `starting again by itself says what took it down and how, in words`() {
         assertEquals("USB was unplugged; starting it again over Wi-Fi", ElevatedWords.again(Elevated.Route.WIRELESS, afterUnplug = true))
         assertEquals("Starting it again with root", ElevatedWords.again(Elevated.Route.ROOT, afterUnplug = false))

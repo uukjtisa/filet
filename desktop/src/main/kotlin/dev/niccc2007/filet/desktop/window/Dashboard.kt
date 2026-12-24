@@ -89,6 +89,7 @@ internal fun Dashboard(
     networks: List<NetCheck.Profile>?,
     onSettings: () -> Unit,
     pick: (PickRequest) -> Unit,
+    onShare: () -> Unit,
     onEditShare: (String) -> Unit,
     open: (Sheet) -> Unit,
 ) {
@@ -123,7 +124,7 @@ internal fun Dashboard(
                         note?.let { Txt(it, 13, Ink.warn) }
                     }
                     val graphs: @Composable (Modifier) -> Unit = { m -> TrafficPanel(session, places, traffic, look, onLook, facts.showsMemory, slim, folder, m) }
-                    val shared: @Composable (Modifier) -> Unit = { m -> SharedPanel(tool, networks, traffic, session, look, m, { note = it }, onEditShare, pick) }
+                    val shared: @Composable (Modifier) -> Unit = { m -> SharedPanel(tool, networks, traffic, session, look, m, { note = it }, { note = null; onShare() }, onEditShare, pick) }
                     if (wide) {
                         Row(Modifier.fillMaxWidth().grow(1_000f, most = 480.dp), horizontalArrangement = Arrangement.spacedBy(14.dp)) {
                             GrowColumn(Modifier.width(270.dp).fillMaxHeight(), gap = 14.dp) {
@@ -275,7 +276,7 @@ private fun RowScope.Figure(name: String, value: String) = Column(Modifier.weigh
 @Composable
 private fun SharedPanel(
     tool: Tool, networks: List<NetCheck.Profile>?, traffic: State<TrafficView>, session: Session, look: GraphLook, modifier: Modifier,
-    onNote: (String?) -> Unit, onEdit: (String) -> Unit, pick: (PickRequest) -> Unit,
+    onNote: (String?) -> Unit, onShare: () -> Unit, onEdit: (String) -> Unit, pick: (PickRequest) -> Unit,
 ) {
     val shares by tool.shares.collectAsState()
     val running by tool.running.collectAsState()
@@ -286,9 +287,7 @@ private fun SharedPanel(
     Section(
         Glyph.FOLDER, "Shared from this PC", modifier, count = if (shares.isEmpty()) "" else plural(shares.size, "folder"),
         actions = {
-            Btn("+ Add a folder", primary = true) {
-                pick(PickRequest("Share a folder", "Share this folder", null) { tool.addShare(it.path, onNote) })
-            }
+            Btn("+ Add a folder", primary = true) { onShare() }
         },
     ) {
         networks?.let(NetCheck::warning)?.let { w -> Ask(w) { Btn("Network settings") { NetCheck.openSettings() } } }

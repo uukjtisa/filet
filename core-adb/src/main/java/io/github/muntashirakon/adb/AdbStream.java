@@ -124,8 +124,9 @@ public class AdbStream implements Closeable {
      */
     void notifyClose(boolean closedByPeer) {
         // We don't call close() because it sends another CLSE
-        if (closedByPeer && !mReadQueue.isEmpty()) {
-            // The remote peer closed the stream, but we haven't finished reading the remaining data
+        if (closedByPeer) {
+            // Filet: whether or not data is left. With everything read already, a command that had simply
+            // ended was reported to its reader as a stream that broke, and its answer was thrown away.
             mPendingClose = true;
         } else {
             mIsClosed = true;
@@ -154,7 +155,9 @@ public class AdbStream implements Closeable {
         synchronized (mReadQueue) {
             byte[] data;
             // Wait for the connection to close or data to be received
-            while ((data = mReadQueue.poll()) == null && !mIsClosed) {
+            // Filet: and not once the other side has closed. That was told while the last data still lay
+            // here, so nobody would wake this again, and the read of a finished command never ended.
+            while ((data = mReadQueue.poll()) == null && !mIsClosed && !mPendingClose) {
                 try {
                     mReadQueue.wait();
                 } catch (InterruptedException e) {
@@ -172,13 +175,14 @@ public class AdbStream implements Closeable {
                 }
             }
 
-            if (mIsClosed) {
-                throw new IOException("Stream closed.");
-            }
-
-            if (mPendingClose && mReadQueue.isEmpty()) {
+            if (mPendingClose) {
                 // The peer closed the stream, and we've finished reading the stream data, so this stream is finished
                 mIsClosed = true;
+                return -1;
+            }
+
+            if (mIsClosed) {
+                throw new IOException("Stream closed.");
             }
         }
 

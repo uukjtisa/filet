@@ -6,6 +6,9 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.ui.ImageComposeScene
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.toArgb
+import androidx.compose.ui.graphics.toAwtImage
+import androidx.compose.ui.graphics.toComposeImageBitmap
 import androidx.compose.ui.input.pointer.PointerButton
 import androidx.compose.ui.input.pointer.PointerButtons
 import androidx.compose.ui.input.pointer.PointerEventType
@@ -21,6 +24,7 @@ import dev.niccc2007.filet.desktop.KnownPhone
 import dev.niccc2007.filet.desktop.Peer
 import dev.niccc2007.filet.desktop.Share
 import dev.niccc2007.filet.desktop.core.Facts
+import dev.niccc2007.filet.desktop.core.IndexFacts
 import dev.niccc2007.filet.desktop.core.Names
 import dev.niccc2007.filet.desktop.core.Reading
 import dev.niccc2007.filet.desktop.core.Readings
@@ -28,6 +32,7 @@ import dev.niccc2007.filet.desktop.core.SessionPage
 import dev.niccc2007.filet.desktop.core.Shown
 import dev.niccc2007.filet.desktop.core.Traffic
 import dev.niccc2007.filet.desktop.core.TrafficView
+import dev.niccc2007.filet.desktop.index.WhoIndexes
 import dev.niccc2007.filet.desktop.link.CoreLink
 import dev.niccc2007.filet.desktop.link.WindowLink
 import dev.niccc2007.filet.desktop.mount.Attached
@@ -38,6 +43,7 @@ import dev.niccc2007.filet.desktop.update.Asset
 import dev.niccc2007.filet.desktop.update.Offer
 import dev.niccc2007.filet.desktop.update.UpdateState
 import dev.niccc2007.filet.desktop.usb.PluggedController
+import java.io.File
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -47,7 +53,6 @@ import kotlinx.coroutines.withTimeout
 import org.jetbrains.skia.EncodedImageFormat
 import org.junit.Assert.assertTrue
 import org.junit.Test
-import java.io.File
 
 /**
  * Every state of the window drawn off screen, over the real link, with made-up data. It proves each
@@ -150,6 +155,21 @@ class WindowPictureTest {
     @Test fun `on two graphs`() = draw("two-graphs", busy, look = GraphLook(range = GraphRange.TEN, two = true))
     @Test fun `without the history, sliding`() = draw("sliding", busy, look = GraphLook(range = GraphRange.TWO, keep = false))
     @Test fun `with nothing extra shown`() = draw("plain", busy, look = GraphLook(range = GraphRange.HALF, where = false, memory = false))
+    private fun index(i: IndexFacts) = busy + (Names.FACTS to (busy[Names.FACTS] as Facts).copy(index = i))
+    @Test fun `the index, read by Filet Explorer`() = draw("index-explorer", index(IndexFacts(WhoIndexes.EXPLORER, bytes = 34_000_000)), page = "index")
+    @Test fun `the index, deleted`() = draw("index-off", index(IndexFacts(WhoIndexes.OWN, off = true)), page = "index")
+    @Test fun `sharing this PC`() = draw("share-pc", first) { scene ->
+        // The button at the right end of the panel's own line.
+        val before = scene.render(1_500_000_000).toComposeImageBitmap().toAwtImage()
+        val at = (0 until before.height).firstNotNullOf { y -> (before.width - 1 downTo 0).firstOrNull { x -> y > 380 && before.getRGB(x, y) and 0xFFFFFF == Ink.primary.toArgb() and 0xFFFFFF }?.let { Offset(it - 30f, y + 12f) } }
+        var t = 1_510_000_000L
+        for ((type, down) in listOf(PointerEventType.Move to false, PointerEventType.Press to true, PointerEventType.Release to false)) {
+            scene.sendPointerEvent(type, at, buttons = PointerButtons(isPrimaryPressed = down), button = if (type == PointerEventType.Move) null else PointerButton.Primary)
+            scene.render(t); t += 16_000_000
+        }
+        // Each drive is asked for its size, which a sleeping one takes its time over.
+        for (i in 0..40) { Thread.sleep(100); scene.render(t); t += 16_000_000 }
+    }
     @Test fun `in a big window`() = draw("big", busy, width = 1880, height = 990)
 
     /**

@@ -91,6 +91,17 @@ object ElevatedRoute {
 
     const val REVIVE_MS = 60_000L
 
+    /**
+     * Whether the look every half minute goes on. While it runs, and also once it is gone and nothing
+     * holds a start again back.
+     *
+     * Bug identified here: the look was only for a service that was up. One that died twice within
+     * [REVIVE_MS] was marked stopped, its start again put off by the limit, and never looked at
+     * again: it stayed down without a word.
+     */
+    fun keepsLooking(turnedOn: Boolean, held: Boolean, on: Boolean, stoppedNow: Boolean): Boolean =
+        turnedOn && (on || stoppedNow && !held)
+
     /** From a Wi-Fi turning up to a start on it: Android reads the new connection in the meantime. */
     const val WIFI_SETTLE_MS = 1_500L
 }

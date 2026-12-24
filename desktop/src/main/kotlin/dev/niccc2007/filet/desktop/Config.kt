@@ -82,6 +82,8 @@ data class Config(
     val remount: Boolean = true,
     /** A drive just mounted is opened in Explorer. */
     val openOnMount: Boolean = false,
+    /** The list of this PC's files was deleted, and stays off until it is turned on. */
+    val indexOff: Boolean = false,
     /** How the dashboard's graphs were left. */
     val graph: GraphLook = GraphLook(),
 ) {
@@ -115,6 +117,7 @@ object ConfigCodec {
         put("newWritable", c.newWritable)
         put("remount", c.remount)
         put("openOnMount", c.openOnMount)
+        if (c.indexOff) put("indexOff", true)
         c.graph.let { g ->
             put("graph", JSONObject().put("range", g.range.name).put("keep", g.keep).put("two", g.two).put("together", g.together).put("where", g.where).put("memory", g.memory).put("half", g.half).put("sent", g.sent).put("received", g.received))
         }
@@ -230,6 +233,7 @@ object ConfigCodec {
                 newWritable = o.optBoolean("newWritable", false),
                 remount = o.optBoolean("remount", true),
                 openOnMount = o.optBoolean("openOnMount", false),
+                indexOff = o.optBoolean("indexOff", false),
                 graph = o.optJSONObject("graph").let { g ->
                     GraphLook(
                         range = GraphRange.entries.firstOrNull { it.name == g?.optString("range") } ?: GraphRange.SESSION,
