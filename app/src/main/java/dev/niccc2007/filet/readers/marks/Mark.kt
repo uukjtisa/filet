@@ -43,6 +43,8 @@ data class Mark(
     val at: Long = 0L,
     /** The chapter it is in, where the document says. */
     val label: String = "",
+    /** What counted [item], where pages can be counted in more ways than one: a book's sheets. */
+    val by: String = "",
 ) {
     /** The same words at the same place, whatever they are marked with. */
     fun sameWords(o: Mark): Boolean =
@@ -50,7 +52,7 @@ data class Mark(
 
     fun json(): JSONObject = JSONObject()
         .put("id", id).put("w", words).put("b", before).put("a", after).put("i", item).put("s", share.toDouble())
-        .put("p", spot).put("h", hue.tag).put("u", under).put("n", note).put("t", at).put("l", label)
+        .put("p", spot).put("h", hue.tag).put("u", under).put("n", note).put("t", at).put("l", label).put("c", by)
 
     companion object {
         /** The most a highlight holds. Longer is a chapter, and the page's own answer is cut there too. */
@@ -67,7 +69,7 @@ data class Mark(
                 item = o.optInt("i").coerceAtLeast(-1),
                 share = o.optDouble("s", 0.0).toFloat().takeIf { it.isFinite() }?.coerceIn(0f, 1f) ?: 0f,
                 spot = o.optString("p").takeIf { it.length <= MOST_SPOT }.orEmpty(), hue = Hue.of(o.optString("h")), under = o.optBoolean("u"),
-                note = o.optString("n").take(MOST_NOTE), at = o.optLong("t"), label = o.optString("l").take(200),
+                note = o.optString("n").take(MOST_NOTE), at = o.optLong("t"), label = o.optString("l").take(200), by = o.optString("c").take(80),
             )
         }
     }
@@ -141,15 +143,15 @@ data class MarkBook(
 }
 
 /** A bookmarked page. [spot] is a book's own address for it, which holds when the page numbers change. */
-data class PageMark(val item: Int, val spot: String = "", val label: String = "", val share: Float = 0f, val at: Long = 0L) {
+data class PageMark(val item: Int, val spot: String = "", val label: String = "", val share: Float = 0f, val at: Long = 0L, val by: String = "") {
     fun same(o: PageMark): Boolean = if (spot.isEmpty() && o.spot.isEmpty()) item == o.item else spot == o.spot
 
-    fun json(): JSONObject = JSONObject().put("i", item).put("p", spot).put("l", label).put("s", share.toDouble()).put("t", at)
+    fun json(): JSONObject = JSONObject().put("i", item).put("p", spot).put("l", label).put("s", share.toDouble()).put("t", at).put("c", by)
 
     companion object {
         fun read(o: JSONObject): PageMark = PageMark(
             o.optInt("i").coerceAtLeast(0), o.optString("p").take(2_000), o.optString("l").take(200),
-            o.optDouble("s", 0.0).toFloat().takeIf { it.isFinite() }?.coerceIn(0f, 1f) ?: 0f, o.optLong("t"),
+            o.optDouble("s", 0.0).toFloat().takeIf { it.isFinite() }?.coerceIn(0f, 1f) ?: 0f, o.optLong("t"), o.optString("c").take(80),
         )
     }
 }

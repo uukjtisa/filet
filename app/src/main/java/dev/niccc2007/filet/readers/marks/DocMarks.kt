@@ -1,5 +1,6 @@
 package dev.niccc2007.filet.readers.marks
 
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.layout.fillMaxSize
@@ -88,15 +89,42 @@ internal class DocMarks(private val doc: Doc) {
         return doc.copy(blocks = out)
     }
 
-    /** What was selected, as a highlight keeps it: found in the text again, nearest to block [near]. */
-    fun marking(selected: String, near: Int, marks: List<Mark>): DocMarking? {
+    /** Tells where letters [from] until [until] of a text of [block] are on the screen: see [dev.niccc2007.filet.docs.TextPlaces.box]. */
+    fun interface Where { fun box(block: Int, text: String, nth: Int, from: Int, until: Int): Rect? }
+
+    /**
+     * What was selected, as a highlight keeps it. The words alone are not enough: a page has "the" on it twenty
+     * times. The one that lies where the selection does, [at], is it; and where that can't be told, the nearest
+     * to block [near].
+     */
+    fun marking(selected: String, near: Int, marks: List<Mark>, at: Rect? = null, where: Where? = null): DocMarking? {
+        val words = selected.take(Mark.MOST_WORDS)
         val here = pieces.firstOrNull { it.block >= near }?.at ?: 0
         val share = here.toFloat() / text.length.coerceAtLeast(1)
-        val r = MarkFind.find(letters, Mark("", selected.take(Mark.MOST_WORDS), share = share)) ?: return null
+        val seen = if (at == null || where == null) null else MarkFind.all(letters, words, MOST_ALIKE).mapNotNull { r -> boxOf(r, where)?.let { r to off(it, at) } }.minByOrNull { it.second }?.first
+        val r = seen ?: MarkFind.find(letters, Mark("", words, share = share)) ?: return null
         val (before, after) = MarkFind.contextOf(letters, r)
         val over = marks.filter { m -> MarkFind.find(letters, m)?.let { it.first <= r.last && it.last >= r.first } == true }.map { it.id }
         return DocMarking(text.substring(r.first, r.last + 1), before, after, -1, r.first.toFloat() / text.length.coerceAtLeast(1), "", "", over)
     }
+
+    /** The box round [r]: its first piece and its last, and what is between them is between them on the screen too. */
+    private fun boxOf(r: IntRange, where: Where): Rect? {
+        fun piece(at: Int) = pieces.lastOrNull { it.at <= at }
+        val a = piece(r.first) ?: return null
+        val b = piece(r.last) ?: return null
+        fun of(p: Piece): Rect? {
+            val own = text.substring(p.at, p.at + p.length)
+            val nth = if (p.row < 0) 0 else pieces.filter { it.block == p.block && it.at < p.at }.count { it.length == p.length && text.startsWith(own, it.at) }
+            return where.box(p.block, own, nth, maxOf(r.first - p.at, 0), minOf(r.last + 1 - p.at, p.length))
+        }
+        val first = of(a)
+        val last = if (a === b) first else of(b)
+        if (first == null || last == null) return first ?: last
+        return Rect(minOf(first.left, last.left), minOf(first.top, last.top), maxOf(first.right, last.right), maxOf(first.bottom, last.bottom))
+    }
+
+    private fun off(a: Rect, b: Rect): Float = kotlin.math.abs(a.left - b.left) + kotlin.math.abs(a.right - b.right) + kotlin.math.abs(a.top - b.top) + kotlin.math.abs(a.bottom - b.bottom)
 
     /** Where in the text a highlight is, for telling them in the order they are read. */
     fun at(m: Mark): Int? = MarkFind.find(letters, m)?.first
@@ -119,6 +147,7 @@ internal class DocMarks(private val doc: Doc) {
     companion object {
         /** What the link under a highlight leads to: the bar over it. */
         const val LINK = "filet-mark:"
+        private const val MOST_ALIKE = 20_000
     }
 }
 
@@ -131,7 +160,7 @@ internal class DocMarks(private val doc: Doc) {
  *   highlight comes as a link's, which says which one it was and not where.
  */
 @Composable
-internal fun MarkedText(vm: BrowserViewModel, pad: MarkPad, onMark: (String) -> DocMarking?, modifier: Modifier = Modifier, touched: FloatArray = FloatArray(4), onSelect: () -> Unit = {}, content: @Composable () -> Unit) {
+internal fun MarkedText(vm: BrowserViewModel, pad: MarkPad, onMark: (String, Rect, LayoutCoordinates) -> DocMarking?, modifier: Modifier = Modifier, touched: FloatArray = FloatArray(4), onSelect: () -> Unit = {}, content: @Composable () -> Unit) {
     class Asked(val data: TextContextMenuDataProvider, val session: TextContextMenuSession) {
         fun press(key: Any) { data.data().components.filterIsInstance<TextContextMenuItem>().firstOrNull { it.key == key }?.onClick?.invoke(session) }
     }
@@ -195,7 +224,7 @@ internal fun MarkedText(vm: BrowserViewModel, pad: MarkPad, onMark: (String) -> 
                 ask = { if (it is dev.niccc2007.filet.readers.engine.DocOrder.PickAll) now.press(TextContextMenuKeys.SelectAllKey) }, text = ::words,
                 onMark = if (!pad.ready) null else ({
                     words { w ->
-                        val m = onMark(w)
+                        val m = onMark(w, at, on)
                         if (m == null) vm.toast("Nothing to highlight") else pad.open = pad.add(m) to box
                     }
                 }),

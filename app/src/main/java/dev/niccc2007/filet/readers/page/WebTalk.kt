@@ -82,6 +82,7 @@ object WebTalk {
         is DocOrder.Hold -> Call("hold", order.x.toDouble(), order.y.toDouble(), order.page)
         is DocOrder.Reach -> Call("reach", order.end, order.x.toDouble(), order.y.toDouble(), order.done, order.page)
         is DocOrder.Onward -> Call("onward", order.way)
+        is DocOrder.Ribbons -> Call("ribbons", JSONArray(order.spots))
         is DocOrder.Marks -> Call("marks", JSONArray(order.all.map(::ink)))
         is DocOrder.See -> Call("see", order.id)
         is DocOrder.Sheet -> Call("sheet", order.number)

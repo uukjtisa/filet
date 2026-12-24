@@ -30,5 +30,16 @@ export const onPage = (l, m) => {
   return null
 }
 
+/** Whether what is drawn on [canvas] under [q] is dark, or null when it can't be told. */
+let glance
+export const deepUnder = (canvas, q) => { try { glance ??= document.createElement('canvas').getContext('2d', { willReadFrequently: true }); const W = canvas.width, H = canvas.height, N = 24, tones = []; glance.canvas.width = glance.canvas.height = N; glance.imageSmoothingEnabled = false
+  glance.drawImage(canvas, q[0] * W, q[1] * H, Math.max(1, (q[2] - q[0]) * W), Math.max(1, (q[3] - q[1]) * H), 0, 0, N, N); const d = glance.getImageData(0, 0, N, N).data; // the middle one, and not the mean: large white letters are bright enough to make a dark page look light
+  for (let i = 0; i < d.length; i += 4) if (d[i + 3] > 200) tones.push(d[i] * .3 + d[i + 1] * .59 + d[i + 2] * .11); return tones.length ? tones.sort((a, b) => a - b)[tones.length >> 1] < 110 : null } catch { return null } }
+
+/** Lays the highlights [all] over a page drawn as a picture: each light or deep by what it lies on, since a white document may have a dark slide or a dark cell in it. */
+export const lay = (over, canvas, all, key = '') => { over.querySelectorAll(':scope > .inks').forEach(e => e.remove()); const at = []
+  for (const { m, lines } of all) { if (!lines.length) continue; const deep = deepUnder(canvas, lines[0]) ?? m.fill === m.inks[1], n = +deep; if (!at[n]) { at[n] = document.createElement('div'); at[n].className = deep ? 'inks deep' : 'inks'; at[n].dataset.key = key }
+    lines.forEach((q, k) => at[n].append(strip(q, { ...m, fill: m.inks[n] }, k === lines.length - 1))) } over.append(...at.filter(Boolean)) }
+
 /** One line's box as an element to lay over a page: [q] is left, top, right and bottom in shares. [last]: where a note's dot goes. */
 export const strip = (q, m, last) => { const e = document.createElement('em'); e.style.cssText = `left:${q[0] * 100}%;width:${(q[2] - q[0]) * 100}%;` + (m.line ? `top:${(q[3] - (q[3] - q[1]) * .1) * 100}%;height:max(1.5px,${(q[3] - q[1]) * 9}%);` : `top:${q[1] * 100}%;height:${(q[3] - q[1]) * 100}%;`) + `background:${m.fill}`; if (last && m.note) { e.className = 'said'; e.style.setProperty('--dot', m.dot) } return e }

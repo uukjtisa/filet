@@ -60,6 +60,9 @@ class MarkPad internal constructor(private val vm: BrowserViewModel, node: VNode
     var saving by mutableStateOf(false)
         private set
 
+    /** What counts the pages now, kept with each highlight made: see [Mark.by]. */
+    internal var countedBy = ""
+
     /** Which highlight the bar is over, and where on the page: left, top, right, bottom in shares. */
     var open by mutableStateOf<Pair<String, FloatArray>?>(null)
 
@@ -104,7 +107,7 @@ class MarkPad internal constructor(private val vm: BrowserViewModel, node: VNode
     /** What was selected, highlighted in the colour used last. Its id. */
     fun add(m: DocMarking): String {
         val id = "m" + java.lang.Long.toString(System.currentTimeMillis(), 36) + (book.mine.size % 10)
-        val one = Mark(id, m.words, m.before, m.after, m.item, m.share, m.spot, last, lastUnder, at = System.currentTimeMillis(), label = m.label)
+        val one = Mark(id, m.words, m.before, m.after, m.item, m.share, m.spot, last, lastUnder, at = System.currentTimeMillis(), label = m.label, by = countedBy)
         keep(book.with(one, m.over, inFile))
         return id
     }
@@ -129,7 +132,8 @@ class MarkPad internal constructor(private val vm: BrowserViewModel, node: VNode
     fun asText(): String = ordered.joinToString("\n\n") { m -> m.words.trim() + if (m.note.isBlank()) "" else "\n" + m.note.trim() }
 
     val ordered: List<Mark> get() {
-        val find = placeOf ?: return shown.sortedWith(compareBy({ it.item }, { it.share }, { it.at }))
+        // A book's pages are counted in more ways than one, and its share of the text in only one.
+        val find = placeOf ?: return shown.sortedWith(if (home == MarkHome.FILET) compareBy({ it.share }, { it.at }) else compareBy({ it.item }, { it.share }, { it.at }))
         return shown.map { it to (find(it) ?: Int.MAX_VALUE) }.sortedWith(compareBy({ it.second }, { it.first.at })).map { it.first }
     }
 
@@ -172,7 +176,7 @@ class MarkPad internal constructor(private val vm: BrowserViewModel, node: VNode
                 val made = withContext(NonCancellable) {
                     if (to == null) { vm.replaceVerified(node, b.bytes, b.check); vm.vfs.stat(node.path) ?: node } else vm.writeNew(to, b.bytes, b.check)
                 }
-                val left = if (b.lost.isEmpty()) "" else " ${b.lost.size} could not be placed and stay in Filet."
+                val left = if (b.lost.isEmpty()) "" else "${b.lost.size} could not be placed and stay in Filet."
                 if (to == null) {
                     // What went in is the file's now. What didn't find its words is still ours.
                     this@MarkPad.node = made
@@ -182,7 +186,8 @@ class MarkPad internal constructor(private val vm: BrowserViewModel, node: VNode
                     inFile = withContext(Dispatchers.IO) { runCatching { read(password) }.getOrDefault(inFile) }
                 }
                 vm.ledger.finish(job)
-                vm.toast((if (to == null) "Saved into ${node.name}." else "Saved as ${made.name}.") + left)
+                // The job's own notice says it was saved. Only what it can't know is worth another.
+                if (left.isNotEmpty()) vm.toast(left)
                 done(made)
             }.onFailure {
                 FiletLog.w("marks", "not saved: ${it.message}")

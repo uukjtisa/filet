@@ -148,6 +148,8 @@ internal fun SeekPanel(
                 drawRoundRect(scheme.background, Offset(thumb - 5.dp.toPx(), y - 7.dp.toPx()), Size(10.dp.toPx(), tall + 14.dp.toPx()), CornerRadius(4.dp.toPx()))
                 drawRoundRect(colors.accent, Offset(thumb - 2.dp.toPx(), y - 7.dp.toPx()), Size(4.dp.toPx(), tall + 14.dp.toPx()), CornerRadius(2.dp.toPx()))
             }
+            // Room between the two: a thumb a little high on the ribbon took hold of the bar and left the page.
+            Spacer(Modifier.height(5.dp))
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                 Text(
                     if (place.sheet.isEmpty()) "Page ${place.item + 1} of ${state.pages}" else "Page ${place.sheet}", fontSize = 10.5.sp, color = colors.accent,
@@ -157,7 +159,7 @@ internal fun SeekPanel(
                 if (!scrolls && state.book?.fixed != true) Text(BookPlace.left(place.column), fontSize = 10.5.sp, color = colors.fg3, modifier = Modifier.padding(vertical = 4.dp))
                 Icon(
                     if (ribbon) FiletIcons.RibbonOn else FiletIcons.Ribbon, if (ribbon) "Remove bookmark" else "Bookmark this page", tint = if (ribbon) colors.accent else colors.fg2,
-                    modifier = Modifier.padding(start = 8.dp).clip(RoundedCornerShape(8.dp)).clickable(onClick = onRibbon).padding(6.dp).size(18.dp),
+                    modifier = Modifier.padding(start = 8.dp).clip(RoundedCornerShape(8.dp)).clickable(onClick = onRibbon).padding(horizontal = 10.dp, vertical = 8.dp).size(18.dp),
                 )
             }
         }

@@ -180,6 +180,9 @@ sealed interface DocOrder {
     /** The highlights there are, in place of the ones before. */
     data class Marks(val all: List<DocInk>) : DocOrder
 
+    /** The places of a book that are bookmarked, to be told which of them are in sight: see [DocReport.Place.held]. */
+    data class Ribbons(val spots: List<String>) : DocOrder
+
     /** To the highlight [id]. */
     data class See(val id: String) : DocOrder
 

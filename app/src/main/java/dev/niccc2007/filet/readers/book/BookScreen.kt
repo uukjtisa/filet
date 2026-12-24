@@ -1,5 +1,6 @@
 package dev.niccc2007.filet.readers.book
 
+import kotlin.math.roundToInt
 import dev.niccc2007.filet.readers.marks.MarkHome
 import dev.niccc2007.filet.readers.marks.PageMark
 import dev.niccc2007.filet.readers.marks.SendMarks
@@ -170,7 +171,9 @@ fun BookScreen(vm: BrowserViewModel, node: VNode) {
     val place = state.place
     val page = place?.item ?: 0
     // A bookmark is on this page when its place is, however the pages are counted now.
-    val onPage: (PageMark) -> Boolean = { p -> place != null && if (fixed) p.item == place.item else p.spot == place.mark || BookPlace.pageAt(p.share, state.pages) == place.item }
+    val onPage: (PageMark) -> Boolean = { p -> place != null && if (fixed) p.item == place.item else p.spot == place.mark || p.spot in place.held }
+    pad.countedBy = look.counts
+    LaunchedEffect(state.shown, state.attempt, pad.ready, pad.book.pages) { if (state.shown && pad.ready && !fixed) state.ask(DocOrder.Ribbons(pad.book.pages.map { it.spot }.filter { it.isNotEmpty() })) }
     fun jump(to: DocOrder) {
         place?.let { back = BookPlace.Back(it.mark, it.item) }
         turner.finish()
@@ -343,7 +346,7 @@ fun BookScreen(vm: BrowserViewModel, node: VNode) {
                 onRibbon = {
                     val there = pad.book.pages.filter(onPage)
                     if (there.isNotEmpty()) there.forEach(pad::page)
-                    else pad.page(PageMark(place.item, if (fixed) "" else place.mark, place.label, place.whole))
+                    else pad.page(PageMark(place.item, if (fixed) "" else place.mark, place.label, if (fixed) place.whole else place.far, by = look.counts))
                 },
                 modifier = aside.align(Alignment.BottomCenter),
             )
@@ -372,7 +375,13 @@ fun BookScreen(vm: BrowserViewModel, node: VNode) {
     if (contents) {
         val list = state.contents
         val close = { contents = false }
-        fun named(share: Float, item: Int) = if (look.pages == BookLook.Pages.PRINT && state.book?.printed == true) "" else "Page ${(if (fixed) item else BookPlace.pageAt(share, state.pages)) + 1}"
+        fun named(share: Float, item: Int, by: String) = when {
+            fixed -> "Page ${item + 1}"
+            look.pages == BookLook.Pages.PRINT && state.book?.printed == true -> ""
+            // A sheet's number is known for what was marked on sheets like these. For the rest, how far in it is.
+            sheeted -> if (by == look.counts) "Page ${item + 1}" else "${(share * 100).roundToInt()}%"
+            else -> "Page ${BookPlace.pageAt(share, state.pages) + 1}"
+        }
         ContentsDialog(
             sub = if (list.size == 1) "1 chapter" else "${list.size} chapters",
             rows = list.map { ContentsRow(it.title, it.depth, "page ${BookPlace.pageAt(it.at, state.pages) + 1}") },
@@ -380,12 +389,16 @@ fun BookScreen(vm: BrowserViewModel, node: VNode) {
             onPick = { jump(DocOrder.ToMark(list[it].mark)) },
             onDismiss = close,
             more = listOfNotNull(
-                if (fixed) null else marksTab(vm, pad, close, where = { m -> listOf(m.label, named(m.share, m.item)).filter { it.isNotEmpty() }.joinToString(" · ") }) { jump(DocOrder.See(it.id)) },
-                pagesTab(pad, close, name = { named(it.share, it.item) }) { jump(if (it.spot.isEmpty()) DocOrder.ToShare((it.item + 0.02) / state.pages.coerceAtLeast(1)) else DocOrder.ToMark(it.spot)) },
+                if (fixed) null else marksTab(vm, pad, close, where = { m -> listOf(m.label, named(m.share, m.item, m.by)).filter { it.isNotEmpty() }.joinToString(" · ") }) { jump(DocOrder.See(it.id)) },
+                pagesTab(pad, close, name = { named(it.share, it.item, it.by) }) { jump(if (it.spot.isEmpty()) DocOrder.ToShare((it.item + 0.02) / state.pages.coerceAtLeast(1)) else DocOrder.ToMark(it.spot)) },
             ),
         )
     }
-    if (reading) ReadingSheet(kept, printed = state.book?.printed == true, onDismiss = { reading = false }) { prefs.setBookLook(it) }
+    if (reading) ReadingSheet(kept, printed = state.book?.printed == true, onDismiss = { reading = false }) {
+        // The page to go back to was numbered by the count that is left now.
+        if (it.pages != kept.pages) back = null
+        prefs.setBookLook(it)
+    }
     if (going) {
         val print = look.pages == BookLook.Pages.PRINT && state.book?.printed == true
         GoToDialog("page", if (print) MOST_PRINTED else state.pages, onGo = {

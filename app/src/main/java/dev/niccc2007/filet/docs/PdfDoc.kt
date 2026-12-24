@@ -584,6 +584,18 @@ object PdfPaging {
     /** Part of a page, as fractions of its width ([u0]..[u1]) and height ([v0]..[v1]). */
     data class Slice(val u0: Float, val v0: Float, val u1: Float, val v1: Float)
 
+    /** Whether a page is dark as it was made, by a few hundred of its dots: white letters on it are few, whatever they say. Pure. */
+    fun isDark(width: Int, height: Int, pixel: (Int, Int) -> Int): Boolean {
+        if (width < 1 || height < 1) return false
+        var dark = 0
+        val n = 20
+        for (i in 0 until n) for (j in 0 until n) {
+            val c = pixel(((i + .5f) * width / n).toInt(), ((j + .5f) * height / n).toInt())
+            if ((c shr 16 and 0xFF) * 299 + (c shr 8 and 0xFF) * 587 + (c and 0xFF) * 114 < 90_000) dark++
+        }
+        return dark > n * n / 2
+    }
+
     /**
      * Which part of a page box is on screen.
      *

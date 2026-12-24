@@ -1,5 +1,8 @@
 package dev.niccc2007.filet.readers.word
 
+import androidx.compose.runtime.CompositionLocalProvider
+import dev.niccc2007.filet.docs.LocalTextPlaces
+import dev.niccc2007.filet.docs.TextPlaces
 import dev.niccc2007.filet.handlers.SaveEditor
 import dev.niccc2007.filet.handlers.SaveWayRow
 import androidx.compose.runtime.produceState
@@ -144,6 +147,7 @@ private fun WordViews(vm: BrowserViewModel, node: VNode, changed: Boolean, onEdi
     AgainOn(state, paper to takenOff(state, pad))
     LaunchedEffect(Unit) { state.onTap = { _, _ -> pad.open = null } }
     val touched = remember { FloatArray(4) }
+    val places = remember { TextPlaces() }
     val found by produceState<DocMarks?>(null, doc) { value = doc?.let { withContext(Dispatchers.Default) { DocMarks(it) } } }
     SideEffect {
         pad.placeOf = found?.let { it::at }
@@ -296,10 +300,10 @@ private fun WordViews(vm: BrowserViewModel, node: VNode, changed: Boolean, onEdi
                         val dark = paper?.dark ?: (ground.luminance() < 0.3f)
                         val shown = pad.shown
                         val drawn = remember(current, found, shown, dark) { found?.with(shown, dark) ?: current }
-                        MarkedText(vm, pad, onMark = { words -> found?.marking(words, text.topBlock, shown) }, Modifier.fillMaxSize(), touched, onSelect = { picked = true }) {
-                            OnPaper(paper) {
+                        MarkedText(vm, pad, onMark = { words, at, inside -> found?.marking(words, text.topBlock, shown, at) { block, own, nth, from, until -> places.box(block, own, nth, from, until, inside) } }, Modifier.fillMaxSize(), touched, onSelect = { picked = true }) {
+                            CompositionLocalProvider(LocalTextPlaces provides places) { OnPaper(paper) {
                                 DocReader(drawn, key = node.path, place = place, page = text, onMark = { id -> pad.open = id to touched.copyOf() })
-                            }
+                            } }
                         }
                     } else if (noText) {
                         Text("The text could not be read. The pages can.", fontSize = 12.sp, color = colors.fg3, modifier = Modifier.align(Alignment.Center).padding(28.dp))

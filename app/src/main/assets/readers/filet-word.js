@@ -3,7 +3,7 @@
 import { DocxDocument, DocxScrollViewer, fontFiles } from './silurus/docx.mjs'
 import { office } from './filet-fonts.js'
 import { wearAll } from './filet-ink.js'
-import { around, letters, onPage, strip } from './filet-marks.js'
+import { around, lay, letters, onPage } from './filet-marks.js'
 import { at as doing, failed, page, prepare, say, sayContents, saySoon, stamp, warm, whole } from './filet-page.js'
 import { HOLD, moving, picked, STRAY, unpicked } from './filet-pick.js'
 import { chooser, inOrder } from './filet-runs.js'
@@ -93,7 +93,9 @@ page(async options => {
   const inked = () => { if (!now) return; for (const [i, t] of slots(now)) { const read = now.read.get(i)?.done; if (!read) continue; const old = t.wrapper.querySelector(':scope > .inks'), key = String(drawn_); if (old?.dataset.key === key) continue; old?.remove()
     // the file's own are in the engine's picture already
     const all = lying(i).filter(e => !e.m.file); if (!all.length) continue
-    const d = document.createElement('div'); d.className = 'inks'; d.dataset.key = key; for (const { m, lines } of all) lines.forEach((q, n) => d.append(strip(q, m, n === lines.length - 1))); t.wrapper.append(d) } }
+    lay(t.wrapper, t.canvas, all, key) } }
+  /** The pages in sight read for their highlights at once: at rest they are read anyway, but a long document isn't at rest while it is laid out. */
+  const seek = () => { if (marks.length) for (const [i] of slots(now)) if (!now.read.get(i)?.done) get(now, i).then(inked, () => {}) }
   const boxOf = (e, b) => [Math.min(...e.lines.map(q => q[0])) * b.width + b.left, Math.min(...e.lines.map(q => q[1])) * b.height + b.top, Math.max(...e.lines.map(q => q[2])) * b.width + b.left, Math.max(...e.lines.map(q => q[3])) * b.height + b.top]
   const tellMark = (m, [l, t, r, d]) => say('marked', { id: m.id, left: clamp(l / innerWidth, 0, 1), top: clamp(t / innerHeight, 0, 1), right: clamp(r / innerWidth, 0, 1), bottom: clamp(d / innerHeight, 0, 1) })
   const markAt = (x, y) => { const p = spot(x, y); if (!p) return false; const b = slots(now).find(e => e[0] === p.i)[2], e = lying(p.i).findLast(e => e.lines.some(q => p.x >= q[0] - .005 && p.x <= q[2] + .005 && p.y >= q[1] && p.y <= q[3])); if (e) tellMark(e.m, boxOf(e, b)); return !!e }
@@ -215,7 +217,7 @@ page(async options => {
     reach: (end, x, y, done) => { last = [end, x * innerWidth, y * innerHeight]; const p = spot(last[1], last[2]); if (p) pick.reach(end, p.x, p.y, done, p.i); if (done) { last = null; cancelAnimationFrame(creep); creep = 0 } else if (!creep) creep = requestAnimationFrame(crawl) },
     all: () => { const p = spot(innerWidth / 2, innerHeight / 2); if (p) return pick.all(p.i) }, unpick: () => pick.drop(), taken: pick.taken,
     /** The highlights there are, in place of the ones before. */
-    marks: list => { marks = list; drawn_++; inked() },
+    marks: list => { marks = list; drawn_++; inked(); seek() },
     /** What is selected, as a highlight is kept, with the ones it lies on. */
     marking: () => { const e = pick.ends; if (!e) return null; const [a, b] = e, x = now.read.get(a[0])?.done, y = now.read.get(b[0])?.done; if (!x || !y) return null
       const p = body(x), q = body(y), from = inText(p, a.slice(1)), to = inText(q, b.slice(1)), over = []

@@ -2,7 +2,7 @@
 import { fontFiles, PptxPresentation } from './silurus/pptx.mjs'
 import { office } from './filet-fonts.js'
 import { wearAll } from './filet-ink.js'
-import { around, letters, onPage, strip as line } from './filet-marks.js'
+import { around, lay, letters, onPage } from './filet-marks.js'
 import { failed, page, prepare, say, sayContents, saySoon, stamp, whole } from './filet-page.js'
 import { HOLD, MOST as LETTERS, moving, picked, STRAY, unpicked, wordAt } from './filet-pick.js'
 
@@ -64,7 +64,7 @@ page(async options => {
   const laid = new Map(), lying = async k => { const was = laid.get(k); if (was?.marks === marks) return was.all; const o = await said(k), all = []
     for (const m of marks) { if (m.item !== k) continue; const q = onPage(o.l, m); if (!q) continue; const lines = []; o.r.forEach((r, n) => { const a = Math.max(0, q[0] - o.at[n]), b = Math.min(r.text.length, q[1] - o.at[n]); if (b > a) { const e = spot(r, a, b - a); lines.push([e[0] / 100, e[1] / 100, (e[0] + e[2]) / 100, (e[1] + e[3]) / 100]) } }); all.push({ m, q, lines }) }
     laid.set(k, { marks, all }); return all }
-  const inked = async el => { const all = marks.length ? await lying(el.k) : []; el.querySelector('.inks')?.remove(); const own = all.filter(e => !e.m.file); if (!own.length) return; const d = document.createElement('div'); d.className = 'inks'; for (const { m, lines } of own) lines.forEach((q, n) => d.append(line(q, m, n === lines.length - 1))); el.append(d) }
+  const inked = async el => { const all = marks.length ? await lying(el.k) : []; lay(el, el.querySelector('canvas'), all.filter(e => !e.m.file)) }
   const markAt = (px, py) => { const [a, b] = onSlide(px, py).map(v => v / 100), e = laid.get(i)?.marks === marks && laid.get(i).all.findLast(e => e.lines.some(q => a >= q[0] - .005 && a <= q[2] + .005 && b >= q[1] - .005 && b <= q[3] + .005)); if (!e) return false
     const f = onStage(Math.min(...e.lines.map(q => q[0])) * 100, Math.min(...e.lines.map(q => q[1])) * 100), t = onStage(Math.max(...e.lines.map(q => q[2])) * 100, Math.max(...e.lines.map(q => q[3])) * 100), W = stage.clientWidth, H = deck.clientHeight
     say('marked', { id: e.m.id, left: clamp(f[0] / W, 0, 1), top: clamp(f[1] / H, 0, 1), right: clamp(t[0] / W, 0, 1), bottom: clamp(t[1] / H, 0, 1) }); return true }

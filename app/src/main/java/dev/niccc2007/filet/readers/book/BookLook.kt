@@ -23,6 +23,9 @@ data class BookLook(
     /** What a page number counts. [TEXT]: a stretch of letters, whatever a turn shows. [FIXED]: sheets of one size, so a page is always the same words. [PRINT]: the printed book's own. */
     enum class Pages(val label: String, val tag: String) { TEXT("Follow the text", "text"), FIXED("Fixed", "fixed"), PRINT("Printed book", "print") }
 
+    /** What a sheet's number depends on: all of this but the size of the letters and the colours. Empty where pages are no sheets. */
+    val counts: String get() = if (pages == Pages.FIXED) listOf(font, lines, margins, edges, even).joinToString(" ") else ""
+
     enum class Font(val label: String, val tag: String) { OWN("Book's own", "own"), SERIF("Serif", "serif"), SANS("Sans", "sans") }
 
     enum class Lines(val label: String, val height: Double) { CLOSE("Close", 1.32), NORMAL("Normal", 1.5), OPEN("Open", 1.72) }

@@ -312,6 +312,7 @@ fun DocReader(
                     LocalDocEnv provides env,
                     LocalDocMemory provides state.memory,
                     LocalBlockMemory provides state.memory.block(i),
+                    LocalBlockIndex provides i,
                 ) {
                     val wide = block is Block.Table || block is Block.Code || frame != DocLayout.Frame.NONE
                     Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.TopCenter) {

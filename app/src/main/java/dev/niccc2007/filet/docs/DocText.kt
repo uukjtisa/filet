@@ -1,5 +1,11 @@
 package dev.niccc2007.filet.docs
 
+import androidx.compose.ui.layout.LayoutCoordinates
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -77,6 +83,46 @@ internal class DocEnv(
 
 internal val LocalDocEnv = compositionLocalOf<DocEnv?> { null }
 
+/** Which block of the document is being drawn, for [TextPlaces]. */
+internal val LocalBlockIndex = compositionLocalOf { -1 }
+internal val LocalTextPlaces = compositionLocalOf<TextPlaces?> { null }
+
+/**
+ * Where the text on the screen lies, block by block. A selection tells its words and the box round them, and
+ * not which of several like words they are; with this the box says it.
+ */
+internal class TextPlaces {
+    class Placed(val block: Int) {
+        var text = ""
+        var layout: TextLayoutResult? = null
+        var at: LayoutCoordinates? = null
+    }
+
+    val all = LinkedHashSet<Placed>()
+
+    /** The box of letters [from] until [until] of [text] in [block], within [inside]. [nth] of the texts there that read the same, in reading order. */
+    fun box(block: Int, text: String, nth: Int, from: Int, until: Int, inside: LayoutCoordinates): Rect? {
+        val same = all.filter { it.block == block && it.text == text && it.layout != null && it.at?.isAttached == true }
+            .map { it to inside.localPositionOf(it.at!!, Offset.Zero) }.sortedWith(compareBy({ it.second.y }, { it.second.x }))
+        val (one, _) = same.getOrNull(nth) ?: return null
+        val layout = one.layout!!
+        if (until > layout.layoutInput.text.length || from >= until) return null
+        val b = layout.getPathForRange(from, until).getBounds()
+        return Rect(inside.localPositionOf(one.at!!, b.topLeft), inside.localPositionOf(one.at!!, b.bottomRight))
+    }
+}
+
+/** Keeps this text's place in [LocalTextPlaces] while it is drawn, or nothing where nobody asks for it. */
+@Composable
+private fun rememberPlaced(text: String): TextPlaces.Placed? {
+    val places = LocalTextPlaces.current ?: return null
+    val block = LocalBlockIndex.current
+    val mine = remember(places, block) { TextPlaces.Placed(block) }
+    SideEffect { mine.text = text }
+    DisposableEffect(mine) { places.all += mine; onDispose { places.all -= mine } }
+    return mine
+}
+
 private val LINK = Color(0xFF6AA9FF)
 
 /** How a run of document text is styled, apart from its marks. */
@@ -116,6 +162,7 @@ internal fun RichText(
     val codeGround = colors.sunken
     val built = remember(text, spans, pictures, ground, env?.onLink) { annotateRich(text, spans, pictures, ground, env?.onLink) }
     var layout by remember { mutableStateOf<TextLayoutResult?>(null) }
+    val placed = rememberPlaced(text)
     val density = LocalDensity.current
     val chips = Modifier.codeChips(
         layout = { layout },
@@ -134,8 +181,8 @@ internal fun RichText(
             fontStyle = if (italic) FontStyle.Italic else null,
             color = color,
             textAlign = textAlignOf(align),
-            onTextLayout = { layout = it },
-            modifier = modifier.then(chips),
+            onTextLayout = { layout = it; placed?.layout = it },
+            modifier = modifier.then(chips).placedBy(placed),
         )
         return
     }
@@ -182,15 +229,17 @@ internal fun RichText(
             color = color,
             textAlign = textAlignOf(align),
             inlineContent = inline,
-            onTextLayout = { layout = it },
+            onTextLayout = { layout = it; placed?.layout = it },
             // Bug identified here: the text sat in the box at its own width, so a line holding only
             // a picture was exactly as wide as the picture and a centred one had nothing to be
             // centred in - the logo of a README drew at the left edge. The run without pictures
             // above takes the caller's width; this one has to fill the box to do the same.
-            modifier = (if (align == Align.START) Modifier else Modifier.fillMaxWidth()).then(chips),
+            modifier = (if (align == Align.START) Modifier else Modifier.fillMaxWidth()).then(chips).placedBy(placed),
         )
     }
 }
+
+private fun Modifier.placedBy(one: TextPlaces.Placed?): Modifier = if (one == null) this else onGloballyPositioned { one.at = it }
 
 /** The size a picture's placeholder is drawn at right now. */
 private fun placeholder(p: Picture, slot: PictureSlot, room: Dp, font: Dp, env: DocEnv, measure: (String) -> Dp): DpSize {
@@ -267,7 +316,8 @@ internal fun annotateRich(text: String, spans: List<Span>, pictures: List<Pictur
                     LinkAnnotation.Clickable(
                         tag = span.href,
                         // A highlight is felt for like a link and looks like none.
-                        styles = if (span.href.startsWith(dev.niccc2007.filet.readers.marks.DocMarks.LINK)) null else TextLinkStyles(SpanStyle(color = LINK, textDecoration = TextDecoration.Underline)),
+                        // Told so in as many words: with no styles at all the text gives it the ones of a link.
+                        styles = if (span.href.startsWith(dev.niccc2007.filet.readers.marks.DocMarks.LINK)) TextLinkStyles(SpanStyle()) else TextLinkStyles(SpanStyle(color = LINK, textDecoration = TextDecoration.Underline)),
                         linkInteractionListener = { onLink(span.href) },
                     ),
                     span.from,

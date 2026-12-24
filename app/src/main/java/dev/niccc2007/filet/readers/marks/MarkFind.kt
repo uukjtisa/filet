@@ -66,6 +66,19 @@ object MarkFind {
         return letters.plain.substring((a - CONTEXT).coerceAtLeast(0), a) to letters.plain.substring(b, (b + CONTEXT).coerceAtMost(letters.plain.length))
     }
 
+    /** Every place [words] stand in [letters]. */
+    fun all(letters: Letters, words: String, most: Int): List<IntRange> {
+        val want = plain(words)
+        if (want.isEmpty()) return emptyList()
+        val out = ArrayList<IntRange>()
+        var at = letters.plain.indexOf(want)
+        while (at >= 0 && out.size < most) {
+            out += letters.range(at, at + want.length)
+            at = letters.plain.indexOf(want, at + 1)
+        }
+        return out
+    }
+
     /** Where [m] is in [letters], or null when its words aren't there any more. */
     fun find(letters: Letters, m: Mark): IntRange? {
         val want = plain(m.words)

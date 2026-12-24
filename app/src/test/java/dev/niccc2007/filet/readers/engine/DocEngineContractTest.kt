@@ -85,7 +85,7 @@ class DocEngineContractTest {
             slides to search + pick + listOf(DocOrder.To(3), DocOrder.Full(true), DocOrder.Over(false)) + marks,
             sheet to search + pick + listOf(DocOrder.Tab(1), DocOrder.Size(1.2f, true), DocOrder.Columns(.1f), DocOrder.Rows(-.1f), DocOrder.AsExcel(true), DocOrder.Visit(0, 1, 2, ""), DocOrder.Clear, DocOrder.Under(132)),
             pdf to search + pick + DocOrder.Pictures(0),
-            book to search + pick + listOf(DocOrder.Onward(1), DocOrder.ToShare(.5), DocOrder.ToMark("m"), DocOrder.Turn(1, 1), DocOrder.Dress(dress), DocOrder.Tap(.5f, .5f), DocOrder.Peek(.5), DocOrder.Zoom(2f, 0f, 0f), DocOrder.Sheet(4), DocOrder.Paper("57")) + marks,
+            book to search + pick + listOf(DocOrder.Onward(1), DocOrder.ToShare(.5), DocOrder.ToMark("m"), DocOrder.Turn(1, 1), DocOrder.Dress(dress), DocOrder.Tap(.5f, .5f), DocOrder.Peek(.5), DocOrder.Zoom(2f, 0f, 0f), DocOrder.Sheet(4), DocOrder.Paper("57"), DocOrder.Ribbons(listOf("epubcfi(/6/4)"))) + marks,
         )
         for ((start, asked) in orders) {
             rig.open(start) { }

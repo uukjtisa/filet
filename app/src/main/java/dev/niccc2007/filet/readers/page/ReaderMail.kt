@@ -21,6 +21,7 @@ object ReaderMail {
     const val MOST_ENTRIES = 2_000
     private const val HOUR_MS = 3_600_000
     private const val LABEL = 200
+    private const val MOST_HELD = 20
     private const val MARK = 2_000
     private const val TEXT = 4_000
 
@@ -35,6 +36,7 @@ object ReaderMail {
             "place" -> DocReport.Place(
                 o.int("item", 0, MOST_PAGES * 2), o.share("within"), o.int("part", 0, 10_000), o.int("column", 0, 20_000),
                 o.share("whole"), o.words("label", LABEL), o.exact("mark", MARK), o.flag("top"), o.flag("end"), o.words("sheet", 20),
+                far = o.share("far"), held = o.exacts("held", MOST_HELD),
             )
             "marked" -> DocReport.Marked(o.exact("id", 80), o.share("left"), o.share("top"), o.share("right"), o.share("bottom")).takeIf { it.id.isNotEmpty() }
             "sheets" -> DocReport.Sheets(o.exact("counts", 40_000)).takeIf { SHEETS.matches(it.counts) }
@@ -148,6 +150,12 @@ object ReaderMail {
         val d = (opt(name) as? Number)?.toDouble() ?: throw Bad()
         if (d.isNaN() || d < 0.0 || d > 1.0) throw Bad()
         return d.toFloat()
+    }
+
+    private fun JSONObject.exacts(name: String, most: Int): List<String> {
+        val a = opt(name) ?: return emptyList()
+        if (a !is JSONArray || a.length() > most) throw Bad()
+        return (0 until a.length()).map { i -> (a.opt(i) as? String)?.takeIf { it.length <= MARK } ?: throw Bad() }
     }
 
     private fun JSONObject.flag(name: String): Boolean = if (!has(name)) false else opt(name) as? Boolean ?: throw Bad()

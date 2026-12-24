@@ -6,6 +6,7 @@ import { failed, page, say, sayContents, saySoon, stamp } from './filet-page.js'
 import { far } from './filet-far.js'
 import { MOST, moving, picked, unpicked, wordAt } from './filet-pick.js'
 import { around, letters } from './filet-marks.js'
+import { collapse, compare } from './foliate/epubcfi.js'
 
 const $ = q => document.querySelector(q), clamp = (v, a, b) => Math.max(a, Math.min(b, v)), frame = () => new Promise(requestAnimationFrame), wait = ms => new Promise(r => setTimeout(r, ms))
 const FACES = { serif: 'Georgia, "Noto Serif", serif', sans: 'Roboto, "Segoe UI", sans-serif' }, HITS = 999
@@ -61,12 +62,12 @@ page(async options => {
   const count_ = list => { sheets = list; before_ = [0]; for (const n of list ?? []) before_.push(before_.at(-1) + n); total = list ? Math.max(1, before_.at(-1)) : pages }
   /** How far in a place is: as shares of the letters, or of the sheets once those are counted. */
   const whole = (i, f) => counted() ? (before_[i] + clamp(Math.floor((f || 0) * sheets[i] + 1e-4), 0, Math.max(0, sheets[i] - 1)) + .5) / total : share(i, f || 0)
-  const pageOf = q => counted() ? clamp(Math.floor(q * total) + 1, 1, total) : clamp(Math.floor(q * (fixed ? pages : all / PAGE) + 1e-6) + 1, 1, pages)
+  const pageOf = q => counted() ? clamp(Math.floor(q * total) + 1, 1, total) : clamp(Math.floor(q * pages + 1e-6) + 1, 1, pages)
   const printed = now => prints && L.pages === 'print' ? word(now?.pageItem?.label) : ''
   /** What the count goes by: anything but the size of the letters, which the sheets don't have. */
   const cast = () => [L.font, L.line, L.margin, L.even, L.edges, fit].join(' ')
   let casting = 0; const counting = async () => {
-    const mine = ++casting, key = cast(); if (!sheeted()) return count_(null); const kept = options.sheets?.split('|').find(t => t.startsWith(key + ':'))?.slice(key.length + 1).split(',').map(Number)
+    const mine = ++casting, key = cast(); if (!sheeted()) { const had = !!sheets; count_(null); return had ? again() : undefined } const kept = options.sheets?.split('|').find(t => t.startsWith(key + ':'))?.slice(key.length + 1).split(',').map(Number)
     if (kept?.length === parts.length && kept.every(n => n >= 0)) { count_(kept); return again() } count_(null)
     // in a copy of its own, out of sight, so that the page being read isn't touched
     const twin = await makeBook(file), q = document.createElement('foliate-paginator'), at = document.createElement('div'), out = []; at.style.cssText = `position:absolute;visibility:hidden;pointer-events:none;left:0;top:0;width:${leaf.clientWidth}px;height:${leaf.clientHeight}px`; q.style.cssText = 'position:absolute;inset:0;display:block'; at.append(q); root.append(at)
@@ -118,7 +119,9 @@ page(async options => {
   // or was fitted again, while zoomed was laid out that much larger for good, and pinching out couldn't undo it. So it is
   // fitted once more, before anything is drawn, with the zoom taken off.
   const fitted = () => { if (!fixed) return; leaf.style.transform = ''; r.setAttribute('zoom', 'fit-page'); larger() }
-  const tell = () => { const q = whole(spot.index, spot.fraction), now = view.lastLocation; saySoon('place', { item: pageOf(q) - 1, within: clamp(spot.fraction || 0, 0, 1), whole: clamp(q, 0, 1), column: fixed || L.turning === 'scroll' ? 0 : clamp(ahead(now), 0, 20000), part: Math.min(spot.index, 10000), label: chapterOf(now).slice(0, 190), mark: (now?.cfi ?? '').slice(0, 1990), sheet: printed(now).slice(0, 20), top: fixed ? spot.index === 0 : !!r.atStart, end: fixed ? spot.index >= book.sections.length - 1 : !!r.atEnd }, 60) }
+  /** The bookmarks on the page in sight. A bookmark is a place in the text, so it is on whichever page has that place now. */
+  let ribbons = []; const held = now => { if (!now?.cfi || fixed) return []; const a = collapse(now.cfi), b = collapse(now.cfi, true); return ribbons.filter(c => { try { const p = collapse(c); return compare(p, a) >= 0 && (compare(p, b) < 0 || compare(p, a) === 0) } catch { return false } }).slice(0, 20) }
+  const tell = () => { const q = whole(spot.index, spot.fraction), now = view.lastLocation; saySoon('place', { far: clamp(share(spot.index, spot.fraction || 0), 0, 1), held: held(now), item: pageOf(q) - 1, within: clamp(spot.fraction || 0, 0, 1), whole: clamp(q, 0, 1), column: fixed || L.turning === 'scroll' ? 0 : clamp(ahead(now), 0, 20000), part: Math.min(spot.index, 10000), label: chapterOf(now).slice(0, 190), mark: (now?.cfi ?? '').slice(0, 1990), sheet: printed(now).slice(0, 20), top: fixed ? spot.index === 0 : !!r.atStart, end: fixed ? spot.index >= book.sections.length - 1 : !!r.atEnd }, 60) }
   r.addEventListener('relocate', e => { fitted(); spot = { index: e.detail.index, fraction: e.detail.fraction ?? 0, size: e.detail.size ?? 1 }; if (sel) setTimeout(() => shut || showPick(), 30); if (e.detail.reason === 'page' || e.detail.reason === 'scroll') stay = null; setTimeout(() => { if (shut) return; fetchAhead(); if (quiet) return; dress(); tell() }) })
 
   let dressing = null, told = false; const tellBook = () => { told = true; say('book', { language: String([book.metadata?.language].flat()[0] ?? '').slice(0, 35).replace(/[^\w-]/g, ''), title: title.slice(0, 190), by: people(book.metadata?.author).slice(0, 190), fixed, backwards: rtl, single: upright || sheeted(), printed: !!prints }) }
@@ -263,9 +266,10 @@ page(async options => {
     /** The page after or before, for an end held at the edge, and never out of the chapter. */
     onward: way => inLine(async () => { if (!sel || fixed || (way > 0 ? r.pages - 2 - r.page : r.page - 1) < 1) return; await (way > 0 ? view.next() : view.prev()); dress(); showPick() }),
     marks: all => inLine(() => setMarks(all)),
+    ribbons: list => { ribbons = list; tell() },
     marking: () => { if (!sel) return null; const q = spanOf(), doc = sel.c.doc, over = []; for (const m of marks) { if (sectionOf(m) !== sel.c.index) continue; try { const o = view.resolveCFI(m.spot).anchor(doc); if (o && q.compareBoundaryPoints(1, o) > 0 && q.compareBoundaryPoints(3, o) < 0) over.push(m.id) } catch { /* its words went */ } }
       const s = doc.body?.textContent ?? '', lead = doc.createRange(); lead.setStart(doc.body, 0); lead.setEnd(q.startContainer, q.startOffset); const at = lead.toString().length, l = letters(s)
-      return { words: plainOf(q), before: around(l, at, at)[0], after: around(l, at + q.toString().length, at + q.toString().length)[1], item: pageOf(whole(spot.index, spot.fraction)) - 1, share: whole(spot.index, spot.fraction), spot: view.getCFI(sel.c.index, q).slice(0, 1990), label: chapterOf(view.lastLocation).slice(0, 190), over } },
+      return { words: plainOf(q), before: around(l, at, at)[0], after: around(l, at + q.toString().length, at + q.toString().length)[1], item: pageOf(whole(spot.index, spot.fraction)) - 1, share: clamp(share(spot.index, spot.fraction || 0), 0, 1), spot: view.getCFI(sel.c.index, q).slice(0, 1990), label: chapterOf(view.lastLocation).slice(0, 190), over } },
     see: id => { const m = marks.find(m => m.id === id); if (m) return inLine(() => go(m.spot)) },
     /** To a sheet, from 0, or to the number a printed page had. */
     sheet: n => inLine(() => counted() ? go((clamp(n, 0, total - 1) + .5) / total) : go((n + .02) / pages)),

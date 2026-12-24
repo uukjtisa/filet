@@ -24,6 +24,10 @@ sealed interface DocReport {
         val label: String, val mark: String, val top: Boolean, val end: Boolean,
         /** The number this page has in the printed book, where pages are called by that. */
         val sheet: String = "",
+        /** How far into a book's text it is, however its pages are counted. [whole] goes by the count. */
+        val far: Float = 0f,
+        /** The bookmarks on this page, by their own places. */
+        val held: List<String> = emptyList(),
     ) : DocReport
 
     /** A tap on the highlight [id], and the box round what is in sight of it. In shares of the page. */

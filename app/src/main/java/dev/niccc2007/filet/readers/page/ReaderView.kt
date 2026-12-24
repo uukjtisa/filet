@@ -245,6 +245,9 @@ fun ReaderView(state: ReaderState, draw: DocEngines.Draw, ground: Color, modifie
             // it's been quiet for a while. suspicious
             if (!state.shown && state.failed == null) FiletLog.w("reader", "${QUIET_MS / 1000} s on, nothing is on the screen yet")
         }
+        // Bug identified here: started again, the new page was already in [ReaderState.page] when the old one was let go
+        // of, and the new one was closed in its place. Nothing came after that. Each lets go of its own.
+        val own = remember { arrayOfNulls<DocPage>(1) }
         AndroidView(
             modifier = modifier,
             factory = { ctx ->
@@ -257,6 +260,7 @@ fun ReaderView(state: ReaderState, draw: DocEngines.Draw, ground: Color, modifie
                         if (owner.lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)) state.lost() else state.asleep = true
                     }
                 }.onSuccess { page ->
+                    own[0] = page
                     state.page = page
                     page.view.setBackgroundColor(ground.toArgb())
                     frame.addView(page.view, ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
@@ -268,8 +272,8 @@ fun ReaderView(state: ReaderState, draw: DocEngines.Draw, ground: Color, modifie
                 frame
             },
             onRelease = {
-                state.page?.close()
-                state.page = null
+                own[0]?.close()
+                if (state.page === own[0]) state.page = null
                 // Whoever closes a document often opens the next one. Not while this one is only starting over.
                 if (owner.lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)) DocEngines.expect(context.applicationContext, draw)
             },

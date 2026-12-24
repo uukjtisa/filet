@@ -1,5 +1,6 @@
 package dev.niccc2007.filet.readers.marks
 
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ColorMatrixColorFilter
 import dev.niccc2007.filet.docs.Block
@@ -51,6 +52,52 @@ class MarkViewsTest {
         assertNull(DocMarks(doc).marking("not in it", 0, emptyList()))
         val kept = MarkBook.read(MarkBook(mine = listOf(Mark("a", m.words, item = m.item))).write())
         assertEquals("and none is made up when it is read back", -1, kept.mine.single().item)
+    }
+
+    @Test fun `of several like words the one that was selected is highlighted`() {
+        // "the" three times in one paragraph, and the same paragraph twice: only where it lies says which.
+        val para = "the bed by the wall and the path"
+        val d = DocMarks(Doc(listOf(Block.Para(para), Block.Para(para), Block.Table(listOf(listOf("the", "the"), listOf("the", "x"))))))
+        // Ten to a letter, a paragraph to a line; the table's cells side by side below.
+        val where = DocMarks.Where { block, text, nth, from, until ->
+            if (block < 2) Rect(from * 10f, block * 20f, until * 10f, block * 20f + 20f)
+            else Rect(nth % 2 * 100f, 100f + nth / 2 * 20f, nth % 2 * 100f + until * 10f, 120f + nth / 2 * 20f).takeIf { text == "the" }
+        }
+        fun at(l: Float, t: Float) = d.marking("the", near = 0, marks = emptyList(), at = Rect(l, t, l + 30f, t + 20f), where = where)!!
+        assertEquals("thebedby" to "wallandthepaththebedbythewallandthepaththethethe", at(110f, 0f).let { it.before to it.after })
+        assertEquals("the third of the second paragraph", "thebedbythewallandthepaththebedbythewalland", at(240f, 20f).before)
+        assertEquals("the table's third cell", "x", at(0f, 120f).after)
+        // Nothing on the screen to go by: the first one from the block at the top.
+        assertEquals("", d.marking("the", 0, emptyList(), at = Rect(0f, 0f, 1f, 1f)) { _, _, _, _, _ -> null }!!.before)
+    }
+
+    @Test fun `a selection over two paragraphs is found by both its ends`() {
+        val d = DocMarks(doc)
+        val m = d.marking("plan\nWater", 0, emptyList(), at = Rect(0f, 0f, 200f, 40f)) { block, _, _, from, until -> Rect(from * 10f, block * 20f, until * 10f, block * 20f + 20f) }!!
+        assertEquals("Thegarden", m.before)
+    }
+
+    @Test fun `a page dark as it was made is told from a light one, and from one with a dark picture`() {
+        fun page(c: (Int, Int) -> Int) = dev.niccc2007.filet.docs.PdfPaging.isDark(200, 300, c)
+        val black = 0xFF101010.toInt()
+        val white = -1
+        assertTrue(page { _, _ -> black })
+        assertTrue("with white lines on it", page { _, y -> if (y % 20 < 5) white else black })
+        assertTrue(!page { _, _ -> white })
+        assertTrue(!page { _, y -> if (y < 120) black else white })
+        assertTrue(!dev.niccc2007.filet.docs.PdfPaging.isDark(0, 0) { _, _ -> black })
+    }
+
+    @Test fun `what counted a page's number is kept with it`() {
+        val look = BookLook(pages = BookLook.Pages.FIXED)
+        val b = MarkBook(pages = listOf(PageMark(4, "epubcfi(/6/4)", "One", .5f, 1L, look.counts)))
+        assertEquals(b, MarkBook.read(b.write()))
+        assertEquals("another size of letters is the same sheet", look.counts, look.copy(size = look.size + 10).counts)
+        assertTrue(look.counts != look.copy(font = BookLook.Font.entries.last()).counts)
+        assertEquals("", BookLook().counts)
+        val place = ReaderMail.read("""{"is":"place","item":3,"within":0.1,"part":1,"column":2,"whole":0.5,"far":0.25,"held":["epubcfi(/6/4)"],"label":"","mark":"","top":false,"end":false,"sheet":""}""") as dev.niccc2007.filet.readers.engine.DocReport.Place
+        assertEquals(.25f to listOf("epubcfi(/6/4)"), place.far to place.held)
+        assertNull(ReaderMail.read("""{"is":"place","item":3,"within":0.1,"part":1,"column":2,"whole":0.5,"held":"x"}"""))
     }
 
     @Test fun `highlights are told in the order they are read, whichever view they were made in`() {

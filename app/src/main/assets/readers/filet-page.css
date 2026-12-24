@@ -81,6 +81,6 @@ html, body { margin: 0; height: 100%; overflow: hidden; background: var(--ground
 
 /* Highlights: a light colour lets black letters through, and on a dark page a deep one lets light letters through. */
 .inks { position: absolute; inset: 0; pointer-events: none; mix-blend-mode: multiply }
-.dark .inks { mix-blend-mode: screen }
+.inks.deep { mix-blend-mode: screen }
 .inks em { position: absolute }
 .inks .said::after { content: ''; position: absolute; right: -4px; top: -3px; width: 4px; height: 4px; border-radius: 2px; background: var(--dot) }

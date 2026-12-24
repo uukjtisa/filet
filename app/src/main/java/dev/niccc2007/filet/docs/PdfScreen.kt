@@ -473,6 +473,8 @@ private fun PdfPages(
     val baseW = (viewport.width - 2 * sidePx).toInt()
     val bases = remember(doc) { mutableStateOf<Map<Int, Bitmap>>(emptyMap()) }
     val slices = remember(doc) { mutableStateOf<Map<Int, SliceBitmap>>(emptyMap()) }
+    /** The pages that are dark as they were made: a deck saved as a PDF has them. Those stay as they are on dark paper. */
+    val nights = remember(doc) { androidx.compose.runtime.mutableStateMapOf<Int, Boolean>() }
     val budget = remember { PdfPaging.budget(Runtime.getRuntime().maxMemory()) }
     val scope = rememberCoroutineScope()
     var jumping by remember(doc) { mutableStateOf(false) }
@@ -502,6 +504,7 @@ private fun PdfPages(
             for (i in plan) {
                 if (bases.value.containsKey(i)) continue
                 val bitmap = withContext(Dispatchers.Default) { doc.render(i, baseW) } ?: continue
+                nights[i] = withContext(Dispatchers.Default) { PdfPaging.isDark(bitmap.width, bitmap.height, bitmap::getPixel) }
                 if (!drawn[0]) { drawn[0] = true; clock.at("first page", doc.pages) }
                 bases.value = bases.value + (i to bitmap)
             }
@@ -755,13 +758,15 @@ private fun PdfPages(
                         .background(paper?.ground ?: colors.sunken),
                     contentAlignment = Alignment.Center,
                 ) {
-                    val pictures = if (paper?.dark == true) words.state.pictures[index].orEmpty() else emptyList()
+                    val night = nights[index] == true
+                    val worn = filter.takeUnless { night && paper?.dark == true }
+                    val pictures = if (paper?.dark == true && !night) words.state.pictures[index].orEmpty() else emptyList()
                     if (bitmap != null) {
                         Image(
                             bitmap = bitmap.asImageBitmap(),
                             contentDescription = "Page ${index + 1}",
                             contentScale = ContentScale.FillBounds,
-                            colorFilter = filter,
+                            colorFilter = worn,
                             modifier = Modifier.fillMaxSize().asTheyAre(bitmap.asImageBitmap(), pictures),
                         )
                     } else {
@@ -774,7 +779,7 @@ private fun PdfPages(
                             bitmap = slice.bitmap.asImageBitmap(),
                             contentDescription = null,
                             contentScale = ContentScale.FillBounds,
-                            colorFilter = filter,
+                            colorFilter = worn,
                             modifier = Modifier.cutOut(pictures).layout { measurable, constraints ->
                                 // Placed by the fractions it was cut at, so it stays on the
                                 // right part of the page however the list has moved since.
@@ -792,7 +797,7 @@ private fun PdfPages(
                     }
                     val here = lines.filter { (_, b) -> b.any { it.page == index } }
                     if (here.isNotEmpty()) Canvas(Modifier.fillMaxSize()) {
-                        val dark = paper?.dark == true
+                        val dark = night || paper?.dark == true
                         for ((m, all) in here) {
                             val ink = dev.niccc2007.filet.readers.marks.MarkInk.of(m.hue, m.under, dark)
                             for (b in all) if (b.page == index) {
