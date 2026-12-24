@@ -51,6 +51,8 @@ const ALLOWED = [
   // The pictures the book engine draws as a comic's pages: a capability of that engine, copied
   // from its own list. Everything else in the archive is passed over.
   "app/src/main/java/dev/niccc2007/filet/readers/book/comic/ComicPages.kt",
+  // Which files chapters can be written into: a capability of that writer, not what the types are.
+  "app/src/main/java/dev/niccc2007/filet/metadata/chapters/ChapterWriter.kt",
   // Which rows Settings > Default openers shows first: a choice of display, not a type
   // declaration. MimeTableTest holds every row to the table's kind for its heading.
   "app/src/main/java/dev/niccc2007/filet/handlers/DefaultOpeners.kt",

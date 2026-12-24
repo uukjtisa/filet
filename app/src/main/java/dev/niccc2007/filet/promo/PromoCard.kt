@@ -49,7 +49,6 @@ import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -100,6 +99,7 @@ import androidx.compose.ui.window.DialogWindowProvider
 import dev.niccc2007.filet.R
 import dev.niccc2007.filet.ui.reduceMotion
 import dev.niccc2007.filet.ui.theme.FrauncesFamily
+import dev.niccc2007.filet.ui.scrollDown
 import kotlinx.coroutines.launch
 
 /** What one page wears: its product's own colours, never the app's theme. */
@@ -317,7 +317,7 @@ private fun PromoPage(
             PromoArt(product, look, artHigh, off, clock, still, onClose)
             val scroll = rememberScrollState()
             // Only where it does not fit, else it would keep the finger that sends the card away.
-            Column(Modifier.verticalScroll(scroll, enabled = scroll.maxValue > 0).padding(start = 18.dp, end = 18.dp, top = 9.dp, bottom = 12.dp)) {
+            Column(Modifier.scrollDown(scroll, enabled = scroll.maxValue > 0).padding(start = 18.dp, end = 18.dp, top = 9.dp, bottom = 12.dp)) {
                 Text(
                     product.where,
                     fontSize = 11.5.sp,

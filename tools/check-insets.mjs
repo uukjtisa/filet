@@ -83,6 +83,7 @@ export const KNOWN = {
   "browser/ExtractSheet.kt": [{ n: 1, kind: "host", why: "a card inside a pane like PickDock (it has no caller today)" }],
   "browser/PickDock.kt": [{ n: 1, kind: "host", why: "the pick card, inside a pane: the browser's strip is under it" }],
   "browser/PaneView.kt": [{ n: 1, kind: "host", why: "Disk map's basket bar, floating at the foot of the map inside a pane: the browser's strip is under it" }],
+  "promo/PromoCard.kt": [{ n: 2, kind: "inner", why: "the Don't show menu and the product's name, both on the card itself, which stands clear of the bars" }],
   "browser/RowViews.kt": [
     { n: 1, kind: "inner", why: "the select mark on a row's icon" },
     { n: 2, kind: "inner", why: "a link file's arrow, on the corner of a row's icon and a tile's" },
