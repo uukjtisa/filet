@@ -45,13 +45,15 @@ object FiletHello {
      * [shares] are the shares live on this port, each with whether it is writable this session;
      * see `WebDavServer.LiveShare.writable`, which can differ from the stored setting.
      */
-    fun json(me: Identity, port: Int, shares: List<Pair<DavShare, Boolean>>): String =
+    fun json(me: Identity, port: Int, shares: List<Pair<DavShare, Boolean>>, hive: Boolean = false): String =
         JSONObject().apply {
             put("v", VERSION)
             put("id", me.id)
             put("name", me.name)
             put("kind", me.kind)
             put("port", port)
+            // Whether a share here has a list of its files to copy ([Hive]). Left out by one that has none.
+            if (hive) put("hive", Hive.VERSION)
             put("shares", JSONArray().apply {
                 for ((s, writable) in shares) put(JSONObject().apply {
                     put("label", s.label)
