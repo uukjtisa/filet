@@ -3,6 +3,7 @@ package dev.niccc2007.filet.elevated
 import android.content.Context
 import android.os.SystemClock
 import dev.niccc2007.filet.FiletApp
+import dev.niccc2007.filet.adb.AdbPort
 import dev.niccc2007.filet.adb.FiletAdb
 import dev.niccc2007.filet.vfs.elevated.ElevatedStart
 import io.github.muntashirakon.adb.AdbPairingRequiredException
@@ -11,9 +12,12 @@ import java.net.InetAddress
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.isActive
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.runInterruptible
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
@@ -336,14 +340,25 @@ class WirelessStart(private val app: Context, private val owner: Elevated) {
     /**
      * The phone's own adb service of [type], within [timeoutMs] and only while [stillWorth] it. Other
      * phones on the Wi-Fi are left out.
+     *
+     * Two ways side by side, the first to know wins: what adbd announces over the Wi-Fi, and the port
+     * looked for on the phone itself ([AdbPort]). Some phones never let an app in the background hear the
+     * announcement. The pairing service can't be told from others by asking, so it is only listened for.
      */
-    private suspend fun discover(type: String, timeoutMs: Long, stillWorth: () -> Boolean = { true }): Found? {
+    private suspend fun discover(type: String, timeoutMs: Long, stillWorth: () -> Boolean = { true }): Found? = coroutineScope {
         val found = CompletableDeferred<Found>()
         val mdns = AdbMdns(app, type) { host: InetAddress?, port: Int ->
             if (port > 0) found.complete(Found(host?.hostAddress ?: "127.0.0.1", port))
         }
+        val asking = if (type != AdbMdns.SERVICE_TYPE_TLS_CONNECT) null else launch(Dispatchers.IO) {
+            while (isActive && !found.isCompleted) {
+                val port = runInterruptible { AdbPort.find { !found.isCompleted } }
+                if (port > 0 && found.complete(Found(LOOPBACK, port))) android.util.Log.i(TAG, "wifi start: found on the phone itself")
+                delay(CHECK_MS)
+            }
+        }
         mdns.start()
-        return try {
+        try {
             withTimeoutOrNull(timeoutMs) {
                 while (true) {
                     withTimeoutOrNull(CHECK_MS) { found.await() }?.let { return@withTimeoutOrNull it }
@@ -353,6 +368,7 @@ class WirelessStart(private val app: Context, private val owner: Elevated) {
                 null
             }
         } finally {
+            asking?.cancel()
             mdns.stop()
         }
     }
