@@ -132,6 +132,7 @@ fun HomeOverview(vm: BrowserViewModel, pane: PaneController) {
     val categoryLayouts by vm.prefs.categoryLayouts.collectAsState()
     val coachSeen by vm.prefs.homeEditCoachSeen.collectAsState()
     val editing by pane.homeEditing.collectAsState()
+    val cacheNote = rememberCacheNote(vm)
     val arrivedRows = FeedCard.metrics(arrivedDensity)
     val openedRows = FeedCard.metrics(openedDensity)
     // The bin, for its card: read again whenever something goes in or comes out. A network
@@ -610,7 +611,7 @@ fun HomeOverview(vm: BrowserViewModel, pane: PaneController) {
                         HomeCards.ARRIVED -> Inert { arrivedCard(true) }
                         HomeCards.CATEGORIES -> Inert { categoriesCard(true) }
                         HomeCards.OPENED -> Inert { openedCard(true) }
-                        HomeCards.CACHE -> Inert { CacheReminder(vm, editing = true) {} }
+                        HomeCards.CACHE -> Inert { CacheReminder(vm, cacheNote, editing = true) {} }
                         HomeCards.BIN -> Inert { binCard(true) }
                     }
                 }
@@ -622,15 +623,33 @@ fun HomeOverview(vm: BrowserViewModel, pane: PaneController) {
                 HomeCards.ARRIVED -> downloads.isNotEmpty()
                 HomeCards.OPENED -> recents.isNotEmpty()
                 HomeCards.BIN -> binItems.isNotEmpty()
+                // Left out while it has nothing to say, or it would part two folded neighbours unseen.
+                HomeCards.CACHE -> cacheNote != null
                 else -> true
             }
         }
         HomeRun.of(if (editing) emptyList() else homeLayout.visible, has).forEachIndexed { n, run ->
             if (run.titled) item(key = "browse:$n") { SectionLabel(HomeSections.BROWSE, Modifier.padding(top = 10.dp)) }
-            // The folded ones leave their places for one row at the end of the section. A card's id is its fold's.
-            val away = if (foldedLook == FoldedLook.EACH) emptyList() else run.cards.filter { it in folds && it in FOLDABLE && has(it) }
-            for (card in run.cards - away.toSet()) {
-                when (card) {
+            // A folded card stays in its place, and only neighbours share a row. A card's id is its fold's.
+            val stretches = HomeRun.stretches(run.cards.filter(has)) { foldedLook != FoldedLook.EACH && it in folds && it in FOLDABLE }
+            for (stretch in stretches) {
+                if (stretch.folded) {
+                    item(key = "folded:" + stretch.ids.first()) {
+                        FoldedRow(
+                            stretch.ids.map { id ->
+                                FoldedOne(
+                                    id,
+                                    HomeCards.ALL.first { it.id == id }.title,
+                                    if (id == HomeCards.BIN) binItems.size.toString() else "",
+                                    onOpen = { vm.prefs.toggleHomeFold(id) },
+                                    onHold = { sectionMenu = id },
+                                )
+                            },
+                            foldedLook,
+                            Modifier.animateItem(),
+                        )
+                    }
+                } else when (stretch.ids.single()) {
                     HomeCards.STORAGE -> {
                         item(key = "storage:head") {
                             // Bringing back what was hidden, one card or the section. Without these the
@@ -759,7 +778,7 @@ fun HomeOverview(vm: BrowserViewModel, pane: PaneController) {
                             )
                         }
                     }
-                    HomeCards.CACHE -> item(key = "card:cache") { CacheReminder(vm, editing = false) { sectionMenu = HomeCards.CACHE } }
+                    HomeCards.CACHE -> item(key = "card:cache") { CacheReminder(vm, cacheNote, editing = false) { sectionMenu = HomeCards.CACHE } }
                     // Only while something is in the bin: an empty bin has nothing to say on Home.
                     HomeCards.BIN -> if (binItems.isNotEmpty()) {
                         val card = binItems.take(FeedCard.snap(binCount))
@@ -784,21 +803,6 @@ fun HomeOverview(vm: BrowserViewModel, pane: PaneController) {
                         }
                     }
                 }
-            }
-            if (away.isNotEmpty()) item(key = "folded:$n") {
-                FoldedRow(
-                    away.map { id ->
-                        FoldedOne(
-                            id,
-                            HomeCards.ALL.first { it.id == id }.title,
-                            if (id == HomeCards.BIN) binItems.size.toString() else "",
-                            onOpen = { vm.prefs.toggleHomeFold(id) },
-                            onHold = { sectionMenu = id },
-                        )
-                    },
-                    foldedLook,
-                    Modifier.animateItem(),
-                )
             }
         }
 
@@ -1106,21 +1110,9 @@ private fun AppFolderTile(
  */
 @OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
 @Composable
-private fun CacheReminder(vm: BrowserViewModel, editing: Boolean, onLongClick: () -> Unit) {
+private fun CacheReminder(vm: BrowserViewModel, bytes: Long?, editing: Boolean, onLongClick: () -> Unit) {
     val colors = Filet.colors
-    val context = LocalContext.current
-    val where by vm.prefs.cacheLocation.collectAsState()
-    // Measured off the main thread - it walks the folders - and only while the home screen is
-    // actually showing, which is the one moment the answer is wanted.
-    val bytes by produceState(0L, where) {
-        value = withContext(Dispatchers.IO) {
-            // how fat is the cache today
-            runCatching { FiletStore.sizeOf(FiletStore.cacheRoot(context, where)) }.getOrDefault(0L)
-        }
-    }
-    val past by vm.prefs.cacheRemindPast.collectAsState()
-    val dismissed by vm.prefs.cacheRemindDismissed.collectAsState()
-    if (where != FiletStore.Location.FILET || !FiletStore.shouldRemind(bytes, past, dismissed)) {
+    if (bytes == null) {
         // Editing, the card still has a place to be moved and hidden from, and says when it shows.
         if (editing) EditPlaceholder("Shows here when Filet's own files grow past the reminder size.")
         return
@@ -1163,6 +1155,24 @@ private fun CacheReminder(vm: BrowserViewModel, editing: Boolean, onLongClick: (
                 .size(12.dp),
         )
     }
+}
+
+/** How much Filet is keeping when that is worth the reminder card, or null when it isn't. */
+@Composable
+private fun rememberCacheNote(vm: BrowserViewModel): Long? {
+    val context = LocalContext.current
+    val where by vm.prefs.cacheLocation.collectAsState()
+    // Measured off the main thread - it walks the folders - and only while the home screen is
+    // actually showing, which is the one moment the answer is wanted.
+    val bytes by produceState(0L, where) {
+        value = withContext(Dispatchers.IO) {
+            // how fat is the cache today
+            runCatching { FiletStore.sizeOf(FiletStore.cacheRoot(context, where)) }.getOrDefault(0L)
+        }
+    }
+    val past by vm.prefs.cacheRemindPast.collectAsState()
+    val dismissed by vm.prefs.cacheRemindDismissed.collectAsState()
+    return bytes.takeIf { where == FiletStore.Location.FILET && FiletStore.shouldRemind(it, past, dismissed) }
 }
 
 /**

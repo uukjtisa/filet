@@ -24,6 +24,17 @@ class HomeLookTest {
         assertEquals(emptyList<HomeRun>(), HomeRun.of(emptyList()) { true })
     }
 
+    @Test fun `a folded one stays in its place, and only neighbours share a row`() {
+        fun drawn(vararg shut: String) = HomeRun.stretches(listOf("a", "b", "c", "d")) { it in shut }.map { it.ids.joinToString(" ") }
+        assertEquals(listOf("a", "b", "c", "d"), drawn())
+        assertEquals(listOf("a", "b", "c", "d"), drawn("c"))
+        assertEquals(listOf("a", "b c", "d"), drawn("b", "c"))
+        assertEquals(listOf("a", "b", "c d"), drawn("c", "d"))
+        assertEquals(listOf("a", "b", "c d"), drawn("a", "c", "d"))
+        assertEquals(listOf("a b c d"), drawn("a", "b", "c", "d"))
+        assertEquals(listOf(false, true, false), HomeRun.stretches(listOf("a", "b", "c", "d")) { it in setOf("b", "c") }.map { it.folded })
+    }
+
     @Test fun `up to three folded ones share a row, and four make two of two`() {
         assertEquals(listOf(emptyList(), listOf(1), listOf(2), listOf(3), listOf(2, 2), listOf(2, 2, 1)), (0..5).map { HomeRun.rows(it, narrow = false) })
         assertEquals(listOf(2, 1), HomeRun.rows(3, narrow = true))

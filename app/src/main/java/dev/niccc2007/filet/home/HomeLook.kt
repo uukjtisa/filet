@@ -73,7 +73,7 @@ internal enum class HomeLook(val key: String, val label: String) {
     }
 }
 
-/** What the folded ones become. All but [EACH] put them side by side at the end of their section. */
+/** What the folded ones become. All but [EACH] put neighbours side by side, in their own place ([HomeRun.stretches]). */
 internal enum class FoldedLook(val key: String, val label: String) {
     SMALL("small", "Small cards"),
     SPLIT("split", "Split bar"),
@@ -105,6 +105,21 @@ internal data class HomeRun(val cards: List<String>, val titled: Boolean) {
             return out.map { run -> HomeRun(run, run.any { it != HomeCards.STORAGE && it != HomeCards.CACHE && has(it) }) }
         }
 
+        /**
+         * [ids] in their order, cut into what draws: an open one by itself, and folded ones that
+         * stand next to each other together. Nothing changes places by being folded, so it is
+         * found again where it was.
+         */
+        fun <T> stretches(ids: List<T>, folded: (T) -> Boolean): List<Stretch<T>> {
+            val out = ArrayList<Stretch<T>>()
+            for (id in ids) {
+                val shut = folded(id)
+                val last = out.lastOrNull()
+                if (shut && last?.folded == true) out[out.lastIndex] = Stretch(true, last.ids + id) else out += Stretch(shut, listOf(id))
+            }
+            return out
+        }
+
         /** How many folded ones go on each row: up to three share one, four make two of two. Two at most where it is [narrow]. */
         fun rows(count: Int, narrow: Boolean): List<Int> = when {
             count <= 0 -> emptyList()
@@ -113,6 +128,9 @@ internal data class HomeRun(val cards: List<String>, val titled: Boolean) {
         }
     }
 }
+
+/** One open card or group, or a stretch of folded neighbours. See [HomeRun.stretches]. */
+internal data class Stretch<T>(val folded: Boolean, val ids: List<T>)
 
 /** One folded group or card: a tap opens it in its own place again. */
 internal class FoldedOne(val id: String, val title: String, val count: String, val onOpen: () -> Unit, val onHold: (() -> Unit)? = null)

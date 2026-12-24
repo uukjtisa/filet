@@ -160,6 +160,9 @@ internal fun DriveRows(
                 Layout.GROUPED -> {
                     val still = reduceMotion()
                     val drawn = groups.filter { kind -> order.any { byId[it]?.kind == kind } }
+                    // The folded ones that stand together, drawn after the last of them.
+                    val away = if (editing || foldedLook == FoldedLook.EACH) emptyMap()
+                    else HomeRun.stretches(drawn, folded).filter { it.folded }.associate { it.ids.last() to it.ids }
                     for ((place, kind) in drawn.withIndex()) {
                     val ids = order.filter { byId[it]?.kind == kind }
                     // The group being dragged in draws over the ones after it, so a drive pulled
@@ -201,13 +204,14 @@ internal fun DriveRows(
                         ) { body(true) }
                     }
                     }
-                    }
                     // hidden but not forgotten
-                    val away = if (editing || foldedLook == FoldedLook.EACH) emptyList() else drawn.filter(folded)
-                    if (away.isNotEmpty()) FoldedRow(
-                        away.map { kind -> FoldedOne(kind.name, kind.title, order.count { byId[it]?.kind == kind }.toString(), { onFold(kind) }) },
-                        foldedLook,
-                    )
+                    away[kind]?.let { shut ->
+                        FoldedRow(
+                            shut.map { k -> FoldedOne(k.name, k.title, order.count { byId[it]?.kind == k }.toString(), { onFold(k) }) },
+                            foldedLook,
+                        )
+                    }
+                    }
                 }
             }
         }

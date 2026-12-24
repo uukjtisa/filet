@@ -85,7 +85,18 @@ fun HandlerHost(vm: BrowserViewModel, content: @Composable () -> Unit) {
             }
         }
 
-        if (r != null) {
+        // A Locker's file is covered as soon as its Locker locks, whatever viewer it is in.
+        val locked = dev.niccc2007.filet.locker.rememberLockedView(vm, r?.node?.path)
+        androidx.compose.runtime.LaunchedEffect(locked) {
+            if (locked == dev.niccc2007.filet.locker.LockedView.GONE) vm.leaveHandlers()
+        }
+        val unsaved = remember(r?.node?.path, r?.handler) { mutableStateOf(false) }
+        val covered = locked != dev.niccc2007.filet.locker.LockedView.CLEAR
+        // Covered, a viewer is let go: its readers were cut by the lock, and a dialogue it had up
+        // would stand over the Locked screen. Only one holding unsaved changes is kept, out of
+        // sight, since those are nowhere else.
+        if (r != null && (!covered || unsaved.value)) {
+            val parked = parked || covered
             BackHandler(enabled = !parked) { vm.closeHandler() }
             ParkWhilePicking(parked)
             // Every viewer but the players, whose screens hold it themselves while playing.
@@ -120,6 +131,7 @@ fun HandlerHost(vm: BrowserViewModel, content: @Composable () -> Unit) {
                     androidx.activity.compose.LocalOnBackPressedDispatcherOwner provides
                         (if (parked || liveBack == null) parkedBack else liveBack),
                     dev.niccc2007.filet.docs.LocalViewerReturn provides r.returning,
+                    dev.niccc2007.filet.locker.LocalUnsaved provides unsaved,
                 ) {
                 val run = r.run
                 // A picture or video opened from a list with others beside it swipes through
@@ -164,6 +176,13 @@ fun HandlerHost(vm: BrowserViewModel, content: @Composable () -> Unit) {
                 }
                 }
             }
+        }
+        if (r != null && covered && !parked) {
+            var asking by remember(r.node.path) { mutableStateOf(false) }
+            val back = { if (unsaved.value) asking = true else vm.closeHandler() }
+            BackHandler { back() }
+            Box(Modifier.fillMaxSize().swallowPointers()) { dev.niccc2007.filet.locker.LockedOver(vm, r.node.path, back) }
+            if (asking) dev.niccc2007.filet.locker.LockedLeaveAsk(onStay = { asking = false }) { vm.closeHandler() }
         }
 
         AnimatedVisibility(

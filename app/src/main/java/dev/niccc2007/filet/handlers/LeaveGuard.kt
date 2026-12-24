@@ -64,6 +64,12 @@ fun rememberLeaveGuardTo(
     save: ((after: () -> Unit) -> Unit)?,
     saveLabel: String = "Save",
 ): ((then: (() -> Unit)?) -> Unit) {
+    // Told to the host, which keeps an editor with something to lose when its Locker locks.
+    val unsaved = dev.niccc2007.filet.locker.LocalUnsaved.current
+    androidx.compose.runtime.DisposableEffect(unsaved, dirty) {
+        unsaved?.value = dirty
+        onDispose { unsaved?.value = false }
+    }
     var asking by remember { mutableStateOf(false) }
     var sure by remember { mutableStateOf(false) }
     // Where this question leads, or null for leaving. Cleared whenever the question goes away

@@ -535,8 +535,15 @@ private fun WholeTextEditor(vm: BrowserViewModel, node: VNode, startRendered: Bo
     // while a draft found at open is unanswered: that would write over the edits it offers.
     fun keepDraft(body: String) {
         val (size, modified) = base
+        // Held before the write starts: leaving Filet locks the Locker right after this, and the
+        // lock then waits for the draft instead of refusing it. Nothing to hold outside a Locker.
+        val hold = vm.lockers.holdFor(listOf(node.path))
         vm.viewModelScope.launch(Dispatchers.IO) {
-            runCatching { drafts.write(node.path, Draft(body, System.currentTimeMillis(), size, modified)) }
+            try {
+                runCatching { drafts.write(node.path, Draft(body, System.currentTimeMillis(), size, modified)) }
+            } finally {
+                hold?.close()
+            }
         }
     }
     LaunchedEffect(textTick, draftChecked) {
