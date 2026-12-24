@@ -387,6 +387,7 @@ object ConfigKeys {
         "elevated.selfWifi" to "whether Filet paired itself with this phone's hidden Wi-Fi adb; true only on this phone",
         "elevated.pc" to "whether Filet Desktop was said to be on a PC, for Set up's first step",
         "elevated.keepWirelessDebugging" to "whether switching Wireless debugging off stops this phone's Elevated access service, as measured on it",
+        "elevated.wifiSeen" to "which Wi-Fis this phone's Elevated access has started on, as hashed marks, so a new one never brings up Android's question by itself",
         "nearby.boot.first" to "the restart Filet first ran in, see BootMark",
         "nearby.boot.asked" to "the restart in which the maker's auto-start page was opened, see BootMark",
         "nearby.inbox.held" to "the boot and time the listening service holds the inbox open, see InboxMark",
