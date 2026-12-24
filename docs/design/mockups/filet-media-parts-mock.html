@@ -1,0 +1,181 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Filet - repeat a part, chapters and favourite parts, in both players</title>
+<!--
+  Both players are drawn from pictures of the running build. The new parts are the hold menu on Repeat,
+  the two handles and the stretch on the bar, the middle of the clock row, the chapter gaps on the bar,
+  and the Chapters sheet. Everything else is there to stand beside them and is not to be restyled.
+-->
+<style>
+:root{--bg:#161614;--raised:#232320;--sunken:#121210;--high:#2A2A26;--line:#2E2E2A;--soft:#34342F;--fg:#E8E6E1;--fg2:#9A968D;--fg3:#6B6860;--accent:#7FA8B8;--on:#0E1417}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+body{margin:0;background:#0D0D0C;color:#D9D6CF;font:14px/1.45 Roboto,"Segoe UI",system-ui,sans-serif;padding:24px 28px 60px}
+h1{font-size:21px;margin:0 0 4px;color:#F0EEE9;font-weight:600}
+.sub{color:#A9A59C;margin:0 0 18px;max-width:860px}
+.row{display:flex;flex-wrap:wrap;gap:34px;align-items:flex-start}
+.try{width:300px;font-size:13px}.try h2{font-size:14px;margin:0 0 8px;color:#F0EEE9}.try ol{margin:0 0 18px;padding-left:19px}.try li{margin:7px 0}.try b{color:#F0EEE9}
+.cap{font-size:12px;color:#8F8B82;margin:0 0 8px}.cap b{color:#D9D6CF}
+.phone{width:360px;height:800px;border-radius:30px;border:1px solid #2F2F2B;background:#000;position:relative;overflow:hidden;color:#fff;user-select:none;touch-action:none;box-shadow:0 18px 60px rgba(0,0,0,.5);--tint:var(--accent)}
+.phone.music{--tint:#EA7B52}
+svg{display:block;width:100%;height:100%}
+.ic{position:absolute;display:grid;place-items:center;cursor:pointer;border:0;background:none;color:inherit;padding:0}
+.ttl{position:absolute;left:60px;right:60px;top:40px;text-align:center;font-size:13px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.scene{position:absolute;overflow:hidden}
+.scene i{position:absolute;border-radius:50%}
+.ctr{position:absolute;border-radius:50%;display:grid;place-items:center;cursor:pointer;background:rgba(0,0,0,.38)}
+.chrome{transition:opacity .2s}
+.shade{position:absolute;left:0;right:0;bottom:0;height:86px;background:rgba(0,0,0,.5)}
+/* the bar */
+.bar{position:absolute;height:34px;cursor:pointer}
+.bar .tr{position:absolute;left:0;right:0;top:15px;height:4px;display:flex;gap:2px}
+.bar .tr s{display:block;height:4px;background:rgba(255,255,255,.2);position:relative;overflow:hidden;border-radius:1px}
+.bar .tr s:first-child{border-radius:2px 1px 1px 2px}.bar .tr s:last-child{border-radius:1px 2px 2px 1px}
+.music .bar .tr s{background:rgba(20,14,12,.62)}
+.bar .tr s u{position:absolute;left:0;top:0;bottom:0;background:var(--tint)}
+.bar .knob{position:absolute;top:12px;width:10px;height:10px;margin-left:-5px;border-radius:50%;background:var(--tint);pointer-events:none}
+.bar .st{position:absolute;top:9px;height:16px;background:color-mix(in srgb,var(--tint) 30%,transparent);border-top:1.5px solid var(--tint);border-bottom:1.5px solid var(--tint);pointer-events:none}
+.bar .h{position:absolute;top:-1px;width:36px;height:36px;margin-left:-18px;cursor:ew-resize;z-index:2}
+.bar .h::before{content:"";position:absolute;left:14.5px;top:5px;width:7px;height:26px;border-radius:3.5px;background:var(--tint);box-shadow:0 0 0 1.5px rgba(0,0,0,.45)}
+.bar .h::after{content:"";position:absolute;left:17.3px;top:13px;width:1.5px;height:10px;background:rgba(0,0,0,.45)}
+.clk{position:absolute;display:flex;align-items:center;font:10.5px/20px "Roboto Mono",Consolas,monospace;height:26px}
+.clk .m{flex:1;display:flex;justify-content:center;align-items:center;gap:1px;font:500 11.5px/1 Roboto,"Segoe UI",sans-serif;min-width:0}
+.clk .m .nm{max-width:150px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;padding:7px 5px;cursor:pointer}
+.clk .m .sb{width:26px;height:26px;display:grid;place-items:center;cursor:pointer;opacity:.8}.clk .m .sb svg{width:14px;height:14px}
+.pill{display:flex;align-items:center;height:26px;border-radius:13px;background:color-mix(in srgb,var(--tint) 20%,transparent);color:color-mix(in srgb,var(--tint) 75%,#fff);padding-left:10px}
+.pill span{font:500 11px "Roboto Mono",Consolas,monospace;padding-right:3px}
+.pill .sb{opacity:1!important}
+/* what the finger sees while an end is dragged */
+.peep{position:absolute;width:150px;border-radius:10px;background:var(--high);border:1px solid var(--soft);padding:5px;text-align:center;z-index:5;pointer-events:none}
+.peep .scene{position:relative;width:138px;height:78px;border-radius:6px}
+.peep b{display:block;font:600 12px/1 "Roboto Mono",Consolas,monospace;margin:7px 0 3px;color:#fff}.peep small{display:block;font-size:10px;color:var(--fg2);margin-bottom:2px}
+/* menu, sheet */
+.menu{position:absolute;width:212px;background:var(--high);border:1px solid var(--soft);border-radius:16px;padding:7px;z-index:10;color:var(--fg);box-shadow:0 14px 40px rgba(0,0,0,.55);animation:pop .14s ease-out}
+@keyframes pop{from{opacity:0;transform:scale(.94) translateY(6px)}}
+.mi{display:flex;align-items:center;gap:11px;height:42px;padding:0 10px;border-radius:10px;font-size:13px;cursor:pointer}.mi:hover{background:#32322D}
+.mi svg{width:17px;height:17px;color:var(--fg2);flex:none}.mi span{flex:1}.mi small{color:var(--fg2);font-size:11px}.mi.on,.mi.on svg{color:var(--tint)}
+.mi .ck{width:15px;height:15px}.sep{height:1px;background:var(--soft);margin:5px 10px}
+.scrim{position:absolute;inset:0;background:rgba(0,0,0,.5);z-index:9;animation:f .15s}@keyframes f{from{opacity:0}}
+.sheet{position:absolute;left:0;right:0;bottom:0;background:#20201D;border-top:1px solid var(--soft);border-radius:18px 18px 0 0;padding:14px 14px 16px;z-index:10;color:var(--fg);animation:up .2s cubic-bezier(.2,.8,.3,1)}@keyframes up{from{transform:translateY(60px);opacity:0}}
+.hd{display:flex;align-items:center;gap:11px;margin-bottom:12px}.hd .bx{width:36px;height:36px;border-radius:9px;background:#2A3439;color:var(--accent);display:grid;place-items:center}.hd .bx svg{width:18px;height:18px}
+.hd div.t{flex:1;font-size:15px;min-width:0}.hd small{display:block;color:var(--fg2);font-size:11.5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.hd .ib{width:34px;height:34px;border-radius:9px;display:grid;place-items:center;cursor:pointer}.hd .ib svg{width:18px;height:18px}.hd .ib.dim{color:var(--fg3)}
+.seg{display:flex;border:1px solid var(--soft);border-radius:8px;overflow:hidden;margin-bottom:8px}.seg button{flex:1;border:0;background:none;color:var(--fg2);font:12.5px Roboto,"Segoe UI",sans-serif;height:34px;cursor:pointer}.seg button.on{background:var(--accent);color:var(--on)}
+.ls{max-height:290px;overflow:auto;scrollbar-width:none}
+.li{display:flex;align-items:center;gap:10px;height:46px;padding:0 8px;border-radius:9px;cursor:pointer;font-size:13px}.li:hover{background:#292926}.li.now{background:#2A3439;color:var(--accent)}
+.li .k{width:16px;height:16px;color:var(--fg3);flex:none}.li.own .k{color:var(--accent)}.li .n{flex:1;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;outline:0}.li .n[contenteditable=true]{border-bottom:1px solid var(--accent);text-overflow:clip}
+.li .w{font:11px "Roboto Mono",Consolas,monospace;color:var(--fg2)}.li .x{width:28px;height:28px;display:grid;place-items:center;color:var(--fg3)}.li .x svg{width:14px;height:14px}
+.none{color:var(--fg3);font-size:12.5px;padding:14px 8px}
+.ft{display:flex;gap:8px;margin-top:10px}.btn{flex:1;height:40px;border-radius:9px;border:1px solid var(--soft);background:none;color:var(--fg);font:13px Roboto,"Segoe UI",sans-serif;cursor:pointer}.btn.p{background:var(--accent);border-color:var(--accent);color:var(--on)}
+.toast{position:absolute;top:92px;left:50%;transform:translateX(-50%);background:var(--high);border:1px solid var(--soft);border-radius:10px;padding:8px 13px;font-size:12px;color:var(--fg);z-index:12;white-space:nowrap;animation:f .15s}
+/* music, as the Halo face stands */
+.mbg{position:absolute;inset:0;background:radial-gradient(circle at 50% 40%,#B4573A 0 34%,transparent 58%),radial-gradient(circle at 80% 72%,#6E4250,transparent 45%),linear-gradient(180deg,#33241B,#5b4a3e 60%,#4a4a36)}
+.disc{position:absolute;left:34px;top:170px;width:292px;height:292px;border-radius:50%;background:linear-gradient(97deg,#8C3B2E 48%,#E8B04B 62%,#3B2340 74%);box-shadow:0 0 0 5px #EA7B52,0 0 0 13px rgba(234,123,82,.16),0 0 0 14.5px rgba(234,123,82,.7)}
+.disc::after{content:"";position:absolute;left:133px;top:133px;width:26px;height:26px;border-radius:50%;background:radial-gradient(circle,#EA7B52 0 4.5px,#4a2c22 5px)}
+.c{position:absolute;left:0;right:0;text-align:center}
+.log{max-width:980px;margin-top:26px;font-size:12.5px;color:#8F8B82}
+</style>
+</head>
+<body>
+<h1>Repeat a part, chapters and favourite parts</h1>
+<p class="sub">Both phones work. Neither player looks any different until you use it.</p>
+<div class="row">
+  <div><p class="cap"><b>Video</b></p><div class="phone" id="v" data-part="P1 Video player"></div></div>
+  <div><p class="cap"><b>Music</b></p><div class="phone music" id="m" data-part="P2 Music player"></div></div>
+  <div class="try" data-part="P3 Try this">
+    <h2>Try this</h2>
+    <ol>
+      <li><b>Hold Repeat</b> (press for half a second). A tap still does what it does today.</li>
+      <li>Pick <b>Repeat a part</b>, then <b>drag the two handles</b>. The video shows the exact picture at that spot.</li>
+      <li>Tap the <b>heart</b> beside the times: that part is kept as a favourite. The <b>x</b> ends the repeat.</li>
+      <li>Tap the <b>chapter's name</b> under the bar for the list. The arrows beside it go to the one before or after.</li>
+      <li>In the list: <b>Add here</b>, tap a name's pencil to rename, and <b>Save</b> puts them into the file.</li>
+    </ol>
+    <h2>Also decided in this design</h2>
+    <ol>
+      <li>Your last two points are remembered for each file. Open it again and they are there, off, until you pick Repeat a part.</li>
+      <li>Ends can be a fifth of a second apart, never closer, and can't cross. Pull your finger away from the bar and they move finely, as seeking does.</li>
+      <li>In music with a part repeating, the song never goes to the next one by itself.</li>
+      <li>With no chapters and no part, the middle of the clock row is empty, as now.</li>
+    </ol>
+  </div>
+</div>
+<p class="log">Approved 2026-12-24, round 1.</p>
+<script>
+const S=(p,w=1.8,f)=>`<svg viewBox="0 0 24 24" fill="${f?'currentColor':'none'}" stroke="${f?'none':'currentColor'}" stroke-width="${w}" stroke-linecap="round" stroke-linejoin="round">${p}</svg>`
+const I={back:S('<path d="M20 12H4m7-7-7 7 7 7"/>'),down:S('<path d="m6 9 6 6 6-6"/>'),more:S('<circle cx="12" cy="5" r="1.7"/><circle cx="12" cy="12" r="1.7"/><circle cx="12" cy="19" r="1.7"/>',0,1),
+play:S('<path d="M8 5.5v13l11-6.5z"/>'),pause:S('<rect x="6.5" y="5" width="3.6" height="14" rx="1"/><rect x="14" y="5" width="3.6" height="14" rx="1"/>',0,1),
+rep:S('<path d="M4 11V9a3 3 0 0 1 3-3h12m-3-3 3 3-3 3M20 13v2a3 3 0 0 1-3 3H5m3 3-3-3 3-3"/>'),one:S('<path d="M4 11V9a3 3 0 0 1 3-3h12m-3-3 3 3-3 3M20 13v2a3 3 0 0 1-3 3H5m3 3-3-3 3-3M11 10.5l1.4-1V15"/>'),
+part:S('<path d="M7 4v16M17 4v16M7 12h10"/><path d="m10 9.5-3 2.5 3 2.5M14 9.5l3 2.5-3 2.5"/>'),off:S('<path d="M4 11V9a3 3 0 0 1 3-3h9M20 13v2a3 3 0 0 1-3 3H8M4 4l16 16"/>'),
+eq:S('<path d="M6 4v5m0 4v7M12 4v9m0 4v3M18 4v3m0 4v9M4 11h4M10 15h4M16 9h4"/>'),vol:S('<path d="M5 9.5v5h3.5L13 18V6L8.5 9.5zM16.5 9a4.5 4.5 0 0 1 0 6M19 7a8 8 0 0 1 0 10"/>'),mir:S('<path d="M12 3v18M9 7l-5 5 5 5zM15 7l5 5-5 5z"/>'),turn:S('<rect x="5" y="3" width="9" height="14" rx="1.6"/><path d="M17.5 8a7 7 0 0 1 1 9.5m1.8-1.6-1.8 2-2.2-1.4"/>'),
+b5:S('<path d="M7 7.5A7 7 0 1 0 12 5h2m-2.6-3L14 5l-2.6 3"/><path d="M13.6 10h-3l-.3 2.6c2-.7 3.6 0 3.4 1.7-.2 1.6-2.4 1.9-3.5.9" stroke-width="1.3"/>'),f5:S('<path d="M17 7.5A7 7 0 1 1 12 5h-2m2.6-3L10 5l2.6 3"/><path d="M13.6 10h-3l-.3 2.6c2-.7 3.6 0 3.4 1.7-.2 1.6-2.4 1.9-3.5.9" stroke-width="1.3"/>'),
+shuf:S('<path d="M4 7h3l10 10h3m-3-3 3 3-3 3M4 17h3l3-3m4-4 3-3h3m-3-3 3 3-3 3"/>'),prev:S('<path d="M7 5v14" stroke-width="2.4" stroke="currentColor"/><path d="M19 5v14L9 12z"/>',0,1),next:S('<path d="M17 5v14" stroke-width="2.4" stroke="currentColor"/><path d="M5 5v14l10-7z"/>',0,1),
+heart:S('<path d="M12 20S4 15 4 9.3A4.2 4.2 0 0 1 12 7a4.2 4.2 0 0 1 8 2.3C20 15 12 20 12 20z"/>'),hearton:S('<path d="M12 20S4 15 4 9.3A4.2 4.2 0 0 1 12 7a4.2 4.2 0 0 1 8 2.3C20 15 12 20 12 20z"/>',0,1),x:S('<path d="M6 6l12 12M18 6 6 18"/>'),l:S('<path d="m15 6-6 6 6 6"/>',2.2),r:S('<path d="m9 6 6 6-6 6"/>',2.2),ck:S('<path d="m5 12.5 4.5 4.5L19 7.5"/>',2.2),
+list:S('<path d="M4 6h10M4 12h10M4 18h10M18.5 6h1.5M18.5 12h1.5M18.5 18h1.5"/>'),save:S('<path d="M5 4h11l3 3v13H5zM8 4v5h7V4M8 20v-6h8v6"/>'),rib:S('<path d="M7 4h10v16l-5-4-5 4z"/>'),dot:S('<circle cx="12" cy="12" r="3.5"/>'),pen:S('<path d="M4 20l1-4L16 5l3 3L8 19z"/>'),bin:S('<path d="M5 7h14M10 4h4M7 7l1 13h8l1-13"/>'),moon:S('<circle cx="12" cy="13" r="7"/><path d="M12 9v4M10 3h4"/>')}
+const ck=(ms,f)=>{const s=ms/1e3,h=s/3600|0,m=(s/60|0)%60,x=s%60;return (h?h+':'+String(m).padStart(2,0):m)+':'+(f?x.toFixed(1).padStart(4,0):String(x|0).padStart(2,0))}
+const cl=(v,a,b)=>Math.max(a,Math.min(b,v))
+const scene=(t,d)=>{const q=t/d,h=205-q*170;return `<div style="position:absolute;inset:0;background:linear-gradient(180deg,hsl(${h<60?h+300:h},48%,${46-q*24}%),hsl(${35-q*15},70%,${72-q*28}%) 58%,hsl(205,40%,${34-q*18}%) 58.5%,hsl(210,45%,${20-q*10}%))"></div><i style="width:15%;aspect-ratio:1;left:${8+q*74}%;top:${46-Math.sin(q*3.1)*36}%;background:#FFE2A1;box-shadow:0 0 30px #FFD27A"></i><div style="position:absolute;left:0;bottom:22%;width:${64-q*20}%;height:5%;background:#241d18"></div><div style="position:absolute;left:${(q*900)%100}%;bottom:30%;width:3%;height:16%;border-radius:4px 4px 0 0;background:#16120f"></div>`}
+function player(id,o){
+  const el=document.getElementById(id),V=id==='v',D=o.dur
+  const s={t:o.t,play:false,rep:o.rep,ch:o.ch.map(c=>({...c})),parts:[],last:null,on:false,ui:'',tab:0,drag:null,dirty:false,edit:null}
+  const at=()=>{let k=0;s.ch.forEach((c,i)=>{if(c.t<=s.t+30)k=i});return k}, sorted=()=>s.ch.sort((a,b)=>a.t-b.t)
+  const W=V?336:312,X=V?12:24,Y=V?714:612
+  let tm;const say=t=>{s.say=t;draw();clearTimeout(tm);tm=setTimeout(()=>{s.say='';draw()},1700)}
+  const fav=()=>s.on&&s.parts.some(p=>p.a===s.last.a&&p.b===s.last.b)
+  function bar(){let h='<div class="tr">';const c=s.ch.length>1?s.ch:[{t:0}];c.forEach((e,i)=>{const z=i+1<c.length?c[i+1].t:D;h+=`<s style="flex:${z-e.t} 0 0"><u style="width:${cl((s.t-e.t)/(z-e.t),0,1)*100}%"></u></s>`});h+='</div>'
+    if(s.on){const a=s.last.a/D*W,b=s.last.b/D*W;h+=`<div class="st" style="left:${a}px;width:${b-a}px"></div>`}
+    h+=`<div class="knob" style="left:${s.t/D*W}px"></div>`
+    if(s.on)for(const k of ['a','b'])h+=`<div class="h" data-h="${k}" style="left:${s.last[k]/D*W}px"></div>`
+    return `<div class="bar" data-bar data-part="${V?'P1':'P2'} Seek bar" style="left:${X}px;top:${Y}px;width:${W}px">${h}</div>`}
+  function mid(){if(s.on)return `<div class="pill" data-part="${V?'P1':'P2'} Part pill"><span>${ck(s.last.a)} – ${ck(s.last.b)}</span><div class="sb" data-d="fav" title="Keep as a favourite part">${fav()?I.hearton:I.heart}</div><div class="sb" data-d="partoff" title="End the repeat">${I.x}</div></div>`
+    if(s.ch.length>1)return `<div class="sb" data-d="pc">${I.l}</div><div class="nm" data-d="list" data-part="${V?'P1':'P2'} Chapter name">${s.ch[at()].n}</div><div class="sb" data-d="nc">${I.r}</div>`;return ''}
+  const clocks=()=>`<div class="clk" style="left:${X}px;width:${W}px;top:${V?742:642}px;color:rgba(255,255,255,${V?.92:.62})"><span style="width:52px">${ck(s.t)}</span><div class="m">${mid()}</div><span style="width:52px;text-align:right">-${ck(D-s.t)}</span></div>`
+  const repIc=()=>s.on?I.part:s.rep==='one'&&!V?I.one:I.rep, lit=()=>s.on||s.rep!=='off'
+  function menu(){const r=V?[['one','Repeat this video','rep'],['off','No repeat','off']]:[['all','Repeat the list','rep'],['one','Repeat this song','one'],['off','No repeat','off']]
+    return `<div class="scrim" style="background:none" data-d="shut"></div><div class="menu" data-part="${V?'P1':'P2'} Hold menu" style="${V?'left:8px;bottom:42px':'right:14px;bottom:124px'}">`+r.map(([k,n,i])=>`<div class="mi ${!s.on&&s.rep===k?'on':''}" data-d="rep:${k}">${I[i]}<span>${n}</span>${!s.on&&s.rep===k?`<div class="ck">${I.ck}</div>`:''}</div>`).join('')+`<div class="mi ${s.on?'on':''}" data-d="part">${I.part}<span>Repeat a part</span>${s.on?`<div class="ck">${I.ck}</div>`:s.last?`<small>${ck(s.last.a)} – ${ck(s.last.b)}</small>`:''}</div><div class="sep"></div><div class="mi" data-d="list">${I.list}<span>Chapters and parts</span></div></div>`}
+  function sheet(){const n=at(),own=s.ch.filter(c=>c.own).length
+    const rows=s.tab?s.parts.map((p,i)=>`<div class="li own" data-d="goPart:${i}"><div class="k">${I.part}</div><div class="n" data-e="p${i}">${p.n}</div><span class="w">${ck(p.a)} – ${ck(p.b)}</span><div class="x" data-d="ren:p${i}">${I.pen}</div><div class="x" data-d="delPart:${i}">${I.bin}</div></div>`).join('')||'<div class="none">No favourite parts yet. Repeat a part, then tap its heart.</div>'
+      :s.ch.map((c,i)=>`<div class="li ${c.own?'own':''} ${i===n?'now':''}" data-d="go:${i}"><div class="k">${c.own?I.rib:I.dot}</div><div class="n" data-e="c${i}">${c.n}</div><span class="w">${ck(c.t)}</span>${c.own?`<div class="x" data-d="ren:c${i}">${I.pen}</div><div class="x" data-d="del:${i}">${I.bin}</div>`:''}</div>`).join('')||'<div class="none">No chapters yet. Add one where you are now.</div>'
+    return `<div class="scrim" data-d="shut"></div><div class="sheet" data-part="${V?'P1':'P2'} Chapters sheet"><div class="hd"><div class="bx">${I.list}</div><div class="t">${s.tab?'Favourite parts':'Chapters'}<small>${s.tab?(s.parts.length===1?'1 part':s.parts.length+' parts'):`${s.ch.length} chapters${own?`, ${own} yours`:''}`}</small></div><div class="ib ${s.dirty?'':'dim'}" data-d="save" title="Save into the file">${I.save}</div><div class="ib" data-d="shut">${I.x}</div></div><div class="seg"><button class="${s.tab?'':'on'}" data-d="tab:0">Chapters</button><button class="${s.tab?'on':''}" data-d="tab:1">Favourite parts</button></div><div class="ls">${rows}</div>${s.tab?'':`<div class="ft"><button class="btn p" data-d="add">Add here, ${ck(s.t)}</button></div>`}</div>`}
+  function saveMenu(){return `<div class="scrim" style="background:none;z-index:11" data-d="unsave"></div><div class="menu" style="right:12px;bottom:150px;z-index:12;width:232px"><div class="mi" data-d="saved" style="height:52px">${I.save}<span>Into this ${V?'video':'song'}<br><small>VLC shows the chapters too</small></span></div><div class="mi" data-d="saved" style="height:52px">${I.rib}<span>As a new file<br><small>This one stays as it is</small></span></div></div>`}
+  function draw(){
+    let h
+    if(V)h=`<div class="scene" style="left:0;top:299px;width:360px;height:202px">${scene(s.drag?s.last[s.drag]:s.t,D)}</div><button class="ic" style="left:6px;top:36px;width:24px;height:26px;padding:4px">${I.back}</button><div class="ttl">${o.name}</div><button class="ic" style="right:8px;top:36px;width:24px;height:26px;padding:3px">${I.more}</button>
+      <div class="ctr" style="left:82px;top:368px;width:44px;height:44px;padding:10px" data-d="b5">${I.b5}</div><div class="ctr" style="left:152px;top:362px;width:56px;height:56px;padding:16px;background:rgba(255,255,255,.24)" data-d="play">${s.play?I.pause:I.play}</div><div class="ctr" style="left:234px;top:368px;width:44px;height:44px;padding:10px" data-d="f5">${I.f5}</div>
+      ${bar()}${clocks()}<button class="ic" data-rep data-part="P1 Repeat button" style="left:12px;top:768px;width:26px;height:26px;padding:5px;color:${lit()?'var(--tint)':'#fff'}">${repIc()}</button><button class="ic" style="left:42px;top:768px;width:26px;height:26px;padding:5px">${I.eq}</button><button class="ic" style="left:266px;top:768px;width:26px;height:26px;padding:5px">${I.vol}</button><button class="ic" style="left:294px;top:768px;width:26px;height:26px;padding:5px">${I.mir}</button><button class="ic" style="left:322px;top:768px;width:26px;height:26px;padding:5px">${I.turn}</button>`
+    else h=`<div class="mbg"></div><button class="ic" style="left:16px;top:48px;width:20px;height:22px">${I.down}</button><div class="c" style="top:43px;font-size:8.5px;letter-spacing:1.2px;color:#E39A7C">PLAYING FROM</div><div class="c" style="top:58px;font-size:12px">Audiobooks</div><button class="ic" style="right:15px;top:48px;width:20px;height:22px">${I.more}</button><div class="disc"></div>
+      <div class="c" style="top:551px;font-size:18px">${o.name}</div><div class="c" style="top:579px;font-size:11.5px;color:rgba(255,255,255,.6)">Calder&nbsp; ·&nbsp; Field Notes</div><button class="ic" style="right:30px;top:567px;width:18px;height:18px;color:rgba(255,255,255,.6)">${I.heart}</button>
+      ${bar()}${clocks()}<button class="ic" style="left:32px;top:695px;width:17px;height:17px;color:rgba(255,255,255,.35)">${I.shuf}</button><button class="ic" style="left:95px;top:693px;width:20px;height:20px" data-d="pc">${I.prev}</button><button class="ic" style="left:151px;top:674px;width:58px;height:58px;border-radius:50%;background:var(--tint);color:#17110d;padding:16px" data-d="play">${s.play?I.pause:I.play}</button><button class="ic" style="left:245px;top:693px;width:20px;height:20px" data-d="nc">${I.next}</button><button class="ic" data-rep data-part="P2 Repeat button" style="left:302px;top:686px;width:36px;height:36px;padding:9px;color:${lit()?'var(--tint)':'#fff'}">${repIc()}</button>
+      <div class="c" style="top:747px;display:flex;justify-content:center;gap:16px;font-size:11px;align-items:center;color:rgba(255,255,255,.55)"><span style="display:flex;gap:6px;align-items:center;background:rgba(234,123,82,.2);color:#EA9A78;border-radius:14px;padding:6px 11px"><i style="width:12px;height:12px">${I.eq}</i>Large hall</span><span style="display:flex;gap:6px;align-items:center"><i style="width:12px;height:12px">${I.moon}</i>Sleep</span></div>`
+    if(s.drag){const x=cl(X+s.last[s.drag]/D*W-75,8,202);h+=`<div class="peep" style="left:${x}px;${V?'top:580px':'top:556px'}">${V?`<div class="scene">${scene(s.last[s.drag],D)}</div>`:''}<b>${ck(s.last[s.drag],1)}</b><small>${s.drag==='a'?'Starts here':'Ends here'}</small></div>`}
+    if(s.ui==='menu')h+=menu(); if(s.ui==='list'||s.ui==='save')h+=sheet(); if(s.ui==='save')h+=saveMenu(); if(s.say)h+=`<div class="toast">${s.say}</div>`
+    const old=el.querySelector('.ls')?.scrollTop;el.innerHTML=h;if(old)el.querySelector('.ls')&&(el.querySelector('.ls').scrollTop=old)
+  }
+  const seek=t=>{s.t=cl(t,0,D);if(s.on&&(s.t<s.last.a||s.t>s.last.b))s.on=false}
+  const acts={shut(){s.ui=''},play(){s.play=!s.play},b5(){seek(s.t-5e3)},f5(){seek(s.t+5e3)},rep(k){s.rep=k;s.on=false;s.ui=''},
+    part(){s.last??={a:cl(s.t,0,D-2e4),b:cl(s.t+18e3,18e3,D)};s.on=true;s.t=s.last.a;s.play=true;s.ui=''},partoff(){s.on=false},
+    fav(){if(fav()){s.parts=s.parts.filter(p=>p.a!==s.last.a||p.b!==s.last.b);say('Removed from favourite parts')}else{s.parts.push({...s.last,n:s.ch.length?s.ch[at()].n:'Part '+(s.parts.length+1)});say('Kept in favourite parts')}},
+    list(){s.ui='list'},tab(k){s.tab=+k},go(i){s.on=false;s.t=s.ch[i].t;s.ui=''},goPart(i){const p=s.parts[i];s.last={a:p.a,b:p.b};s.on=true;s.t=p.a;s.play=true;s.ui=''},
+    pc(){if(!s.ch.length)return;const k=at();s.on=false;s.t=s.t-s.ch[k].t>2500||!k?s.ch[k].t:s.ch[k-1].t},nc(){const k=at();if(s.ch[k+1]){s.on=false;s.t=s.ch[k+1].t}},
+    add(){s.ch.push({t:s.t,n:'Bookmark '+(s.ch.filter(c=>c.own).length+1),own:1});if(s.ch[0]?.t>0&&s.ch.length===1)s.ch.unshift({t:0,n:'Start',own:1});sorted();s.dirty=true},del(i){s.ch.splice(i,1);s.dirty=true},delPart(i){s.parts.splice(i,1)},
+    ren(k){const n=el.querySelector(`[data-e=${k}]`);n.contentEditable=true;s.edit=k;n.focus();getSelection().selectAllChildren(n);n.onblur=()=>{const l=k[0]==='c'?s.ch:s.parts;if(l[+k.slice(1)]&&n.textContent.trim())l[+k.slice(1)].n=n.textContent.trim();if(k[0]==='c')s.dirty=true;s.edit=null;draw()};n.onkeydown=e=>{if(e.key==='Enter'){e.preventDefault();n.blur()}};return 1},
+    save(){if(!s.dirty)return say('Already saved');s.ui='save'},unsave(){s.ui='list'},saved(){s.dirty=false;s.ui='list';say('Chapters saved')}}
+  let hold,held,grab=null,quiet=0
+  el.addEventListener('pointerdown',e=>{if(s.edit&&e.target.closest('[contenteditable=true]'))return
+    if(e.target.closest('[data-rep]')){held=false;hold=setTimeout(()=>{held=true;quiet=performance.now()+1e5;s.ui='menu';draw()},450);return}
+    const b=e.target.closest('[data-bar]');if(!b)return;const k=e.target.closest('[data-h]')?.dataset.h;grab={k,x:e.clientX,v:k?s.last[k]:0,y:e.clientY};if(k)s.drag=k;else seek((e.clientX-b.getBoundingClientRect().left)/W*D);el.setPointerCapture(e.pointerId);draw()})
+  el.addEventListener('pointermove',e=>{if(!grab)return;if(grab.k){const far=Math.abs(e.clientY-grab.y),g=far>120?.1:far>50?.25:1;grab.v+=(e.clientX-grab.x)/W*D*g;grab.x=e.clientX;const L=s.last;L[grab.k]=Math.round(grab.k==='a'?cl(grab.v,0,L.b-200):cl(grab.v,L.a+200,D))}else seek((e.clientX-el.getBoundingClientRect().left-X)/W*D);draw()})
+  const up=e=>{if(held)quiet=performance.now()+80,held=false;else if(hold){clearTimeout(hold);hold=null;if(e.target.closest?.('[data-rep]')){if(s.on)s.on=false;else s.rep=V?(s.rep==='off'?'one':'off'):({off:'all',all:'one',one:'off'})[s.rep];draw()}}
+    if(grab){if(grab.k){s.t=grab.k==='a'?s.last.a:Math.max(s.last.a,s.last.b-1500);s.drag=null}grab=null;draw()}}
+  el.addEventListener('pointerup',up);el.addEventListener('pointercancel',up)
+  el.addEventListener('click',e=>{if(performance.now()<quiet)return;const d=e.target.closest('[data-d]');if(!d||e.target.closest('[contenteditable=true]'))return;const[f,k]=d.dataset.d.split(':');if(!acts[f](k))draw()})
+  let was=performance.now();setInterval(()=>{const n=performance.now(),dt=n-was;was=n;if(!s.play||s.drag||grab)return;s.t+=dt;if(s.on&&s.t>=s.last.b)s.t=s.last.a;if(s.t>=D)s.t=0;if(!s.edit&&!s.ui)draw()},60)
+  draw()
+}
+player('v',{name:'Sunday at the pier.mp4',dur:185e3,t:46e3,rep:'one',ch:[{t:0,n:'Morning'},{t:41e3,n:'The boats'},{t:96e3,n:'Sunset'},{t:150e3,n:'Going home'}]})
+player('m',{name:'Ember Season',dur:221e3,t:64e3,rep:'off',ch:[]})
+</script>
+</body>
+</html>
