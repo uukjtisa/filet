@@ -424,6 +424,7 @@ fun HomeOverview(vm: BrowserViewModel, pane: PaneController) {
                         when_ = ago(d.listedAt),
                         sub = d.origin,
                         metrics = arrivedRows,
+                        dim = DriveStanding.isOn(d.node.path, dimmed),
                         onClick = { vm.openHomeEntry(d.node, card.map { it.node }, pane) },
                         onLongClick = { menuFor = d.node to false },
                     )
@@ -752,6 +753,7 @@ fun HomeOverview(vm: BrowserViewModel, pane: PaneController) {
                                 when_ = ago(d.listedAt),
                                 sub = d.origin,
                                 metrics = arrivedRows,
+                                dim = DriveStanding.isOn(d.node.path, dimmed),
                                 onClick = { vm.openHomeEntry(d.node, card.map { it.node }, pane) },
                                 onLongClick = { menuFor = d.node to false },
                             )

@@ -97,6 +97,16 @@ internal val BY_EXTENSION: Map<MediaCategory, List<String>> = mapOf(
     MediaCategory.ARCHIVES to listOf("zip", "rar", "7z", "tar", "gz", "bz2", "xz", "tgz", "iso"),
 )
 
+/** The extensions a category holds where there is no media index to ask: another device's list of names. */
+internal fun extensionsOf(category: MediaCategory): List<String> = BY_EXTENSION[category] ?: run {
+    val kind = when (category) {
+        MediaCategory.IMAGES -> dev.niccc2007.filet.vfs.types.TypeKind.IMAGE
+        MediaCategory.VIDEOS -> dev.niccc2007.filet.vfs.types.TypeKind.VIDEO
+        else -> dev.niccc2007.filet.vfs.types.TypeKind.AUDIO
+    }
+    dev.niccc2007.filet.vfs.types.FileTypes.ALL.filter { it.kind == kind && it.galleryLists }.map { it.ext }
+}
+
 
 /**
  * What reading a category came to. Four outcomes, because they mean four different things to
@@ -344,6 +354,26 @@ object CategoryQuery {
     /** [observe] on the songs' table only, for Music: a photo taken never makes it read again. */
     fun observeAudio(context: Context, onChange: () -> Unit): AutoCloseable =
         observe(context, MediaStore.Audio.Media.getContentUri("external"), onChange)
+
+    /**
+     * Every file and folder on the phone, without the folders in [own] and the bins: what this phone tells other
+     * Filets of itself. [use] is given them once and goes through them there and then.
+     */
+    fun everything(context: Context, own: Set<String>, use: (Sequence<dev.niccc2007.filet.index.HiveDb.Entry>) -> Unit) {
+        val c = MediaStore.Files.FileColumns.DATA
+        val (sel, args) = excluding("$c IS NOT NULL", emptyArray(), own)
+        val columns = arrayOf(c, MediaStore.Files.FileColumns.SIZE, MediaStore.Files.FileColumns.DATE_MODIFIED, MediaStore.Files.FileColumns.DATE_ADDED, MediaStore.Files.FileColumns.MIME_TYPE)
+        context.contentResolver.query(MediaStore.Files.getContentUri("external"), columns, sel, args, null)?.use { q ->
+            use(
+                generateSequence { if (q.moveToNext()) q else null }.mapNotNull {
+                    val path = it.getString(0)?.takeIf { p -> p.isNotEmpty() && !p.contains("/.") } ?: return@mapNotNull null
+                    val added = it.getLong(3) * 1000
+                    // A folder is the one row the index gives no type; see [newSelection].
+                    dev.niccc2007.filet.index.HiveDb.Entry(path, if (it.isNull(4)) -1 else it.getLong(1).coerceAtLeast(0), it.getLong(2) * 1000, added)
+                },
+            )
+        } ?: error("the media index didn't answer")
+    }
 
     /** One file and when the media index first recorded it. */
     data class NewRow(val node: VNode, val addedAtMs: Long)

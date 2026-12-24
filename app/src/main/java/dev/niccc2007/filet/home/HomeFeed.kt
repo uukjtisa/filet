@@ -10,6 +10,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
@@ -118,27 +119,7 @@ class HomeFeed(private val context: Context, private val scope: CoroutineScope) 
 
     private val _recent = MutableStateFlow<List<FeedItem>>(emptyList())
 
-    /**
-     * The Home card: the newest [SHOWN].
-     *
-     * Both lists are published without what Filet has just removed, so a delete is off the
-     * screen when the delete returns, not when the media index catches up. [_all] itself keeps
-     * every row the index returned, because paging counts offsets into the index's own list.
-     * See `JustRemoved`.
-     */
-    val recent: StateFlow<List<FeedItem>> = withoutRemoved(_recent)
-
     private val _all = MutableStateFlow<List<FeedItem>>(emptyList())
-
-    /** Everything loaded so far, newest first-appearance first. The New files tab draws this. */
-    val all: StateFlow<List<FeedItem>> = withoutRemoved(_all)
-
-    private fun withoutRemoved(rows: StateFlow<List<FeedItem>>): StateFlow<List<FeedItem>> {
-        val gone = dev.niccc2007.filet.media.MediaAnnounce.justRemoved.paths
-        return kotlinx.coroutines.flow.combine(rows, gone) { r, g ->
-            dev.niccc2007.filet.media.JustRemoved.without(r, g) { it.node.path.path }
-        }.stateIn(scope, kotlinx.coroutines.flow.SharingStarted.Eagerly, rows.value)
-    }
 
     private val _loading = MutableStateFlow(false)
     val loading: StateFlow<Boolean> = _loading.asStateFlow()
@@ -194,6 +175,45 @@ class HomeFeed(private val context: Context, private val scope: CoroutineScope) 
 
     /** The order the rows now held were read in. Paging must continue in the same one. */
     private var loadedBy: HistorySort = HistorySort.DATE_ADDED
+
+    // ── what is given out: below every field above, which these read as soon as they are made ──
+
+    /**
+     * Another device's files for these lists, newest first: by when they came or by their own date, before a
+     * moment, at most so many. They are put in as the lists are given out and never into what paging counts.
+     */
+    var others: (byAdded: Boolean, before: Long?, limit: Int) -> List<FeedItem> = { _, _, _ -> emptyList() }
+
+    private val othersTurn = MutableStateFlow(0)
+
+    /** What [others] answers has changed. */
+    fun othersChanged() { othersTurn.value++ }
+
+    /**
+     * The Home card: the newest [SHOWN].
+     *
+     * Both lists are published without what Filet has just removed, so a delete is off the
+     * screen when the delete returns, not when the media index catches up. [_all] itself keeps
+     * every row the index returned, because paging counts offsets into the index's own list.
+     * See `JustRemoved`.
+     */
+    val recent: StateFlow<List<FeedItem>> = withoutRemoved(_recent) { own ->
+        dev.niccc2007.filet.hive.HiveMerge.into(own, others(order() == HistorySort.DATE_ADDED, null, SHOWN), whole = true) { it.listedAt }.take(SHOWN)
+    }
+
+    /** Everything loaded so far, newest first-appearance first. The New files tab draws this. */
+    val all: StateFlow<List<FeedItem>> = withoutRemoved(_all) { own ->
+        // The first read is still on its way: another device's files alone would look like all there is.
+        if (_outcome.value == null) own
+        else dev.niccc2007.filet.hive.HiveMerge.into(own, others(loadedBy == HistorySort.DATE_ADDED, _windowFrom.value, PAGE), whole = exhausted || own.isEmpty()) { it.listedAt }
+    }
+
+    private fun withoutRemoved(rows: StateFlow<List<FeedItem>>, among: (List<FeedItem>) -> List<FeedItem>): StateFlow<List<FeedItem>> {
+        val gone = dev.niccc2007.filet.media.MediaAnnounce.justRemoved.paths
+        return kotlinx.coroutines.flow.combine(rows, gone, othersTurn) { r, g, _ ->
+            dev.niccc2007.filet.media.JustRemoved.without(among(r), g) { it.node.path.path }
+        }.flowOn(kotlinx.coroutines.Dispatchers.IO).stateIn(scope, kotlinx.coroutines.flow.SharingStarted.Eagerly, rows.value)
+    }
 
     /** The newest page, replacing whatever is loaded. */
     fun refresh() {
@@ -286,6 +306,8 @@ class HomeFeed(private val context: Context, private val scope: CoroutineScope) 
         if (before == null) publishRecent(NewFilesPaging.cardRows(items, SHOWN))
         if (!exhausted) appendPage(items.size, PAGE - FIRST_PAGE)
         _loading.value = false
+        // An empty page is no change to the list, and is news for the others in it: it holds everything now.
+        othersChanged()
     }
 
     /** Must hold [lock]. Reads [count] rows from [offset] in the loaded order and appends them. */

@@ -151,8 +151,16 @@ object DavShares {
     /** The address a desktop mounts. The one string that has to stay put between launches. */
     fun endpoint(host: String, port: Int, code: String): String = "http://$host:$port/a/$code"
 
-    /** The share a fresh install hosts, so the list is never empty and never needs seeding twice. */
+    /**
+     * The share there is when nothing says otherwise, so the list is never empty.
+     *
+     * Of the one folder, on purpose: this is also what an old install without a list and a list that can't be
+     * read come to, and neither may come out sharing more than it did. A new install gets [fresh].
+     */
     fun default(): DavShare = DavShare(id = 1L, label = "My share")
+
+    /** What a new install starts with, written down at once so that it is never taken for [default]. */
+    fun fresh(): DavShare = default().copy(scope = DavScope.WHOLE_PHONE)
 
     /**
      * Replace [share] in [shares], or append it when its id is not there yet.

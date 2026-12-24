@@ -273,6 +273,8 @@ class PaneController(
      * beside the index has no business re-reading. SEARCH.md §14.2, decision 15.
      */
     private val covered: () -> Set<String> = { emptySet() },
+    /** The drives other Filets answer a search for, so that it needn't walk them. */
+    private val answered: () -> Set<String> = { emptySet() },
     /**
      * Told about a result whose check found nothing there, so the index can forget it rather
      * than offer it again on the next keystroke and fail the same check again.
@@ -1923,7 +1925,11 @@ class PaneController(
         // decision 15. Without the index in the plan - the Native search toggle, a cold index -
         // the walk is the answer and reads everything, as it always did.
         val indexAnswers = planned.any { it.kind == SourceKind.INDEX }
-        val walkReq = if (indexAnswers) req.copy(roots = walkGaps(req.roots, covered(), searchReach)) else req
+        // The other Filets answer for their own drives. Not under the Native search toggle, which asks for the
+        // folders to be read.
+        val others = if (indexAnswers) searchSources.filter { it.kind == SourceKind.HIVE && it.handles(req) } else emptyList()
+        val known = if (others.isEmpty()) covered() else covered() + answered()
+        val walkReq = if (indexAnswers) req.copy(roots = walkGaps(req.roots, known, searchReach)) else req
         val sources = planned.filterNot { src ->
             src.kind == SourceKind.WALK && indexAnswers && spansDrives(searchReach) && walkReq.roots.isEmpty()
         }
@@ -1992,7 +1998,7 @@ class PaneController(
             // before the finger leaves the key, and a user who is going to be shown a result
             // should not wait for a walk to come up empty first. Duplicates are removed in
             // `publish`, which is keyed by path.
-            merge(*sources.map { src -> src.search(if (src.kind == SourceKind.WALK) walkReq else req) }.toTypedArray())
+            merge(*(sources + others).map { src -> src.search(if (src.kind == SourceKind.WALK) walkReq else req) }.toTypedArray())
                 .collect { hit -> collected += hit }
             ticker.cancel()
             publish(collected, stable = painted)

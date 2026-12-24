@@ -29,8 +29,13 @@ object Hive {
     /** The longest a wait is held. Under the time a router forgets a quiet connection. */
     const val MOST_WAIT_MS = 50_000L
 
-    /** One file. [added] is when its own device first saw it: a copy keeps a file's old date, and is new all the same. */
-    data class Row(val path: String, val size: Long, val mtime: Long, val added: Long)
+    /**
+     * One file, or a folder when [size] is below nought: a search finds folders by name too. [added] is when its
+     * own device first saw it: a copy keeps a file's old date, and is new all the same.
+     */
+    data class Row(val path: String, val size: Long, val mtime: Long, val added: Long) {
+        val isDir: Boolean get() = size < 0
+    }
 
     /**
      * Part of a list. [cursor] is what to ask after next, in this [epoch]. [full]: this begins the list from
@@ -81,6 +86,15 @@ object Hive {
         if (rel.isEmpty() || rel.split('/').any { it.isEmpty() || it.startsWith(".") || it == ".." }) return null
         return rel.takeUnless { CLOSED.containsMatchIn(path) }
     }
+
+    /**
+     * A list's epoch as a share of [root] gives it out. A device has one list and shares may show parts of it:
+     * whoever copied one part and is then given another has to begin again, or keeps names that aren't there.
+     */
+    fun epochFor(root: VPath, epoch: String): String = epoch + "." + Integer.toHexString(root.toString().hashCode())
+
+    /** The other way about: null when [told] isn't an epoch of [root]'s. */
+    fun epochIn(root: VPath, told: String?): String? = told?.takeIf { it.endsWith("." + Integer.toHexString(root.toString().hashCode())) }?.substringBeforeLast('.')
 
     private val CLOSED = Regex("/Android/(data|obb)/", RegexOption.IGNORE_CASE)
 

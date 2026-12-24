@@ -208,6 +208,8 @@ class FiletGraph(context: Context) {
         }
     }
 
+    private val webdavClient = WebDavProvider(connections)
+
     private val providers: MutableList<FileSystemProvider> = mutableListOf(
         AndroidStorage.localProvider(app, elevated.client),
         SafProvider(app),
@@ -217,7 +219,7 @@ class FiletGraph(context: Context) {
         smb,
         SftpProvider(connections),
         FtpProvider(connections),
-        WebDavProvider(connections),
+        webdavClient,
         dev.niccc2007.filet.locker.LockerProvider { id -> lockers.of(id) },
     )
 
@@ -493,6 +495,34 @@ class FiletGraph(context: Context) {
         dev.niccc2007.filet.media.MediaAnnounce.onScanned = { feed.changed() }
     }
 
+    /** What this phone tells the other Filets of its files, and what they told it. See [dev.niccc2007.filet.hive.HiveHub]. */
+    val hive = run {
+        val db by lazy { runCatching { dev.niccc2007.filet.index.HiveDb.open(app.getDatabasePath(dev.niccc2007.filet.index.HiveDb.NAME)) }.getOrNull() }
+        dev.niccc2007.filet.hive.HiveHub(
+            scope = scope,
+            db = { db },
+            ownFiles = { use ->
+                dev.niccc2007.filet.home.CategoryQuery.everything(app, dev.niccc2007.filet.home.FeedExclusions.ownPaths(dev.niccc2007.filet.data.FiletStore.rootPath(app)), use)
+            },
+            places = { connections.all() },
+            ask = { id, what, waitMs -> webdavClient.hive(id, what, waitMs) },
+            prefs = dev.niccc2007.filet.hive.HivePrefs({ prefs.getString(dev.niccc2007.filet.hive.HivePrefs.KEY) }, { prefs.putString(dev.niccc2007.filet.hive.HivePrefs.KEY, it) }),
+            me = { dev.niccc2007.filet.webdav.DavBeacon.deviceId(app) },
+        )
+    }
+
+    init {
+        connections.whenChanged { hive.placesChanged(it) }
+        home.others = { byAdded, before, limit ->
+            // The rules for what is worth listing hold for names from anywhere.
+            val rules = prefs.feedRules.value
+            hive.newest(dev.niccc2007.filet.hive.HiveList.NEW, null, byAdded, before, limit)
+                .filter { dev.niccc2007.filet.home.FeedExclusions.allows(it.path.path, emptySet(), rules) }
+                .map { f -> dev.niccc2007.filet.home.FeedItem(f.node(), f.mtime, f.where, f.added, by = prefs.newFilesOrder.value) }
+        }
+        scope.launch { hive.lists.collect { home.othersChanged() } }
+    }
+
     /**
      * The folders on screen, which are what the watcher watches. Set by the browser as panes
      * move; see `BrowserViewModel.followVisibleFolders`.
@@ -525,6 +555,7 @@ class FiletGraph(context: Context) {
                 }
             },
             onEvent = { davState.value = it },
+            hive = hive.source,
             pictures = { path, px -> dev.niccc2007.filet.media.Thumbnails.forDrive(app, vfs, path, px) },
             // Everything the index already knows, flattened into the views. One broad query
             // rather than a query per view: the filtering is a pure function and running it
@@ -575,7 +606,10 @@ class FiletGraph(context: Context) {
             // then on. Without it the code, the port and the hosted folder were in-memory only:
             // settable, and gone on the next launch - so the URL a PC had mapped moved and the
             // saved network drive stopped resolving.
-            it.store = dev.niccc2007.filet.data.PrefsDavStore(prefs)
+            it.store = dev.niccc2007.filet.data.PrefsDavStore(prefs).also { kept ->
+                val new = runCatching { app.packageManager.getPackageInfo(app.packageName, 0).run { firstInstallTime == lastUpdateTime } }.getOrDefault(false)
+                if (new && kept.shares == null && kept.code == null && kept.root == null) kept.shares = dev.niccc2007.filet.webdav.DavShares.encode(listOf(dev.niccc2007.filet.webdav.DavShares.fresh()))
+            }
             it.beacon = davBeacon
             // A PC copying over the network drive keeps the phone awake, without a notice of its own.
             it.transferHold = { dev.niccc2007.filet.transfer.TransferKeepAlive.of(app).hold(shown = false) }
@@ -906,6 +940,7 @@ class FiletGraph(context: Context) {
             WalkSearchSource(vfs) { dir, children ->
                 if (dir.scheme in dev.niccc2007.filet.index.VolumeKey.REMOTE_SCHEMES) shareListings.trySend(dir to children)
             },
+            dev.niccc2007.filet.hive.HiveSearch(hive),
         )
 
     fun onFirstScreen() {
@@ -954,6 +989,15 @@ class FiletGraph(context: Context) {
                     if (activitiesStarted > 0) watcher.watch(paths) else watcher.stopAll()
                 }
             }
+            // Only while this phone is shared does anybody ask what is on it.
+            scope.launch {
+                var watch: AutoCloseable? = null
+                davState.map { it.running }.distinctUntilChanged().collect { up ->
+                    watch?.close()
+                    watch = if (up) dev.niccc2007.filet.home.CategoryQuery.observe(app) { hive.ownChanged(true) } else null
+                    hive.ownChanged(up)
+                }
+            }
             (app as? android.app.Application)?.registerActivityLifecycleCallbacks(
                 object : android.app.Application.ActivityLifecycleCallbacks {
                     override fun onActivityStarted(a: android.app.Activity) {
@@ -962,6 +1006,7 @@ class FiletGraph(context: Context) {
                             watcher.watch(watchedFolders.value)
                             mediaWatch.onForeground()
                             configSync.onForeground()
+                            hive.front(true)
                         }
                     }
 
@@ -976,6 +1021,7 @@ class FiletGraph(context: Context) {
                             // Settings, and then lets go. SEARCH.md §14.6.
                             mediaWatch.onBackground()
                             configSync.onBackground()
+                            hive.front(false)
                         }
                     }
 

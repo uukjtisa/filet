@@ -27,6 +27,12 @@ enum class SourceKind {
 
     /** Slow, and certain about whatever it is pointed at. */
     WALK,
+
+    /**
+     * What the other Filets said of their own files. Runs beside the index and never instead of it, so it is
+     * no part of [sourcePlan]: it knows nothing of this phone.
+     */
+    HIVE,
 }
 
 /**

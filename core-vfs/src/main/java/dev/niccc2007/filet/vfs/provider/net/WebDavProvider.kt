@@ -284,6 +284,40 @@ class WebDavProvider(private val connections: NetConnections) : FileSystemProvid
         }.onFailure { if (it is kotlinx.coroutines.CancellationException) throw it }.getOrNull()
     }
 
+    /**
+     * Another Filet asked for its list: [what] is `index`, `wait` or `find` with its query, and [waitMs] how long
+     * it may keep us waiting on purpose.
+     */
+    suspend fun hive(id: String, what: String, waitMs: Long = 0): HiveAnswer = withContext(Dispatchers.IO) {
+        val saved = connections.byId(id) ?: return@withContext HiveAnswer.Refused
+        val root = RemoteIdentity.rootOf(saved)
+        val remote = "/" + saved.share.trim('/') + "/~Hive/" + what.substringBefore('?')
+        fun ask(c: NetConnection, again: Boolean): Pair<HttpURLConnection, Boolean> =
+            open(c, remote, "GET", root, query = what.substringAfter('?', "").ifEmpty { null }).also {
+                it.connectTimeout = HIVE_CONNECT_MS
+                it.readTimeout = HIVE_READ_MS + waitMs.toInt()
+            } to again
+        runCatching {
+            onAddress(id, root) { c ->
+                var (http, again) = ask(c, false)
+                cut(http) { http.responseCode }.let { code ->
+                    // It forgot the nonce it gave us, as [request] knows it.
+                    if (code == 401 && !again && learned.remove(c.id)?.challenge != null) {
+                        http.disconnect()
+                        http = ask(c, true).first
+                    }
+                }
+                cut(http) {
+                    when (http.responseCode) {
+                        200 -> HiveAnswer.Lines(http.inputStream.bufferedReader().use { it.readLines() })
+                        400, 401, 403, 404, 405 -> HiveAnswer.Refused
+                        else -> HiveAnswer.Away
+                    }
+                }.also { http.disconnect() }
+            }
+        }.onFailure { if (it is kotlinx.coroutines.CancellationException) throw it }.getOrDefault(HiveAnswer.Away)
+    }
+
     /** [work] on [http], which a cancel closes: a read waiting on the network does not see one. */
     private suspend fun <T> cut(http: HttpURLConnection, work: () -> T): T = kotlinx.coroutines.coroutineScope {
         val watch = launch {
@@ -519,7 +553,7 @@ class WebDavProvider(private val connections: NetConnections) : FileSystemProvid
         ) { h -> block(c.copy(host = h)) }
     }
 
-    private fun urlFor(c: NetConnection, remote: String): String {
+    private fun urlFor(c: NetConnection, remote: String, query: String? = null): String {
         val scheme = if (c.useTls) "https" else "http"
         val port = when {
             c.port <= 0 -> ""
@@ -528,7 +562,7 @@ class WebDavProvider(private val connections: NetConnections) : FileSystemProvid
             else -> ":${c.port}"
         }
         // One encoder, tested end to end against the server's own decoder (DavNames).
-        return "$scheme://${c.host}$port/${dev.niccc2007.filet.vfs.DavNames.encodePath(remote)}"
+        return "$scheme://${c.host}$port/${dev.niccc2007.filet.vfs.DavNames.encodePath(remote)}" + query?.let { "?$it" }.orEmpty()
     }
 
     /**
@@ -575,14 +609,16 @@ class WebDavProvider(private val connections: NetConnections) : FileSystemProvid
          * milliseconds or it is not going to.
          */
         quick: Boolean = false,
+        /** What comes after the path's question mark, encoded already. A name may hold one too, and that one is encoded. */
+        query: String? = null,
     ): HttpURLConnection =
         runCatching {
-            val http = URL(urlFor(c, remote)).openConnection() as HttpURLConnection
+            val http = URL(urlFor(c, remote, query)).openConnection() as HttpURLConnection
             setMethod(http, method)
             http.connectTimeout = if (quick) PROBE_TIMEOUT_MS else 15_000
             http.readTimeout = if (quick) PROBE_TIMEOUT_MS else 30_000
             http.instanceFollowRedirects = true
-            if (!c.anonymous && c.user.isNotEmpty()) authorize(http, c, method, remote, quick)
+            if (!c.anonymous && c.user.isNotEmpty()) authorize(http, c, method, remote, quick, query)
             http.setRequestProperty("User-Agent", "Filet")
             http
         }.getOrElse {
@@ -615,13 +651,13 @@ class WebDavProvider(private val connections: NetConnections) : FileSystemProvid
      * Learned up front rather than on a 401 because an upload streams its body before the status
      * comes back: a PUT that met its first challenge mid-file would have to send the file twice.
      */
-    private fun authorize(http: HttpURLConnection, c: NetConnection, method: String, remote: String, quick: Boolean) {
+    private fun authorize(http: HttpURLConnection, c: NetConnection, method: String, remote: String, quick: Boolean, query: String? = null) {
         val now = System.currentTimeMillis()
         val l = if (c.useTls) null else learned[c.id]?.takeIf { now - it.at < RELEARN_MS }
             ?: learn(c, remote, quick)?.also { learned[c.id] = it }
         val challenge = l?.challenge
         if (challenge != null) {
-            val uri = URL(urlFor(c, remote)).file
+            val uri = URL(urlFor(c, remote, query)).file
             val cnonce = java.util.UUID.randomUUID().toString().replace("-", "").take(16)
             http.setRequestProperty(
                 "Authorization",
@@ -837,6 +873,10 @@ class WebDavProvider(private val connections: NetConnections) : FileSystemProvid
 
         /** A picture not here by now is quicker read out of the file. */
         private const val PICTURE_MS = 6_000
+
+        /** For another Filet's list. A device on the same network answers at once, or isn't there. */
+        private const val HIVE_CONNECT_MS = 4_000
+        private const val HIVE_READ_MS = 20_000
 
         /** How long a free-space reading is reused. It is a network round trip per card draw. */
         private const val QUOTA_TTL_MS = 30_000L

@@ -48,6 +48,8 @@ import dev.niccc2007.filet.ui.tabs.NRow
 import dev.niccc2007.filet.ui.tabs.DotState
 import dev.niccc2007.filet.ui.tabs.SmallBtn
 import dev.niccc2007.filet.ui.tabs.TabButton
+import dev.niccc2007.filet.ui.dialogs.DlgKv
+import dev.niccc2007.filet.ui.dialogs.DlgPick
 import dev.niccc2007.filet.ui.dialogs.BtnKind
 import dev.niccc2007.filet.ui.dialogs.Dlg
 import dev.niccc2007.filet.ui.dialogs.DlgBody
@@ -466,6 +468,7 @@ private fun ShareDialog(
     val others = existing.filter { it.id != share.id }
     val codeTaken = code.isNotBlank() && !DavShares.codeAvailable(others, code)
     val isNew = existing.none { it.id == share.id }
+    var more by remember(share.id) { mutableStateOf(false) }
     // What leaves for the picker is everything typed so far, the code included, so the editor
     // that comes back is this one with a folder in it.
     val pickFolder = { onPickFolder(draft.copy(code = code.trim().takeIf { it.isNotEmpty() })) }
@@ -481,30 +484,21 @@ private fun ShareDialog(
             DlgField("Name", draft.label, { draft = draft.copy(label = it) }, hint = "Photos")
 
             DlgSection("What is in it")
-            if (draft.customRoot == null) {
-                ChipRow(
-                    "Preset",
-                    DavScope.entries.map { it.label },
-                    draft.scope.label,
-                ) { picked ->
-                    draft = draft.copy(scope = DavScope.entries.first { it.label == picked })
-                }
-                Spacer(Modifier.height(6.dp))
-                SmallBtn("Or pick a folder", onClick = pickFolder)
-            } else {
-                Text(
-                    draft.customRoot.orEmpty(),
-                    fontSize = 10.sp,
-                    fontFamily = FontFamily.Monospace,
-                    color = Filet.colors.fg3,
-                )
-                Spacer(Modifier.height(6.dp))
-                Row {
-                    SmallBtn("Change", onClick = pickFolder)
-                    Spacer(Modifier.width(6.dp))
-                    SmallBtn("Use a preset") { draft = draft.copy(customRoot = null) }
+            val whole = draft.customRoot == null && draft.scope == DavScope.WHOLE_PHONE
+            DlgPick(FiletIcons.Storage, DavScope.WHOLE_PHONE.label, selected = whole) { draft = draft.copy(scope = DavScope.WHOLE_PHONE, customRoot = null) }
+            // Only for a share made that way: a new one is the whole phone or a folder of one's choosing.
+            if (share.customRoot == null && share.scope == DavScope.SHARED_FOLDER) {
+                DlgPick(FiletIcons.Folder, DavScope.SHARED_FOLDER.label, selected = draft.customRoot == null && draft.scope == DavScope.SHARED_FOLDER) {
+                    draft = draft.copy(scope = DavScope.SHARED_FOLDER, customRoot = null)
                 }
             }
+            if (more || draft.customRoot != null) {
+                DlgPick(FiletIcons.Folder, "Only one folder", detail = draft.customRoot?.let(::folderShown), selected = draft.customRoot != null, onClick = pickFolder)
+            } else {
+                Spacer(Modifier.height(6.dp))
+                SmallBtn("More options") { more = true }
+            }
+            DlgKv("Found by search", draft.rootLabel)
 
             DlgSection("While it is running")
             DlgTick(
@@ -623,6 +617,9 @@ private fun ShareDialog(
         }
     }
 }
+
+/** A shared folder's path as it is read, without the scheme it is kept with. */
+private fun folderShown(root: String): String = root.substringAfter("://")
 
 @Composable
 private fun PortDialog(

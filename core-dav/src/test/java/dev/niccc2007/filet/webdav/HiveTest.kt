@@ -55,6 +55,7 @@ class HiveTest {
             all.split(' ')[1].toInt() to all.substringAfter("\r\n\r\n")
         }
 
+    private val e1 = Hive.epochFor(root, "e1")
     private fun base(s: WebDavServer) = "/a/${s.state().shares.first().code}/~Hive"
 
     @Test
@@ -69,7 +70,7 @@ class HiveTest {
         assertEquals(listOf("old.txt"), page.gone)
         assertEquals(7L, page.cursor)
         assertTrue(page.full)
-        assertFalse(Hive.read(ask(s, "${base(s)}/index?epoch=e1&since=3&limit=9999999").second.lineSequence())!!.full)
+        assertFalse(Hive.read(ask(s, "${base(s)}/index?epoch=$e1&since=3&limit=9999999").second.lineSequence())!!.full)
         assertEquals("since e1 3 ${Hive.MOST}", hive.asked.last())
     }
 
@@ -98,7 +99,7 @@ class HiveTest {
         assertEquals(1, found.rows.size)
         assertEquals("find [new, song] ${Hive.MOST_FOUND}", hive.asked.last())
         assertEquals(400, ask(s, "${base(s)}/find?q=%20").first)
-        val waited = ask(s, "${base(s)}/wait?epoch=e1&since=5&ms=99999999").second
+        val waited = ask(s, "${base(s)}/wait?epoch=$e1&since=5&ms=99999999").second
         assertTrue("await e1 5 ${Hive.MOST_WAIT_MS}" in hive.asked)
         assertFalse(waited.contains("mp3"))
         // The cursor it was asked with, not one past the file it doesn't name.
@@ -137,7 +138,7 @@ class HiveTest {
         val s = up(Everything(), idle = 30)
         val was = s.state().shares.first().lastActivity
         Thread.sleep(30)
-        ask(s, "${base(s)}/wait?epoch=e1&since=7&ms=1")
+        ask(s, "${base(s)}/wait?epoch=$e1&since=7&ms=1")
         ask(s, "${base(s)}/index")
         assertEquals(was, s.state().shares.first().lastActivity)
     }
@@ -151,6 +152,18 @@ class HiveTest {
         assertNull(Hive.read(sequenceOf("<html>")))
         assertNull(Hive.read(sequenceOf("""{"v":2}""")))
         assertNull(Hive.read(emptySequence()))
+    }
+
+    @Test
+    fun `a share that shows another folder is a list of its own`() {
+        val hive = Everything()
+        val s = up(hive, customRoot = VPath("local", "/storage/emulated/0/Download"))
+        // Told by the share of the whole phone, before it was changed to one folder of it.
+        assertTrue(Hive.read(ask(s, "${base(s)}/index?epoch=$e1&since=7").second.lineSequence())!!.full)
+        assertEquals("since null 7 ${Hive.MOST}", hive.asked.last())
+        assertEquals("e1", Hive.epochIn(root, e1))
+        assertNull(Hive.epochIn(root, "e1"))
+        assertNull(Hive.epochIn(root, null))
     }
 
     @Test
