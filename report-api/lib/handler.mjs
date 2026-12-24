@@ -4,6 +4,7 @@ import { hashSubject, hit, ipSubject, keysFor } from "./limiter.mjs";
 import { Refusal, validate, INSTALL_ID } from "./validate.mjs";
 import { buildIssue } from "./issue.mjs";
 import { createIssue } from "./github.mjs";
+import { appAuth } from "./app-auth.mjs";
 import { storeAll } from "./blob.mjs";
 
 /**
@@ -24,10 +25,33 @@ import { storeAll } from "./blob.mjs";
  * answers - so no web page can make its visitors file reports.
  */
 export function createHandler({ env, store, blob, fetchImpl = fetch, now = () => Date.now(), log = defaultLog }) {
-  const secrets = [env.REPORT_GITHUB_TOKEN, env.KV_REST_API_TOKEN, env.UPSTASH_REDIS_REST_TOKEN, env.BLOB_READ_WRITE_TOKEN, env.REPORT_KEY_SALT]
+  const secrets = [env.REPORT_GITHUB_TOKEN, env.REPORT_APP_KEY, env.KV_REST_API_TOKEN, env.UPSTASH_REDIS_REST_TOKEN, env.BLOB_READ_WRITE_TOKEN, env.REPORT_KEY_SALT]
     .filter((s) => typeof s === "string" && s.length >= 8);
   const respond = responder(secrets);
   const api = env.VERCEL_ENV !== "production" && env.REPORT_GITHUB_API ? env.REPORT_GITHUB_API.replace(/\/+$/, "") : "https://api.github.com";
+  const app = env.REPORT_APP_ID && env.REPORT_APP_KEY ? appAuth({ appId: env.REPORT_APP_ID, key: env.REPORT_APP_KEY, repo: C.REPO, api, fetchImpl, now }) : null;
+
+  /**
+   * Files [issue] as the app when there is one, and with the personal token when there isn't or when the app
+   * can't sign in: a wrong key must cost the bot's name on a report, never the report.
+   */
+  async function file(issue) {
+    const personal = env.REPORT_GITHUB_TOKEN;
+    let made = null;
+    if (app) {
+      try {
+        made = await createIssue({ fetchImpl, api, repo: C.REPO, token: await app.token(), issue });
+        if (made.status === 401) app.forget();
+      } catch (e) {
+        log("app_sign_in_failed", { status: e?.status ?? null });
+        made = { ok: false, status: e?.status === 403 || e?.status === 429 ? e.status : 401, retryAfter: null };
+      }
+      // 401 and 404: signed out, or not installed on this repository. Nothing was filed by it.
+      if (made.ok || !personal || (made.status !== 401 && made.status !== 404)) return made;
+      log("filed_with_token", { status: made.status });
+    }
+    return createIssue({ fetchImpl, api, repo: C.REPO, token: personal, issue });
+  }
 
   return async function handle(request, ip) {
     try {
@@ -48,8 +72,8 @@ export function createHandler({ env, store, blob, fetchImpl = fetch, now = () =>
     if (!type.startsWith("application/json")) {
       return respond(415, err("unsupported_media_type", "Reports are sent as application/json."));
     }
-    if (!env.REPORT_GITHUB_TOKEN || !env.REPORT_KEY_SALT) {
-      log("misconfigured", { token: !!env.REPORT_GITHUB_TOKEN, salt: !!env.REPORT_KEY_SALT });
+    if ((!app && !env.REPORT_GITHUB_TOKEN) || !env.REPORT_KEY_SALT) {
+      log("misconfigured", { app: !!app, token: !!env.REPORT_GITHUB_TOKEN, salt: !!env.REPORT_KEY_SALT });
       return respond(503, err("not_configured", "Reporting is not set up on the server yet."));
     }
     if (!store) {
@@ -113,7 +137,7 @@ export function createHandler({ env, store, blob, fetchImpl = fetch, now = () =>
 
     const { stored, dropped } = await storeAll(blob, report.images);
     const issue = buildIssue(report, { images: stored, dropped, receivedAt: new Date(t) });
-    const made = await createIssue({ fetchImpl, api, repo: C.REPO, token: env.REPORT_GITHUB_TOKEN, issue });
+    const made = await file(issue);
 
     if (!made.ok) {
       // The report was not filed, so it must be possible to send it again.

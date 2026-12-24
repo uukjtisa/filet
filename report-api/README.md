@@ -12,7 +12,8 @@ One route, `POST /api/report`. Nothing else in the service writes anything.
 
 | Variable | Required | What it is |
 |---|---|---|
-| `REPORT_GITHUB_TOKEN` | yes | The fine-grained token described below. |
+| `REPORT_APP_ID` + `REPORT_APP_KEY` | one of the two | The GitHub App that files the reports, described below. Reports then come from its bot. |
+| `REPORT_GITHUB_TOKEN` | one of the two | The fine-grained token described below. Used when there is no app, or when the app can't sign in. Reports then come from the token's owner. |
 | `REPORT_KEY_SALT` | yes | Any long random string, e.g. `openssl rand -hex 32`. IPs and install ids are hashed with it before they are stored, so the store never holds a raw IP. If you change it, all rate-limit counters reset. |
 | `KV_REST_API_URL` + `KV_REST_API_TOKEN` | yes | The Redis store holding the rate-limit counters. The Upstash integration sets these for you; older installs of it name them `UPSTASH_REDIS_REST_URL` / `UPSTASH_REDIS_REST_TOKEN`, and both pairs work. |
 | `BLOB_READ_WRITE_TOKEN` | no | Vercel Blob, for photos. Without it, reports are still filed, and the issue says that a photo was sent but not stored. |
@@ -29,6 +30,27 @@ Local testing only - never set these on a deployment:
 A serverless function's memory belongs to one short-lived instance, so a counter kept there is not
 a rate limit. An endpoint that holds a write token and has no limit is the one thing this service
 must never be.
+
+### The app: reports under a name of their own
+
+GitHub shows whoever the key belongs to as the author of an issue. With a personal token that is its
+owner, on reports the owner never wrote. A GitHub App has a name and a picture of its own.
+
+1. GitHub → Settings → Developer settings → **GitHub Apps** → New GitHub App.
+   - **Name:** what the reports are signed with, e.g. `filet-reports`. GitHub adds `[bot]`.
+   - **Homepage URL:** the repository's address. **Webhook:** untick *Active*.
+   - **Repository permissions:** **Issues: Read and write**. Leave everything else at *No access*.
+   - **Where can it be installed:** *Only on this account*.
+2. On the app's page, note the **App ID**, and under *Private keys* press **Generate a private key**.
+   A `.pem` file is downloaded.
+3. *Install App* → install it on the account → *Only select repositories* → `uukjtisa/filet`.
+4. Vercel → the project → Settings → Environment Variables, for Production: `REPORT_APP_ID`, and
+   `REPORT_APP_KEY` with the whole text of the `.pem` file. Mark the key *Sensitive*. Redeploy.
+5. Send a report from the app. Once it carries the bot's name, delete the `.pem` file, and
+   `REPORT_GITHUB_TOKEN` can go too, or stay as the way back.
+
+The key is only used here to ask for a token that covers this repository's issues and dies within the
+hour. A leaked key is revoked on the app's page, and nothing else has to change.
 
 ### The token: fine-grained, one repository, Issues only
 
