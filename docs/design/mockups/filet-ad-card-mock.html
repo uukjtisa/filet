@@ -1,0 +1,136 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>filet-orchestrator · the card for the maker's other apps</title>
+<!--
+  One card, a page for each product, in that product's own look with a real picture of it. In Filet it shows
+  FDNT, Trawl and Peek; in FDNT it shows Peek and RedDot. It stays until it is sent away: X, Back, a flick down, or
+  its own menu. Home and the dashboard behind are pictures of the running builds and are not part of this.
+-->
+<style>
+*{box-sizing:border-box;margin:0}
+body{background:#0D0D0C;color:#D9D6CF;font:14px/1.45 Roboto,"Segoe UI",system-ui,sans-serif;padding:24px 28px 60px}
+h1{font-size:21px;color:#F0EEE9;font-weight:600}.sub{color:#A9A59C;margin:3px 0 18px}
+button{font:inherit;color:inherit;border:0;background:none;cursor:pointer;padding:0}
+main{display:flex;flex-wrap:wrap;gap:40px;align-items:flex-start}
+.cap{font-size:12px;color:#8F8B82;margin-bottom:8px}.cap b{color:#D9D6CF}
+.tools{display:flex;flex-wrap:wrap;align-content:flex-end;gap:8px;margin-bottom:12px;min-height:72px}
+.tools button,.tools label{height:32px;display:flex;align-items:center;gap:7px;border:1px solid #34342F;background:#1C1C1A;border-radius:9px;padding:0 12px;font-size:12.5px;cursor:pointer;white-space:nowrap}
+.tools button{background:#7FA8B8;border-color:#7FA8B8;color:#0E1417;font-weight:500}.tools .over{background:#1C1C1A;border-color:#34342F;color:#D9D6CF}.tools [hidden]{display:none}.tools input{accent-color:#7FA8B8;margin:0}
+.stage{position:relative;overflow:hidden;touch-action:none;user-select:none;background:#161614}
+.phone{width:360px;height:800px;border-radius:30px;box-shadow:0 0 0 1px #2F2F2B,0 18px 60px #0008}
+.pc{width:640px;height:560px;border-radius:9px;box-shadow:0 0 0 1px #2A363C,0 18px 60px #0008;background:#0E1315}
+.pc .tb{position:absolute;left:0;right:0;top:0;height:32px;background:#0E1315;z-index:6;display:flex;align-items:center;font-size:12px;color:#B9C4C9;padding-left:11px;gap:8px}
+.pc .tb img{width:16px;height:16px}.pc .tb span{flex:1}.pc .tb svg{width:46px;height:12px;stroke:#B9C4C9;fill:none}
+.back{position:absolute;inset:0;width:100%;pointer-events:none}.pc .back{top:32px;height:auto}
+.scr,.lit{position:absolute;inset:0;opacity:0;pointer-events:none}.scr{background:#000}
+.track{position:absolute;inset:0;perspective:1100px}
+.pc .track,.pc .scr,.pc .lit{top:32px}
+.card{position:absolute;left:50%;width:324px;margin-left:-162px;top:50%;border-radius:28px;overflow:hidden;border:1px solid #ffffff1c;will-change:transform;box-shadow:0 30px 70px #000b;color:#fff;cursor:grab}
+.card:active{cursor:grabbing}
+.peek{background:linear-gradient(170deg,#12857b,#0b3f3a 46%,#0a2422);--p:#5eead4;--on:#06201b;--dim:#b7d6d1;--mid:#0b3f3a;--menu:#124f49;--tick:#7cf3e2}
+.fdnt{background:linear-gradient(170deg,#3E6E82,#17272F 46%,#0E1518);--p:#8FC1D3;--on:#0B171C;--dim:#A9BDC5;--mid:#17272F;--menu:#22363F;--tick:#6FD69A}
+.trawl{background:linear-gradient(170deg,#8E4F2A,#2A1A11 46%,#150E0A);--p:#E0925A;--on:#1A1008;--dim:#C3B0A1;--mid:#2A1A11;--menu:#3B271B;--tick:#E0A868}
+.trawl .shot{width:86%;left:25%}
+.trawl .brand b{font-family:Fraunces,Georgia,serif;font-weight:600;letter-spacing:-.01em}
+.reddot{background:linear-gradient(170deg,#3a161b,#15171c 46%,#15171c);--p:#e5484d;--on:#fff;--dim:#a9b1bd;--mid:#15171c;--menu:#262a32;--tick:#ff8a8d}
+.art{height:178px;position:relative;overflow:hidden}
+.shot{position:absolute;left:9%;top:24px;width:118%;border-radius:11px;box-shadow:0 18px 40px #000a;will-change:transform}
+.ring{position:absolute;inset:0;border-radius:50%!important;border:2px solid #e5484d;opacity:0}
+.fade{position:absolute;inset:0;background:linear-gradient(transparent 42%,var(--mid) 98%)}
+.shine{position:absolute;inset:-40% -60%;background:linear-gradient(105deg,transparent 46%,#ffffff2e 50%,transparent 54%);opacity:0}
+.brand{position:absolute;left:18px;bottom:8px;display:flex;gap:12px;align-items:center}
+.brand .ic{position:relative;width:50px;height:50px;filter:drop-shadow(0 6px 14px #0009)}.brand .ic>*{width:50px;height:50px;display:block;border-radius:12px}
+.brand b{font:650 33px/1.1 "Segoe UI Variable Display","Segoe UI",Roboto,sans-serif;letter-spacing:-.035em;padding-right:4px}
+.x{position:absolute;right:10px;top:10px;width:44px;height:44px;display:grid;place-items:center}
+.x svg{width:36px;height:36px}
+.bd{padding:9px 18px 12px}
+.chip{display:inline-block;border:1px solid #ffffff33;border-radius:99px;padding:3px 11px;font-size:11.5px}
+h3{font-size:16px;line-height:1.3;margin:11px 0 5px;font-weight:600}
+.c{display:flex;gap:9px;margin:6px 0;font-size:13px;align-items:flex-start}.c svg{width:15px;height:15px;margin-top:2px;flex:none;color:var(--tick)}
+.bd p{color:var(--dim);font-size:12.5px;margin:7px 0 14px}
+.btns{display:flex;gap:8px}.btns button{flex:1;height:42px;border-radius:99px;font-weight:600;font-size:13.5px;transition:transform .16s cubic-bezier(.2,.8,.2,1)}.btns button:active{transform:scale(.95)}
+.btns .a{background:var(--p);color:var(--on)}.btns .b{background:#ffffff1c}
+.bot{display:flex;align-items:center;margin-top:7px;min-height:38px}.dots{flex:1;display:flex;gap:7px}.dots u{height:7px;width:7px;border-radius:9px}
+.away{color:var(--dim);font-size:12.5px;padding:9px 0 9px 10px;display:flex;align-items:center;gap:5px}.away svg{width:12px;height:12px}
+.menu{position:absolute;right:14px;bottom:46px;width:186px;background:var(--menu);border:1px solid #ffffff1c;border-radius:14px;padding:6px;box-shadow:0 12px 34px #000a;z-index:3;display:none;animation:pop .14s ease-out}
+.menu.on{display:block}@keyframes pop{from{opacity:0;transform:translateY(6px)}}
+.menu button{display:block;width:100%;text-align:left;border-radius:9px;padding:9px 11px;font-size:13.5px}.menu button:hover{background:#ffffff14}.menu small{display:block;color:var(--dim);font-size:11.5px}
+.said{position:absolute;left:0;right:0;bottom:20px;text-align:center;font-size:12px;color:#9A968D;opacity:0;transition:opacity .25s;pointer-events:none}.said.on{opacity:1}.said span{background:#2A2A26;border:1px solid #34342F;border-radius:9px;padding:7px 12px}
+.notes{max-width:640px;margin-top:22px;font-size:13px;padding-left:18px}.notes li{margin:6px 0}.notes b{color:#F0EEE9}
+.log{margin-top:22px;font-size:12.5px;color:#8F8B82}
+</style>
+</head>
+<body><div data-session style="font:600 12px/1 Roboto,'Segoe UI',sans-serif;color:#7FA8B8;margin:0 0 12px">filet-orchestrator</div>
+<h1>The card for FDNT, Trawl, Peek and RedDot</h1>
+<p class="sub">Swipe it, press Next, or flick it down. It never closes by itself.</p>
+<main>
+  <div data-part="P1 Card in Filet" style="width:360px">
+    <div class="tools"><button data-again="phone">Open it again</button><label><input type="checkbox" data-has="phone" data-what="fdnt"> FDNT is connected</label><label><input type="checkbox" data-has="phone" data-what="trawl"> Trawl is installed</label><button class="over" data-over="phone" hidden>Start over</button></div>
+    <div class="stage phone" id="phone"><img class="back" src="../../screenshots/01-home.png" alt=""><div class="scr"></div><div class="lit"></div><div class="track"></div><div class="said"><span></span></div></div>
+  </div>
+  <div data-part="P2 Card in FDNT">
+    <div class="tools"><button data-again="pc">Open it again</button><label><input type="checkbox" data-has="pc" data-what="peek"> Peek is installed</label><label><input type="checkbox" id="slow"> Slow motion</label><button class="over" data-over="pc" hidden>Start over</button></div>
+    <div class="stage pc" id="pc"><div class="tb"><img src="img/ad-filet-icon.webp" alt=""><span>Filet Desktop Network Tool</span><svg viewBox="0 0 46 12"><path d="M4 6h10"/></svg><svg viewBox="0 0 46 12"><rect x="10" y="1.5" width="9" height="9"/></svg><svg viewBox="0 0 46 12"><path d="m14 1.5 9 9m0-9-9 9"/></svg></div><img class="back" src="img/ad-fdnt.webp" alt=""><div class="scr"></div><div class="lit"></div><div class="track"></div><div class="said"><span></span></div></div>
+    <ul class="notes" data-part="P3 When it comes">
+      <li><b>First</b> after 3 days of using the app, then once every 2 weeks at most.</li>
+      <li><b>Only on Home</b>, a moment after opening. Never over a file, a job or a question.</li>
+      <li><b>What you already have</b> is left out: Trawl once it is on this phone, FDNT once this phone has connected to it, Peek once it is on this PC. RedDot goes with Peek, since it is included in it.</li>
+      <li><b>What can't be seen</b> (Peek from a phone, RedDot in a browser) is left out once you tap its See button.</li>
+      <li><b>Nothing left to show</b>, no card.</li>
+      <li><b>Leaving it</b> any way but "Don't show again" means see you in 2 weeks.</li>
+    </ul>
+  </div>
+</main>
+<p class="log">Round 3: Trawl joins the card on a phone that doesn't have it. Round 2: in FDNT the card shows Peek and RedDot; a See button tapped once leaves out what can't be seen. Round 1, 2026-12-24.</p>
+<script>
+const cl=(x,a=0,b=1)=>Math.max(a,Math.min(b,x)),mix=(a,b,t)=>a+(b-a)*t,eo=t=>1-Math.pow(1-cl(t),3),pop=t=>{t=cl(t);const c=1.6;return 1+(c+1)*Math.pow(t-1,3)+c*Math.pow(t-1,2)}
+/* a real spring: stiffness and damping, and it takes over the finger's speed */
+class Sp{constructor(x,k,d){this.x=this.to=x;this.v=0;this.k=k;this.d=d}go(to,v){this.to=to;if(v!=null)this.v=v}set(x){this.x=this.to=x;this.v=0}step(dt){for(let i=0;i<4;i++){const h=dt/4;this.v+=(-this.k*(this.x-this.to)-2*this.d*Math.sqrt(this.k)*this.v)*h;this.x+=this.v*h}if(Math.abs(this.x-this.to)<.0005&&Math.abs(this.v)<.005){this.x=this.to;this.v=0}}}
+const EYE='<svg viewBox="0 0 944 944"><defs><linearGradient id="g" x2="0" y2="1"><stop stop-color="#12857b"/><stop offset="1" stop-color="#124f49"/></linearGradient><clipPath id="c"><rect width="944" height="944" rx="210"/></clipPath></defs><g clip-path="url(#c)"><rect width="944" height="944" fill="url(#g)"/><g class="lid"><circle cx="472" cy="530" r="320" fill="#fff"/><g class="pu"><circle cx="472" cy="460" r="132" fill="#0a2422"/><circle cx="532" cy="406" r="36" fill="#fff"/></g></g><rect y="560" width="944" height="384" fill="#5eead4"/></g></svg>'
+const ICON='<img src="img/ad-filet-icon.webp" alt="">',CK='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="m5 12.5 4.5 4.5L19 7.5"/></svg>'
+const P={
+ fdnt:{n:'FDNT',ic:ICON,shot:'img/ad-fdnt.webp',on:'Windows PC',t:'Your phone as a drive on your PC',c:['Open, copy and play its files in File Explorer','Share PC folders to your phone','Stays on your own Wi-Fi'],p:'Filet Desktop Network Tool. Open source.',hue:'#3E8CA8'},
+ peek:{n:'Peek',ic:EYE,shot:'img/ad-peek.webp',on:'Windows PC',t:'A light browser that blocks the ads',c:['Ad and tracker blocking built in','RedDot, the media downloader, built in','Easy on memory, even with many tabs'],p:'Free and open source.',hue:'#12857b'},
+ trawl:{n:'Trawl',ic:'<img src="img/ad-trawl-icon.webp" alt="">',shot:'img/ad-trawl.webp',on:'Android phone',t:'A general-purpose media downloader',c:['Downloads keep going when you leave','A floating window: paste and go','Works with Filet'],p:'Free and open source.',hue:'#C96F3F'},
+ reddot:{n:'RedDot',ic:'<span class="ring"></span><span class="ring"></span><img src="img/ad-reddot-icon.webp" alt="">',shot:'img/ad-reddot.webp',on:'Chrome, Edge, Brave, Peek',t:'A reliable universal media downloader',c:['Detects any playback, even images','Keeps your recording even if the tab closes','Already included in Peek'],p:'Free and open source.',hue:'#A8323A'}}
+const decks=[]
+function deck(id,all,maker){
+ const el=document.getElementById(id),T=el.querySelector('.track'),W=el.clientWidth,H=T.clientHeight,pg=new Sp(0,230,.86),yy=new Sp(1.2,170,.78);let ks=all;const seen=new Set(),had=new Set(),blind=id==='pc'?'reddot':'peek',gone_=q=>seen.has(q)||had.has(q)||id==='pc'&&q==='reddot'&&had.has('peek');let C=[],age=0,gone=1,dr=null,k=1
+ const build=()=>{T.innerHTML=ks.map((q,i)=>{const a=P[q],end=i===ks.length-1,o=ks.length>1?ks[end?0:i+1]:null;return `<div class="card ${q}" data-part="${id==='pc'?'P2':'P1'} ${a.n} page"><div class="art"><img class="shot" src="${a.shot}" alt="" draggable="false"><div class="shine"></div><div class="fade"></div><div class="brand"><div class="ic">${a.ic.replaceAll('"g"',`"g-${id}"`).replaceAll('"c"',`"c-${id}"`).replace('#g)',`#g-${id})`).replace('#c)',`#c-${id})`)}</div><b>${a.n}</b></div><button class="x" data-do="x" title="Close"><svg viewBox="0 0 36 36" fill="none" stroke="#fff" stroke-linecap="round"><circle cx="18" cy="18" r="17" fill="#0007" stroke="#ffffff2e"/><path d="m13 13 10 10m0-10L13 23" stroke-width="1.8"/></svg></button></div><div class="bd"><span class="chip l">${a.on}</span><h3 class="l">${a.t}</h3>${a.c.map(t=>`<div class="c l">${CK}<span>${t}</span></div>`).join('')}<p class="l">${a.p}<br>By Niccc2007, the developer of ${maker}.</p><div class="btns l"><button class="a" data-do="see">See ${a.n}</button>${o?`<button class="b" data-do="turn">${end?'Back to':'Next:'} ${P[o].n}</button>`:''}</div><div class="bot l"><span class="dots">${o?'<u></u>'.repeat(ks.length):''}</span><button class="away" data-do="menu">Don't show <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"/></svg></button></div></div><div class="menu"><button data-do="later">Not now<small>Back in 2 weeks</small></button><button data-do="never">Don't show again</button></div></div>`}).join('');C=[...T.children]}
+ const shut=()=>C.forEach(c=>c.querySelector('.menu').classList.remove('on'))
+ let tm;const say=t=>{const s=el.querySelector('.said');s.firstChild.textContent=t;s.classList.add('on');clearTimeout(tm);tm=setTimeout(()=>s.classList.remove('on'),2200)}
+ const bye=(t,v=0)=>{if(gone)return;gone=1;shut();yy.k=120;yy.go(1.2,v);say(t)}
+ const over=document.querySelector(`[data-over=${id}]`)
+ const show=()=>{ks=all.filter(q=>!gone_(q));over.hidden=!seen.size;if(!ks.length){gone=1;yy.set(1.2);T.innerHTML='';C=[];return say('Nothing left to show, so no card')}build();gone=0;age=0;pg.set(0);yy.k=170;yy.set(1.1);yy.go(0);el.querySelector('.said').classList.remove('on')}
+ const at=e=>{const r=T.getBoundingClientRect();return[e.clientX-r.left,e.clientY-r.top]}
+ T.onpointerdown=e=>{if(gone||e.target.closest('button')||!e.target.closest('.card'))return;shut();const[x,y]=at(e);dr={x,y,p:pg.x,lx:x,ly:y,vx:0,vy:0,t:performance.now()};T.setPointerCapture(e.pointerId)}
+ T.onpointermove=e=>{if(!dr)return;const[x,y]=at(e),n=performance.now(),d=Math.max(1,n-dr.t)/1000;if(!dr.ax&&Math.hypot(x-dr.x,y-dr.y)>7)dr.ax=Math.abs(x-dr.x)>Math.abs(y-dr.y)?'x':'y';dr.vx=mix(dr.vx,(x-dr.lx)/d,.4);dr.vy=mix(dr.vy,(y-dr.ly)/d,.4);dr.lx=x;dr.ly=y;dr.t=n
+  if(dr.ax==='x'){const most=ks.length-1;let q=dr.p-(x-dr.x)/W;if(q<0)q*=.3;if(q>most)q=most+(q-most)*.3;pg.set(q)}if(dr.ax==='y'){const q=(y-dr.y)/H;yy.set(q<0?q*.25:q)}}
+ T.onpointerup=T.onpointercancel=()=>{if(!dr)return;const d=dr;dr=null;if(d.ax==='x'){const from=Math.round(d.p);pg.go(cl(cl(Math.round(pg.x-d.vx/W*.18),from-1,from+1),0,ks.length-1),cl(-d.vx/W,-6,6))};if(d.ax==='y'){if(yy.x>.16||d.vy>700)bye('Back in 2 weeks',d.vy/H);else yy.go(0,d.vy/H)}}
+ T.onclick=e=>{const b=e.target.closest('[data-do]');if(!b)return;const c=b.closest('.card'),i=C.indexOf(c);({x:()=>bye('Back in 2 weeks'),later:()=>bye('Back in 2 weeks'),never:()=>bye('It never comes again'),see:()=>{const q=ks[i];if(q===blind){seen.add(q);over.hidden=false}bye(`Opens ${P[q].n}'s page`+(q===blind?'. Left out from now on':''))},turn:()=>{shut();pg.go(i===ks.length-1?0:i+1)},menu:()=>c.querySelector('.menu').classList.toggle('on')})[b.dataset.do]()}
+ const draw=(t,dt)=>{age+=dt;pg.step(dt);yy.step(dt);const here=cl(1-yy.x);el.querySelector('.scr').style.opacity=.66*here
+  const L=el.querySelector('.lit'),w=cl(pg.x,0,Math.max(0,ks.length-1)),A=P[ks[Math.floor(w)]??all[0]].hue,B=P[ks[Math.ceil(w)]??all[0]].hue;L.style.opacity=.34*here;L.style.background=`radial-gradient(circle at 50% 46%,color-mix(in srgb,${A} ${100-100*(w%1)}%,${B}),transparent 68%)`
+  C.forEach((c,i)=>{const o=i-pg.x,h=c.offsetHeight;c.style.visibility=Math.abs(o)>1.05||yy.x>=1.19?'hidden':'visible'
+   c.style.transform=`translate3d(${o*W}px,${-h/2+yy.x*(H/2+h/2+40)}px,0) rotateY(${o*-26}deg) rotateZ(${Math.max(0,yy.x)*4}deg) scale(${1-Math.min(.12,Math.abs(o)*.12)})`
+   const q=s=>c.querySelector(s),s=eo((age-.12)/.7),f=Math.sin(t*1.05)*.5+.5
+   q('.shot').style.transform=`perspective(700px) translate3d(${o*70-10*f}px,${(1-s)*90-8*f}px,0) rotateY(${-16+3*f+o*10}deg) rotateX(${7-2*f}deg) rotate(2deg)`;q('.shot').style.opacity=s
+   const sh=((t+i*2)%6)/1.3;q('.shine').style.transform=`translateX(${mix(-60,60,cl(sh))}%)`;q('.shine').style.opacity=sh<1?1:0
+   q('.ic').style.transform=`scale(${Math.max(0,pop((age-.3)/.5))}) translateX(${o*24}px)`;q('.brand b').style.clipPath=`inset(-10% ${100-100*eo((age-.45)/.5)}% -10% 0)`;q('.brand b').style.transform=`translateX(${o*44}px)`
+   c.querySelectorAll('.l').forEach((l,n)=>{const w=eo((age-.38-n*.055)/.45);l.style.opacity=w;l.style.transform=`translate(${o*(20+n*9)}px,${(1-w)*18}px)`})
+   c.querySelectorAll('.dots u').forEach((d,n)=>{const w=1-cl(Math.abs(n-pg.x));d.style.width=7+14*w+'px';d.style.background=w>.5?'var(--p)':'#ffffff33'})
+   c.querySelectorAll('.ring').forEach((g,n)=>{const w=((t+n*.9)%1.8)/1.8;g.style.transform=`scale(${.7+w*.9})`;g.style.opacity=(1-w)*.7*cl(age-.8)})
+   const lid=q('.lid');if(lid){const b=t%4.6,z=b>4.3?Math.abs((b-4.45)/.15):1,g=t%9;ey.to=g>2&&g<3.4?-70:g>5&&g<6.4?70:0;lid.setAttribute('transform',`translate(0 560) scale(1 ${Math.max(.06,z)}) translate(0 -560)`);q('.pu').setAttribute('transform',`translate(${ey.x} 0)`)}})}
+ decks.push({id,draw,show,back:()=>{if(gone)return false;if(C.some(c=>c.querySelector('.menu.on'))){shut();return true}bye('Back in 2 weeks');return true},has:(q,on)=>{on?had.add(q):had.delete(q);show()},over:()=>{seen.clear();show()}});show()
+}
+const ey=new Sp(0,160,.7);deck('phone',['fdnt','trawl','peek'],'Filet');deck('pc',['peek','reddot'],'FDNT')
+document.querySelectorAll('[data-again]').forEach(b=>b.onclick=()=>decks.find(d=>d.id===b.dataset.again).show())
+document.querySelectorAll('[data-over]').forEach(b=>b.onclick=()=>decks.find(d=>d.id===b.dataset.over).over())
+document.querySelectorAll('[data-has]').forEach(b=>b.onchange=()=>decks.find(d=>d.id===b.dataset.has).has(b.dataset.what,b.checked))
+addEventListener('keydown',e=>{if(e.key==='Escape')decks.some(d=>d.back())})
+let last=performance.now(),clock=0;requestAnimationFrame(function f(n){const dt=Math.max(0,Math.min(.034,(n-last)/1000))*(document.getElementById('slow').checked?.25:1);last=n;clock+=dt;ey.step(dt);decks.forEach(d=>d.draw(clock,dt));requestAnimationFrame(f)})
+</script>
+</body>
+</html>
