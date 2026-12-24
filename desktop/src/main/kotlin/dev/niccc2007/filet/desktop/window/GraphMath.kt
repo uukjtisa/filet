@@ -105,7 +105,7 @@ internal object GraphMath {
                 before = null
                 // A session graph's first point: where the time it covers began, not where it ended.
                 if (r.from > span.from) run.add(Point(x(r.from), high(r), (mean(r) / r.ms).toFloat()))
-            } else if (last == null && r.from > span.from) {
+            } else if (last == null && r.from >= span.from) {
                 run.add(Point(x(r.from), high(r), (mean(r) / r.ms).toFloat()))
             }
             before?.let { alone(it) }

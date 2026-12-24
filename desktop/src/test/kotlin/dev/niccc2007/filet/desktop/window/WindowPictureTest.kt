@@ -206,7 +206,9 @@ class WindowPictureTest {
         draw("idle", first)
         val png = javax.imageio.ImageIO.read(File("build/pictures/idle.png"))
         // Right of the scale, along the graph's foot, whichever row of the panel that is.
-        val row = (150..600).maxOf { y -> (370..1040).count { x -> java.awt.Color(png.getRGB(x, y)).let { it.blue > 140 && it.blue > it.red + 30 } } }
+        // The strip under it has a border of the same colour, which begins further left.
+        fun blue(x: Int, y: Int) = java.awt.Color(png.getRGB(x, y)).let { it.blue > 140 && it.blue > it.red + 30 }
+        val row = (150..600).filter { y -> (326..356).none { x -> blue(x, y) } }.maxOf { y -> (370..1040).count { x -> java.awt.Color(png.getRGB(x, y)).let { it.blue > 140 && it.blue > it.red + 30 } } }
         assertTrue("$row of 671 points of the line are drawn", row > 600)
     }
 

@@ -264,20 +264,30 @@ internal fun TrafficPanel(session: Session, places: Places, traffic: State<Traff
         under = if (slim) choices else null,
     ) {
         val moving by remember { derivedStateOf { traffic.value.let { v -> v.moving?.let { it to v.movingOut } } } }
-        val sent: @Composable (Modifier) -> Unit = { m -> Cell(session, places, look, listOf(GraphMath.Line.SENT), folder, m) { Speed({ traffic.value.sentSpeed }, "sent", moving?.takeIf { it.second }?.first) } }
-        val received: @Composable (Modifier) -> Unit = { m -> Cell(session, places, look, listOf(GraphMath.Line.RECEIVED), folder, m) { Speed({ traffic.value.receivedSpeed }, "received", moving?.takeIf { !it.second }?.first) } }
+        val beside = look.two && look.sent && look.received && !slim
+        val sentAt = if (look.two && look.sent) rememberPlace(places, look, session) else null
+        val receivedAt = if (look.two && look.received) rememberPlace(places, look, session) else null
+        val sent: @Composable (Modifier) -> Unit = { m -> Cell(session, places, look, listOf(GraphMath.Line.SENT), sentAt, folder.takeIf { !beside }, m) { Speed({ traffic.value.sentSpeed }, "sent", moving?.takeIf { it.second }?.first) } }
+        val received: @Composable (Modifier) -> Unit = { m -> Cell(session, places, look, listOf(GraphMath.Line.RECEIVED), receivedAt, folder.takeIf { !beside }, m) { Speed({ traffic.value.receivedSpeed }, "received", moving?.takeIf { !it.second }?.first) } }
         val inside = Modifier.fillMaxWidth().grow().padding(start = 14.dp, end = 14.dp, top = 10.dp, bottom = 12.dp)
         when {
             look.two && look.sent && look.received && slim -> GrowColumn(inside, gap = 16.dp) { sent(Modifier.grow()); received(Modifier.grow()) }
-            look.two && look.sent && look.received -> Row(inside, horizontalArrangement = Arrangement.spacedBy(22.dp)) {
-                sent(Modifier.weight(1f).fillMaxHeight())
-                received(Modifier.weight(1f).fillMaxHeight())
+            // Where it went in a row of its own: one that wraps to a second line would make its graph the shorter of the two.
+            beside -> GrowColumn(inside) {
+                Row(Modifier.fillMaxWidth().grow(), horizontalArrangement = Arrangement.spacedBy(22.dp)) {
+                    sent(Modifier.weight(1f).fillMaxHeight())
+                    received(Modifier.weight(1f).fillMaxHeight())
+                }
+                if (look.where) Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(22.dp)) {
+                    Box(Modifier.weight(1f)) { Where(session, look, sentAt!!, listOf(GraphMath.Line.SENT), folder) }
+                    Box(Modifier.weight(1f)) { Where(session, look, receivedAt!!, listOf(GraphMath.Line.RECEIVED), folder) }
+                }
             }
             look.two && look.sent -> sent(inside)
             look.two -> received(inside)
             else -> {
                 val lines = buildList { if (look.received) add(GraphMath.Line.RECEIVED); if (look.sent) add(GraphMath.Line.SENT) }
-                Cell(session, places, look, lines, folder, inside) { Speed({ traffic.value.let { it.sentSpeed + it.receivedSpeed } }, null, moving?.first) }
+                Cell(session, places, look, lines, rememberPlace(places, look, session), folder, inside) { Speed({ traffic.value.let { it.sentSpeed + it.receivedSpeed } }, null, moving?.first) }
             }
         }
     }
@@ -302,10 +312,10 @@ internal fun MemoryPanel(session: Session, places: Places, look: GraphLook, modi
     }
 }
 
-/** A graph with its number above, its strip and what it moved below. */
+/** A graph with its number above and its strip below, then where it went unless that is drawn elsewhere ([folder] null). */
 @Composable
-private fun Cell(session: Session, places: Places, look: GraphLook, lines: List<GraphMath.Line>, folder: (String) -> String?, modifier: Modifier, number: @Composable () -> Unit) {
-    val place = rememberPlace(places, look, session)
+private fun Cell(session: Session, places: Places, look: GraphLook, lines: List<GraphMath.Line>, at: Place?, folder: ((String) -> String?)?, modifier: Modifier, number: @Composable () -> Unit) {
+    val place = at ?: return
     GrowColumn(modifier) {
         Box(Modifier.fillMaxWidth().height(34.dp), contentAlignment = Alignment.CenterStart) { number() }
         Graph(session, places, look, place, lines, Modifier.fillMaxWidth().grow().padding(top = 6.dp).heightIn(min = 126.dp))
@@ -328,7 +338,7 @@ private fun Cell(session: Session, places: Places, look: GraphLook, lines: List<
                 if (place.end != null) BackToNow { places.move(place, null, look, session, glide = true) }
             }
         }
-        if (look.where) Where(session, look, place, lines, folder)
+        if (look.where && folder != null) Where(session, look, place, lines, folder)
     }
 }
 

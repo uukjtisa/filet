@@ -55,6 +55,12 @@ class GraphMathTest {
         assertNotNull(GraphMath.at(r, began + 12_000))
     }
 
+    @Test fun `the very first reading is a line from its start, not a point`() {
+        val run = GraphMath.runs(readings(step(began, began + 40_000, 0)), Span(began, began + 40_000), 500f, Line.SENT).single()
+        assertEquals(0f, run.first().x)
+        assertTrue("${run.last().x}", run.last().x > 495f)
+    }
+
     @Test fun `many readings on one pixel give its highest, and the mean for the fill`() {
         val r = readings(*Array(200) { i -> step(began + i * 500L, began + (i + 1) * 500L, if (i == 100) 5_000_000 else 500_000) })
         val run = GraphMath.runs(r, Span(began, began + 100_000), 10f, Line.SENT).single()
