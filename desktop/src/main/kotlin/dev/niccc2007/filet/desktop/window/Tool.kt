@@ -3,12 +3,14 @@ package dev.niccc2007.filet.desktop.window
 import dev.niccc2007.filet.desktop.AddressHow
 import dev.niccc2007.filet.desktop.CloseTo
 import dev.niccc2007.filet.desktop.Endpoint
+import dev.niccc2007.filet.desktop.GraphLook
 import dev.niccc2007.filet.desktop.HostAddress
 import dev.niccc2007.filet.desktop.KnownPhone
 import dev.niccc2007.filet.desktop.Peer
 import dev.niccc2007.filet.desktop.Share
 import dev.niccc2007.filet.desktop.core.Facts
 import dev.niccc2007.filet.desktop.core.Names
+import dev.niccc2007.filet.desktop.core.SessionPage
 import dev.niccc2007.filet.desktop.core.Shown
 import dev.niccc2007.filet.desktop.core.TrafficView
 import dev.niccc2007.filet.desktop.link.WindowLink
@@ -117,6 +119,11 @@ internal class Tool(private val link: WindowLink, private val scope: CoroutineSc
     fun resetUpdate() = ask("resetUpdate")
     fun dismissNotice() = ask("dismissNotice")
     fun uninstall(data: Boolean, done: (String?) -> Unit) = ask("uninstall", data, done = done)
+
+    fun graph(look: GraphLook) = ask("graph", look)
+
+    /** The session's readings past the first [n], or all of them when the window has none it can go on from. */
+    suspend fun readings(n: Long): SessionPage = link.call("readings", n)
 
     fun closed() = ask("closed")
     fun quit() = ask("quit")

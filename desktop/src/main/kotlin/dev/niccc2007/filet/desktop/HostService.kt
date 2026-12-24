@@ -195,6 +195,10 @@ class HostService(
         get() = config.closeTo
         set(value) = update(config.copy(closeTo = value))
 
+    var graph: GraphLook
+        get() = config.graph
+        set(value) = update(config.copy(graph = value.whole()))
+
     var trayCard: Boolean
         get() = config.trayCard
         set(value) = update(config.copy(trayCard = value))

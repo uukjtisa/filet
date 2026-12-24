@@ -11,6 +11,31 @@ import java.util.UUID
 import org.json.JSONArray
 import org.json.JSONObject
 
+/** How much of the session a graph shows. */
+enum class GraphRange(val label: String, val ms: Long) { HALF("30 s", 30_000), TWO("2 min", 120_000), TEN("10 min", 600_000), SESSION("Whole session", 0) }
+
+/** How the dashboard's graphs are shown: every choice in their header, as last left. */
+data class GraphLook(
+    val range: GraphRange = GraphRange.SESSION,
+    /** Off, the graphs slide as they come and nothing older than ten minutes is kept. */
+    val keep: Boolean = true,
+    /** Sent and received on a graph each. */
+    val two: Boolean = false,
+    /** Looking back on one graph moves them all. Off, each looks back alone. */
+    val together: Boolean = true,
+    val where: Boolean = true,
+    val memory: Boolean = true,
+    /** The 30 s button. */
+    val half: Boolean = true,
+    val sent: Boolean = true,
+    val received: Boolean = true,
+) : java.io.Serializable {
+    val ranges: List<GraphRange> get() = GraphRange.entries.filter { (it != GraphRange.HALF || half) && (it != GraphRange.SESSION || keep) }
+
+    /** Never a range whose button is gone, nor a graph with neither line. */
+    fun whole(): GraphLook = copy(range = if (range in ranges) range else GraphRange.TWO, sent = sent || !received)
+}
+
 /** What the window's close button does. */
 enum class CloseTo(val label: String) { TRAY("Send to tray"), ASK("Ask"), OFF("Shut down") }
 
@@ -57,6 +82,8 @@ data class Config(
     val remount: Boolean = true,
     /** A drive just mounted is opened in Explorer. */
     val openOnMount: Boolean = false,
+    /** How the dashboard's graphs were left. */
+    val graph: GraphLook = GraphLook(),
 ) {
     companion object {
         /**
@@ -88,6 +115,9 @@ object ConfigCodec {
         put("newWritable", c.newWritable)
         put("remount", c.remount)
         put("openOnMount", c.openOnMount)
+        c.graph.let { g ->
+            put("graph", JSONObject().put("range", g.range.name).put("keep", g.keep).put("two", g.two).put("together", g.together).put("where", g.where).put("memory", g.memory).put("half", g.half).put("sent", g.sent).put("received", g.received))
+        }
         if (c.elevatedAuto.isNotEmpty()) put("elevatedAuto", JSONArray(c.elevatedAuto.sorted()))
         put("deviceId", c.deviceId)
         put("password", c.account.password)
@@ -200,6 +230,16 @@ object ConfigCodec {
                 newWritable = o.optBoolean("newWritable", false),
                 remount = o.optBoolean("remount", true),
                 openOnMount = o.optBoolean("openOnMount", false),
+                graph = o.optJSONObject("graph").let { g ->
+                    GraphLook(
+                        range = GraphRange.entries.firstOrNull { it.name == g?.optString("range") } ?: GraphRange.SESSION,
+                        keep = g?.optBoolean("keep", true) ?: true, two = g?.optBoolean("two", false) ?: false,
+                        together = g?.optBoolean("together", true) ?: true,
+                        where = g?.optBoolean("where", true) ?: true, memory = g?.optBoolean("memory", true) ?: true,
+                        half = g?.optBoolean("half", true) ?: true,
+                        sent = g?.optBoolean("sent", true) ?: true, received = g?.optBoolean("received", true) ?: true,
+                    ).whole()
+                },
             ),
             repaired,
         )

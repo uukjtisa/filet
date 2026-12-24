@@ -2,6 +2,7 @@ package dev.niccc2007.filet.desktop.core
 
 import dev.niccc2007.filet.desktop.Autostart
 import dev.niccc2007.filet.desktop.CloseTo
+import dev.niccc2007.filet.desktop.GraphLook
 import dev.niccc2007.filet.desktop.HostService
 import dev.niccc2007.filet.desktop.Mdns
 import dev.niccc2007.filet.desktop.PeerWatch
@@ -66,7 +67,8 @@ internal class Core(private val args: List<String>, private val instance: Single
     private val plugged = PluggedController(
         scope, AdbHost(AdbHost.bundledHere()), autoStart = host::startsElevated, setAutoStart = host::setElevatedAuto,
     )
-    private val traffic = Traffic(host.configFile.toFile().resolveSibling("traffic.properties"))
+    private val traffic = Traffic(host.configFile.toFile().resolveSibling("traffic.properties")).also { it.keepAll(host.graph.keep) }
+    private val memory = MemoryUse()
     private val facts = MutableStateFlow(Facts())
     /** [WindowHost.shown], from before there is one: the link is made first. */
     private val shownNow = MutableStateFlow(Shown(0, up = false))
@@ -74,7 +76,7 @@ internal class Core(private val args: List<String>, private val instance: Single
         now = ::trayNow, act = { id -> scope.launch { fromTray(id) } }, open = { scope.launch { show(null) } },
     )
 
-    private val link: CoreLink = CoreLink(Version.current, values(), calls(), watched = { yes -> scope.launch { window.connected(yes) } })
+    private val link: CoreLink = CoreLink(Version.current, values(), calls(), watched = { yes -> scope.launch { window.connected(yes); memory.changed(); if (yes) traffic.nudge() } })
     private val window = WindowHost(scope, start = { page -> startWindow(link, page) })
 
     /** Runs until the tool is shut down. */
@@ -90,11 +92,12 @@ internal class Core(private val args: List<String>, private val instance: Single
             wire()
             mounts.start()
             plugged.start()
-            traffic.run(scope) { window.isUp || tray.isOpen }
+            traffic.run(scope, watching = { window.isUp || tray.isOpen }, readMemory = memory::read)
         }
         Thread({
             watch.start()
             presence.start()
+            Announced.start()
             // An install that moved leaves a login entry pointing at the old path; point it here.
             runCatching { Autostart.repair() }
             if (sharesAtLaunch(args.toTypedArray(), host.wasSharing)) host.start()?.let { System.err.println(it) }
@@ -107,7 +110,7 @@ internal class Core(private val args: List<String>, private val instance: Single
             traffic.moved(path.substringAfterLast('/'), n, out, Traffic.folderOf(path.trimStart('/'), host.shares.value.map { it.path }))
         }
         (mounter as? WindowsMounter)?.apply {
-            onBytes { name, n, out -> traffic.moved(name, n, out) }
+            onBytes { where, label, name, n, out -> traffic.moved(name, n, out, Traffic.drive(where, label)) }
             onUnsent { name, kept -> mounts.tell("$name could not be sent. It is kept at ${kept.path}") }
         }
         // The host picks its address from the subnet a discovered peer is on, so it hears every change.
@@ -131,6 +134,17 @@ internal class Core(private val args: List<String>, private val instance: Single
                 delay(12 * 60 * 60 * 1000L)
             }
         }
+        // The memory a copy took goes back once nothing moves and no window is waiting to be drawn.
+        scope.launch {
+            var quiet = 0L
+            var since = Long.MAX_VALUE / 2
+            while (true) {
+                delay(HeapRest.LOOK_MS)
+                quiet = if (traffic.busy()) 0 else quiet + HeapRest.LOOK_MS
+                since += HeapRest.LOOK_MS
+                if (HeapRest.look(quiet, since)) since = 0
+            }
+        }
         // Who is connected fades rather than ends, so it is counted, and only while it can be seen.
         scope.launch {
             while (true) {
@@ -147,7 +161,8 @@ internal class Core(private val args: List<String>, private val instance: Single
             trayAtStart = host.trayAtStart, tray = tray.supported, closeTo = host.closeTo, trayCard = host.trayCard,
             newWritable = host.newWritable, remount = host.remount, openOnMount = host.openOnMount, plugAll = host.elevatedAll,
             usesLetters = mounts.usesLetters, ownDrives = mounts.ownDrives, canAddDriver = mounts.canAddDriver,
-            choosesDrives = mounts.choosesDrives, canInstall = updater.canInstall, canUninstall = updater.canUninstall,
+            choosesDrives = mounts.choosesDrives, canInstall = updater.canInstall, canUninstall = updater.canUninstall, graph = host.graph,
+            showsMemory = dev.niccc2007.filet.desktop.mount.Platform.current != dev.niccc2007.filet.desktop.mount.Platform.OTHER,
         )
     }
 
@@ -239,6 +254,10 @@ internal class Core(private val args: List<String>, private val instance: Single
         unit("resetUpdate") { updater.reset() }
         unit("dismissNotice") { updater.dismissNotice() }
         on("uninstall") { updater.uninstall(it[0] as Boolean, quit = ::quit) }
+
+        unit("graph") { host.graph = it[0] as GraphLook; traffic.keepAll(host.graph.keep) }
+        // Asked for with every reading, so past the settings that every other call reads again.
+        all["readings"] = { a -> withContext(thread) { traffic.page(a[0] as Long) } }
 
         unit("closed") { toTray() }
         unit("quit") { quit() }
