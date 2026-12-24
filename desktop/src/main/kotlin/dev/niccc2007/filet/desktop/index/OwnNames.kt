@@ -26,37 +26,49 @@ internal class OwnNames(private val dir: File) {
 
     val bytes: Long get() = file.length()
 
+    /** The reading under way: what turns up meanwhile belongs in it too, or would be lost when it is done. */
+    private var writer: Writer? = null
+
     /** A reading under way. Not [done], the names of the last one stay. */
     inner class Writer : AutoCloseable {
         private val new = File(dir.apply { mkdirs() }, "$NAME.new")
         private val out = DataOutputStream(new.outputStream().buffered(1 shl 16))
 
+        init { writer = this }
+
         fun folder(path: String, names: List<String>) = record(out, path, names)
 
         fun done() {
+            writer = null
             out.close()
             synchronized(this@OwnNames) { Files.move(new.toPath(), file.toPath(), StandardCopyOption.REPLACE_EXISTING) }
         }
 
-        override fun close() { runCatching { out.close() }; new.delete() }
+        override fun close() { writer = null; runCatching { out.close() }; new.delete() }
     }
 
     @Synchronized
     fun add(paths: Collection<String>) {
-        if (paths.isEmpty() || !file.isFile) return
+        if (paths.isEmpty()) return
+        writer?.let { w -> for (p in paths) w.folder(p.substringBeforeLast('/'), listOf(p.substringAfterLast('/'))) }
+        if (!file.isFile) return
         DataOutputStream(FileOutputStream(file, true).buffered()).use { o -> for (p in paths) record(o, p.substringBeforeLast('/'), listOf(p.substringAfterLast('/'))) }
     }
 
     /** A folder that came whole. */
     @Synchronized
     fun add(folder: String, names: List<String>) {
-        if (names.isEmpty() || !file.isFile) return
+        if (names.isEmpty()) return
+        writer?.folder(folder, names)
+        if (!file.isFile) return
         DataOutputStream(FileOutputStream(file, true).buffered()).use { record(it, folder, names) }
     }
 
     @Synchronized
     fun clear() { file.delete() }
 
+    /** One search at a time, and none while the file is replaced: Windows doesn't replace one that is being read. */
+    @Synchronized
     fun find(root: String, words: List<String>, limit: Int): List<Hive.Row> {
         if (!file.isFile) return emptyList()
         val low = words.map { it.lowercase() }

@@ -207,7 +207,7 @@ internal class Core(private val args: List<String>, private val instance: Single
 
         on("start") { host.start() }
         unit("stop") { host.stop() }
-        on("addShare") { host.addShare(it[0] as String, writable = host.newWritable) }
+        on("addShares") { a -> host.addShares((a[0] as List<*>).map { it as String }, writable = host.newWritable) }
         on("moveShare") { host.moveShare(it[0] as String, it[1] as String) }
         unit("removeShare") { host.removeShare(it[0] as String) }
         unit("setWritable") { host.setWritable(it[0] as String, it[1] as Boolean) }

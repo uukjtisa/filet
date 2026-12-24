@@ -148,6 +148,31 @@ class HiveListTest {
         assertEquals(setOf("/D:/a", "/D:/a/1.jpg"), l.since(all, l.epoch, at, 9).gone.toSet())
     }
 
+    @Test fun `a file that was moved or renamed isn't new, one with the same name is`() {
+        val l = list()
+        l.put("/D:/a/one.jpg", 77, old, old, first = true); l.commit()
+        l.gone("/D:/a/one.jpg")
+        l.put("/D:/b/renamed.jpg", 77, old, old, first = false)
+        l.put("/D:/a/one.jpg", 78, old, old, first = false)
+        l.commit()
+        val rows = l.since(all, null, 0, 9).rows.associateBy { it.path }
+        assertEquals(old, rows.getValue("/D:/b/renamed.jpg").added)
+        assertEquals(now, rows.getValue("/D:/a/one.jpg").added)
+    }
+
+    @Test fun `written anew in the middle of a reading it still knows what was seen`() {
+        val l = list()
+        for (i in 1..400) l.put("/D:/f$i", HiveList.FOLDER, old, old, first = true)
+        l.begin()
+        for (i in 1..400) l.keepFolder("/D:/f$i")
+        for (round in 1..8) { for (i in 1..500) l.put("/D:/f1/$i.jpg", round.toLong(), old, old, first = false); l.commit() }
+        assertTrue("it was written anew: ${l.bytes}", l.bytes < 200_000)
+        l.finish(listOf("/D:/"), listOf("/D:/")) { true }
+        assertEquals(900, l.size)
+        val c = Copy(all); c.follow(l, limit = 100)
+        assertEquals(900, c.held.size)
+    }
+
     @Test fun `deleted, it is another list`() {
         val l = list()
         l.put("/D:/1.jpg", 1, old, old, first = true); l.commit()

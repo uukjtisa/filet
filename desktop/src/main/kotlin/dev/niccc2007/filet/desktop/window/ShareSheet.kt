@@ -127,7 +127,7 @@ internal fun ShareSheet(tool: Tool, shares: List<Share>, pick: (PickRequest) -> 
                 Choice(Glyph.FOLDER, "Only some folders", "", on = some) { some = !some }
                 if (some) {
                     folders.forEachIndexed { i, f ->
-                        Choice(Glyph.FOLDER, f, "", on = false, inner = true, onDrop = { folders = folders - f }) { choose(i) }
+                        Choice(Glyph.FOLDER, f, "", on = false, inner = true, onDrop = if (folders.size > 1) ({ folders = folders - f }) else null) { choose(i) }
                     }
                     Choice(Glyph.PLUS, "Add a folder", "", on = false, inner = true, ink = Ink.accent) { choose(null) }
                 }

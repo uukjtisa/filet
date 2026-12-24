@@ -8,10 +8,11 @@ import dev.niccc2007.filet.webdav.DavViews
  * keep a copy of is without them.
  */
 internal object Noise {
-    /** Folders whose insides are nobody's own files, wherever they are. */
+    /** Folders whose insides are nobody's own files, wherever they are. Much the same as Filet Explorer leaves out, so that both fill the same list. */
     private val ANYWHERE = setOf(
         "node_modules", "__pycache__", "\$recycle.bin", "system volume information", "appdata", "venv", "site-packages",
-        "intermediates", "cmakefiles", "deriveddata", "bower_components",
+        "intermediates", "cmakefiles", "deriveddata", "bower_components", "build", "obj", "target", "dist", "temp", "tmp", "cache", "caches",
+        "toolchains", "gradle-home", "worktrees", "scoop", "msys64", "steamapps",
     )
 
     /** And those that are only so at the top of a drive. */

@@ -80,8 +80,8 @@ internal class Tool(private val link: WindowLink, private val scope: CoroutineSc
     fun moveShare(path: String, to: String, done: (String?) -> Unit) = ask("moveShare", path, to, done = done)
     fun removeShare(path: String) = ask("removeShare", path)
     fun setWritable(path: String, on: Boolean) = ask("setWritable", path, on)
-    /** Every one of [paths], stopping at the first that can't be. */
-    fun addShares(paths: List<String>, done: (String?) -> Unit) = inOrder(paths.map { "addShare" to listOf(it) }, done)
+    /** All of [paths], or none when one of them can't be. */
+    fun addShares(paths: List<String>, done: (String?) -> Unit) = ask("addShares", ArrayList(paths), done = done)
     fun lookForExplorer(done: (String?) -> Unit) = ask("lookForExplorer", done = done)
     fun deleteIndex() = ask("deleteIndex")
     fun buildIndex() = ask("buildIndex")

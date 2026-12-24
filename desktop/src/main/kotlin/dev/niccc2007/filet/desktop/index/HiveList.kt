@@ -50,6 +50,10 @@ internal class HiveList(private val dir: File, private val now: () -> Long = Sys
     private var files = Paths()
     private var turn: Byte = 0
 
+    /** What went a moment ago, by its size and date: a file that comes with the same was moved or renamed, and isn't new. */
+    private val lately = HashMap<Int, Int>()
+    private var latelyAt = 0L
+
     init { synchronized(lock) { open() } }
 
     val size: Int get() = synchronized(lock) { files.size }
@@ -68,14 +72,20 @@ internal class HiveList(private val dir: File, private val now: () -> Long = Sys
             if (files.stamp[at] == stamp) return false
         }
         // Changed is not new: it keeps the day it was first seen.
-        val added = if (at >= 0) files.added[at] * 1_000L else if (first) maxOf(mtime, created).coerceAtMost(now()) else now()
+        val moved = if (at < 0 && !first && now() - latelyAt < MOVE_MS) lately.remove(stamp) else null
+        val added = if (at >= 0) files.added[at] * 1_000L else if (moved != null) moved * 1_000L else if (first) maxOf(mtime, created).coerceAtMost(now()) else now()
         val no = line(ROW, path, size, mtime, added)
         files.set(key, stamp, (added / 1_000).toInt(), no.toInt(), turn)
         true
     }
 
     fun gone(path: String): Boolean = synchronized(lock) {
-        if (!files.remove(hash(path))) return false
+        val at = files.find(hash(path))
+        if (at < 0) return false
+        if (now() - latelyAt >= MOVE_MS || lately.size >= MOST_LATELY) lately.clear()
+        latelyAt = now()
+        lately[files.stamp[at]] = files.added[at]
+        files.remove(hash(path))
         line(GONE, path, 0, 0, 0)
         true
     }
@@ -101,20 +111,22 @@ internal class HiveList(private val dir: File, private val now: () -> Long = Sys
      * any more goes too. A shared folder that couldn't be read, on a drive that is away, keeps its files:
      * dropped, they would all be new again on the day it comes back. A folder goes once nothing listed is in it.
      */
-    fun finish(read: List<String>, shared: List<String>, gone: (String) -> Boolean) = drop { path, at ->
-        shared.none { under(it, path) } || files.turn[at] != turn && read.any { under(it, path) } && (files.stamp[at] == A_FOLDER || gone(path))
-    }
+    fun finish(read: List<String>, shared: List<String>, gone: (String) -> Boolean) = drop(
+        { path, at -> shared.none { under(it, path) } || files.turn[at] != turn && read.any { under(it, path) } },
+    ) { path -> shared.none { under(it, path) } || isFolder(path) || gone(path) }
 
-    /** The folder at [path] went, with all it held. */
-    fun goneUnder(paths: Collection<String>) { if (paths.isNotEmpty()) drop { p, _ -> paths.any { under(it, p) } } }
+    /** The folders at [paths] went, with all they held. */
+    fun goneUnder(paths: Collection<String>) { if (paths.isNotEmpty()) drop({ p, _ -> paths.any { under(it, p) } }) { true } }
 
-    private fun drop(which: (String, Int) -> Boolean) {
+    /** Drops what [maybe], asked with the list held, and [sure], asked without: that one may look at the disk for each. */
+    private fun drop(maybe: (String, Int) -> Boolean, sure: (String) -> Boolean) {
+        val some = ArrayList<String>()
         synchronized(lock) {
             flush()
-            val out = ArrayList<String>()
-            scan(0) { r -> if (r.kind == ROW) { val at = files.find(hash(r.path)); if (at >= 0 && files.no[at] == r.no.toInt() && which(r.path, at)) out += r.path }; true }
-            out.forEach(::gone)
+            scan(0) { r -> if (r.kind == ROW) { val at = files.find(hash(r.path)); if (at >= 0 && files.no[at] == r.no.toInt() && maybe(r.path, at)) some += r.path }; true }
         }
+        // A few at a time: others are waiting for their answers.
+        some.filter(sure).chunked(500).forEach { few -> synchronized(lock) { few.forEach(::gone) } }
         commit()
     }
 
@@ -283,25 +295,43 @@ internal class HiveList(private val dir: File, private val now: () -> Long = Sys
         }
     }
 
-    /** Only the lines that still hold, under their own numbers, and the removals unless they are to be [forget]ten. */
+    /**
+     * Only the lines that still hold, under their own numbers, and the removals unless they are to be [forget]ten.
+     * What is in memory stays as it is: a reading may be under way, and has marked what it saw there.
+     */
     private fun rewrite(forget: Boolean) {
         val new = File(dir, "$NAME.new")
+        // Without the removals a copy could keep what is gone, so it has to be another list to it.
+        val name = if (forget) UUID.randomUUID().toString().take(8) else epoch
+        val no = ArrayList<Long>()
+        val at = ArrayList<Long>()
+        var n = 0
+        var g = 0
+        var here = HEAD.toLong()
         new.outputStream().buffered(1 shl 16).use { o ->
-            // Without the removals a copy could keep what is gone, so it has to be another list to it.
-            o.write(head(if (forget) UUID.randomUUID().toString().take(8) else epoch))
+            o.write(head(name))
             scan(0) { l ->
-                val at = files.find(hash(l.path))
-                if (if (l.kind == ROW) at >= 0 && files.no[at] == l.no.toInt() else at < 0 && !forget) o.write(bytesOf(l))
+                val i = files.find(hash(l.path))
+                if (if (l.kind == ROW) i >= 0 && files.no[i] == l.no.toInt() else i < 0 && !forget) {
+                    val b = bytesOf(l)
+                    if (n++ % 256 == 0) { no += l.no; at += here }
+                    if (l.kind == GONE) g++
+                    here += b.size
+                    o.write(b)
+                }
                 true
             }
         }
         out?.close()
         out = null
-        Files.move(new.toPath(), file.toPath(), StandardCopyOption.REPLACE_EXISTING)
-        val was = last
-        open()
-        last = maxOf(last, was)
-        told = last
+        val done = runCatching { Files.move(new.toPath(), file.toPath(), StandardCopyOption.REPLACE_EXISTING) }.isSuccess
+        out = RandomAccessFile(file, "rw")
+        // Held by something else just now: the old one is still whole, and this is tried again.
+        if (!done) { new.delete(); return }
+        epoch = name
+        markNo.clear(); markNo += no
+        markAt.clear(); markAt += at
+        lines = n; goners = g; end = here
     }
 
     override fun close() { synchronized(lock) { flush(); out?.close(); out = null; lock.notifyAll() } }
@@ -354,6 +384,8 @@ internal class HiveList(private val dir: File, private val now: () -> Long = Sys
         private const val MOST_PATH = 32_768 * 3
         private const val MOST_READ = 60_000
         private const val MOST_GONE = 20_000
+        private const val MOVE_MS = 60_000L
+        private const val MOST_LATELY = 50_000
 
         /** Whether [path] lies in the folder [root], both as a share writes them. A PC's letters count alike. */
         fun under(root: String, path: String): Boolean {

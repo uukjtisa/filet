@@ -7,6 +7,7 @@ import java.nio.ByteBuffer
 import java.nio.ByteOrder
 import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
+import java.util.concurrent.TimeoutException
 
 /**
  * Filet Explorer's index, asked over its pipe. One question and one answer to a connection: a length,
@@ -19,11 +20,18 @@ internal class ExplorerIndex(private val waitMs: Long = 1_500, private val excha
     enum class Said { READY, BUILDING, OFF, OTHER_VERSION }
 
     /** One question at a time. A thread of its own, so that a service that hangs holds up nobody else. */
-    private val line = Executors.newSingleThreadExecutor { r -> Thread(r, "filet-explorer-index").apply { isDaemon = true } }
+    private var line = thread()
+
+    private fun thread() = Executors.newSingleThreadExecutor { r -> Thread(r, "filet-explorer-index").apply { isDaemon = true } }
 
     private fun say(question: ByteArray): ByteBuffer? {
-        val asked = line.submit<ByteArray> { exchange(question) }
-        val b = runCatching { asked.get(waitMs, TimeUnit.MILLISECONDS) }.getOrElse { asked.cancel(true); return null }
+        val on = synchronized(this) { line }
+        val asked = on.submit<ByteArray> { exchange(question) }
+        val b = runCatching { asked.get(waitMs, TimeUnit.MILLISECONDS) }.getOrElse { e ->
+            // A read from a pipe can't be called off: that thread is left to it, and the next question gets another.
+            if (e is TimeoutException) synchronized(this) { if (line === on) { on.shutdownNow(); line = thread() } }
+            return null
+        }
         return ByteBuffer.wrap(b).order(ByteOrder.LITTLE_ENDIAN)
     }
 

@@ -22,7 +22,7 @@ class IndexKeeperTest {
     @After fun end() = made.forEach { it.close() }
 
     private fun keeper(explorer: IndexSource = object : IndexSource { override fun ask(ask: Ask): Page? = null }) =
-        IndexKeeper(File(tmp.root, "index"), { roots() }, { who }, explorer, pauseMs = 0).also(made::add)
+        IndexKeeper(File(tmp.root, "index"), { roots() }, { who }, explorer, pauseMs = 0, drivesMs = 300).also(made::add)
 
     private fun file(name: String, text: String = "x") = File(files, name).apply { parentFile.mkdirs(); writeText(text) }
 
@@ -99,7 +99,61 @@ class IndexKeeperTest {
         until("on again") { k.held() == setOf("in/b.jpg") }
     }
 
+    private fun hide(f: File, yes: Boolean) = java.nio.file.Files.setAttribute(f.toPath(), "dos:hidden", yes)
+
+    @Test fun `nothing in a hidden folder is told of, whenever it was hidden`() {
+        assumeTrue(System.getProperty("os.name").startsWith("Windows"))
+        file("seen/a.jpg"); file("private/b.jpg"); file("later/deep/c.jpg")
+        hide(File(files, "private"), true)
+        val k = keeper()
+        until("read") { k.held() == setOf("seen/a.jpg", "later/deep/c.jpg") }
+        file("private/new.jpg"); file("private/deeper/d.jpg"); file("seen/new.jpg")
+        until("told") { "seen/new.jpg" in k.held() }
+        assertEquals(setOf("seen/a.jpg", "seen/new.jpg", "later/deep/c.jpg"), k.held())
+        assertEquals(emptyList<String>(), k.find(root, listOf("d.jpg"), 9).map { it.path })
+        hide(File(files, "later"), true)
+        until("hidden now") { k.held() == setOf("seen/a.jpg", "seen/new.jpg") }
+        assertEquals("not by search either", 0, k.find(root, listOf("c.jpg"), 9).size)
+    }
+
+    @Test fun `a folder that comes back is read and followed again`() {
+        assumeTrue(System.getProperty("os.name").startsWith("Windows"))
+        val stick = File(tmp.root, "stick")
+        file("a.jpg")
+        roots = { listOf(root.path, HostService.folderVPath(stick.path).path) }
+        val there = HostService.folderVPath(stick.path)
+        val k = keeper()
+        fun held() = k.since(there, null, 0, 99).rows.filter { it.size >= 0 }.map { it.path.substringAfterLast('/') }.toSet()
+        until("read") { k.held() == setOf("a.jpg") }
+        assertEquals(emptySet<String>(), held())
+        stick.mkdirs(); File(stick, "b.jpg").writeText("x")
+        until("back") { held() == setOf("b.jpg") }
+        File(stick, "c.jpg").writeText("x")
+        until("followed") { held() == setOf("b.jpg", "c.jpg") }
+    }
+
+    @Test fun `a folder shared out of a place the outer share leaves out has its files`() {
+        file("a.jpg"); file("node_modules/lib/b.jpg"); file("node_modules/other/c.jpg")
+        roots = { listOf(root.path, root.path + "/node_modules/lib") }
+        val k = keeper()
+        until("read") { k.held() == setOf("a.jpg", "node_modules/lib/b.jpg") }
+        file("node_modules/lib/d.jpg"); file("node_modules/other/e.jpg"); file("f.jpg")
+        until("told") { "f.jpg" in k.held() && "node_modules/lib/d.jpg" in k.held() }
+        assertFalse("node_modules/other/e.jpg" in k.held())
+    }
+
+    @Test fun `a page that fails once doesn't throw the reading away`() {
+        file("p/1.jpg")
+        var fails = 2
+        val k = keeper(object : IndexSource {
+            override fun ask(ask: Ask): Page? = if (fails-- > 0) null else Page(1, false, listOf(Known(File(files, "p/1.jpg").path, 1, 1_600_000_000, 1_600_000_000, false)).drop(ask.skip))
+        })
+        who = WhoIndexes.EXPLORER
+        until("read") { k.held() == setOf("p/1.jpg") }
+    }
+
     @Test fun `a folder inside another is read once`() {
+        assertEquals("apart from it, twice is right", listOf("/D:/", "/D:/x/y"), IndexKeeper.outermost(listOf("/D:/", "/D:/x/y", "/D:/z")) { _, i -> i == "/D:/x/y" })
         assertEquals(listOf("/D:/a", "/E:"), IndexKeeper.outermost(listOf("/D:/a", "/D:/a/b", "/E:", "/D:/a")))
     }
 }

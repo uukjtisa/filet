@@ -31,8 +31,11 @@ internal class IndexKeeper(
     private val shared: () -> List<String>,
     private val who: () -> WhoIndexes,
     private val explorer: IndexSource = ExplorerIndex(),
+    /** The same, for the long list: nobody waits for a page of it, so it may take its time. */
+    private val pages: IndexSource = explorer,
     private val now: () -> Long = System::currentTimeMillis,
     private val pauseMs: Long = 25,
+    private val drivesMs: Long = 20_000,
 ) : Hive.Source, AutoCloseable {
     private val list by lazy { HiveList(dir, now) }
     private val names = OwnNames(dir)
@@ -63,12 +66,15 @@ internal class IndexKeeper(
     override fun find(root: VPath, words: List<String>, limit: Int): List<Hive.Row> {
         begin()
         return when (who()) {
-            WhoIndexes.EXPLORER -> asked(root, words, limit) ?: list.find(root.path, words, limit)
-            WhoIndexes.OWN -> if (names.bytes > 0) names.find(root.path, words, limit) else list.find(root.path, words, limit)
+            WhoIndexes.EXPLORER -> asked(root, words, limit) ?: kept(root, words, limit)
+            WhoIndexes.OWN -> if (names.bytes > 0) names.find(root.path, words, limit).filter { shows(root.path, it.path) } else kept(root, words, limit)
             WhoIndexes.OFF -> emptyList()
-            else -> list.find(root.path, words, limit)
+            else -> kept(root, words, limit)
         }
     }
+
+    /** From the list, when nobody who knows every name can be asked. Only what is still there. */
+    private fun kept(root: VPath, words: List<String>, limit: Int) = list.find(root.path, words, limit).filter { shows(root.path, it.path) }
 
     private fun asked(root: VPath, words: List<String>, limit: Int): List<Hive.Row>? {
         val folder = OwnNames.onDisk(root.path).toString()
@@ -106,41 +112,53 @@ internal class IndexKeeper(
         }
     }
 
+    /** What the work rests on. [present] are the shared folders that are there: a drive can be away. */
+    private data class State(val who: WhoIndexes, val shared: List<String>, val present: List<String>)
+
     private fun work() {
         var watch: Watch? = null
-        var next = 0L
-        var last: Pair<WhoIndexes, List<String>>? = null
+        var next = if (known.isFile) maxOf(known.lastModified() + SOON_MS, now() + START_MS) else 0L
+        var last: State? = null
+        var reader: WhoIndexes? = null
+        var there = emptyList<String>()
+        var looked = 0L
         while (!closed) {
             try {
-                val state = who() to shared()
+                val roots = shared()
                 val told = synchronized(soon) { again.also { again = false } }
-                if (told || state != last) {
-                    // A list for another set of folders, or from another source, is due now.
-                    // Told, even when nothing looks different: deleted and turned on again in one breath is the same state.
-                    next = if (last == null && !told) known.lastModified() + HOUR_MS else 0
-                    if (state.second != last?.second) { watch?.close(); watch = Watch.on(state.second) }
-                    last = state
-                    // A reading may have been under way while it was deleted.
-                    if (state.first == WhoIndexes.OFF) { if (list.size > 0) list.clear(); names.clear() }
-                }
-                if (now() >= next && state.first in READERS) {
+                if (told || roots != last?.shared || now() - looked > drivesMs) { there = present(roots); looked = now() }
+                val state = State(who(), roots, there)
+                val before = last
+                last = state
+                if (state.present != before?.present) { watch?.close(); watch = Watch.on(state.present) }
+                val came = before != null && (state.shared != before.shared || !before.present.containsAll(state.present))
+                // Another source holds other names. One that only didn't answer for a while is the same source.
+                val other = state.who in READERS && reader != null && state.who != reader
+                // Told, even when nothing looks different: deleted and turned on again in one breath is the same state.
+                if (told || came || other) next = 0
+                if (state.who in READERS) reader = state.who
+                if (state.who == WhoIndexes.OFF && list.size > 0) list.clear()
+                if (state.who == WhoIndexes.OFF || state.who == WhoIndexes.EXPLORER) if (names.bytes > 0) names.clear()
+
+                if (now() >= next && state.who in READERS) {
                     reading = true
                     val w = watch
                     var lost = false
-                    meanwhile = { w?.take(0)?.let { c -> follow(c, state.second); lost = lost || c.lost } }
-                    val whole = try { if (state.first == WhoIndexes.EXPLORER) fromExplorer(state.second) else fromDisk(state.second) } finally { reading = false; meanwhile = {} }
+                    meanwhile = { w?.take(0)?.let { c -> follow(c, state.present); lost = lost || c.lost } }
+                    val whole = try { if (state.who == WhoIndexes.EXPLORER) fromExplorer(state) else fromDisk(state) } finally { reading = false; meanwhile = {} }
                     // Called off because something changed: that is looked at first, and this right after.
                     next = now() + if (!whole) (if (again) 0 else RETRY_MS) else if (lost) RETRY_MS else if (w?.whole == true) DAY_MS else HOUR_MS
                 }
                 val changes = watch?.take(BATCH_MS) ?: Watch.Changes()
-                if (state.first != WhoIndexes.OFF) follow(changes, state.second)
-                // Too much at once to be told of: read again, once that has quietened down.
-                if (changes.lost) next = minOf(next, now() + RETRY_MS)
+                if (state.who != WhoIndexes.OFF) follow(changes, state.present)
+                // Too much at once to be told of, or its drive went: looked at again, once that has quietened down.
+                if (changes.lost) { next = minOf(next, now() + RETRY_MS); looked = 0 }
                 if (watch == null) synchronized(soon) { if (!again && !closed) soon.wait(LOOK_MS) }
             } catch (e: InterruptedException) {
                 break
             } catch (e: Exception) {
                 System.err.println("index: $e")
+                next = maxOf(next, now() + START_MS)
                 if (runCatching { Thread.sleep(LOOK_MS) }.isFailure) break
             }
         }
@@ -152,24 +170,46 @@ internal class IndexKeeper(
     private fun present(roots: List<String>) = roots.filter { Files.isDirectory(OwnNames.onDisk(it)) }
 
     private fun finish(read: List<String>, shared: List<String>) {
-        list.finish(read, shared) { Files.notExists(OwnNames.onDisk(it)) }
+        val tops = tops(read)
+        list.finish(read, shared) { p -> top(tops, p)?.let { !wanted(it, p) || !shows(it, p) } ?: true }
         dir.mkdirs()
         known.writeText((seenBefore().filter { it in shared } + read).distinct().joinToString("\n"))
     }
 
+    /** One page, asked for again a few times: one busy moment would throw away minutes of reading. */
+    private fun page(ask: Ask): Page? {
+        repeat(4) {
+            pages.ask(ask)?.let { return it }
+            if (closed || again) return null
+            Thread.sleep(pauseMs * 80)
+        }
+        return null
+    }
+
+    /** The folders to read: each shared one that no other covers. One in a place the other leaves out isn't covered. */
+    private fun tops(roots: List<String>) = outermost(roots) { outer, inner -> Noise.on(outer, "$inner/x") || !shows(outer, inner) }
+
+    private fun top(tops: List<String>, path: String) = tops.filter { HiveList.under(it, path) }.maxByOrNull { it.length }
+
+    /** Whether [path] is there and neither it nor a folder on its way from [root] is hidden. What is known goes to [seen]. */
+    private fun shows(root: String, path: String, seen: HashMap<String, Boolean> = HashMap()): Boolean {
+        if (!HiveList.under(root, path)) return true
+        return seen.getOrPut(path) { OwnNames.seen(path) != null } && shows(root, path.substringBeforeLast('/'), seen)
+    }
+
     /** True when it was read to its end. */
-    private fun fromExplorer(shared: List<String>): Boolean {
-        val roots = present(shared)
+    private fun fromExplorer(s: State): Boolean {
+        val roots = s.present
         val before = seenBefore()
         list.begin()
-        for (root in outermost(roots)) {
+        for (root in tops(roots)) {
             // Shared out of a place it leaves out: asked for with everything, and sifted here.
             val quiet = !Noise.on("/", "$root/x")
             val folder = OwnNames.onDisk(root).toString()
             var skip = 0
             while (true) {
                 if (closed || again) return false
-                val page = explorer.ask(Ask("", folder, IndexOrder.NEWEST, ExplorerIndex.MOST, skip, quiet)) ?: return false
+                val page = page(Ask("", folder, IndexOrder.NEWEST, ExplorerIndex.MOST, skip, quiet)) ?: return false
                 if (page.partial) return false
                 for (k in page.items) {
                     val path = VPath.of(SCHEME, k.path.replace('\\', '/')).path
@@ -182,19 +222,19 @@ internal class IndexKeeper(
                 Thread.sleep(pauseMs)
             }
         }
-        finish(roots, shared)
+        finish(roots, s.shared)
         return true
     }
 
-    private fun fromDisk(shared: List<String>): Boolean {
-        val roots = present(shared)
+    private fun fromDisk(s: State): Boolean {
+        val roots = s.present
         val before = seenBefore()
         list.begin()
         names.Writer().use { w ->
-            for (root in outermost(roots)) if (!walk(root, root, first = root !in before, noiseToo = true, w::folder)) return false
+            for (root in tops(roots)) if (!walk(root, root, first = root !in before, noiseToo = true, w::folder)) return false
             w.done()
         }
-        finish(roots, shared)
+        finish(roots, s.shared)
         return true
     }
 
@@ -250,25 +290,31 @@ internal class IndexKeeper(
         return !closed && !again
     }
 
-    /** What Windows told of. A file as it is now, and a folder that came with everything in it. */
-    private fun follow(c: Watch.Changes, shared: List<String>) {
+    /**
+     * What Windows told of. A file as it is now, and a folder that came with everything in it. What went is
+     * taken first, so that a file that only moved is known by it. Hidden is as good as gone.
+     */
+    private fun follow(c: Watch.Changes, present: List<String>) {
         if (c.paths.isEmpty()) return
-        val tops = outermost(shared)
-        val came = ArrayList<String>()
+        val tops = tops(present)
+        val seen = HashMap<String, Boolean>()
+        val came = ArrayList<Pair<String, String>>()
         val went = ArrayList<String>()
         for (p in c.paths) {
-            val root = tops.firstOrNull { HiveList.under(it, p) } ?: continue
+            val root = top(tops, p) ?: continue
             if (Noise.on(root, "$p/x")) continue
-            val a = OwnNames.seen(p)
-            when {
-                a != null && p in c.made && a.isDirectory -> { came += p; walk(root, p, first = false, noiseToo = false) { f, n -> names.add(f, n) } }
-                a != null && !a.isDirectory -> { came += p; if (wanted(root, p)) list(root, p, a.size(), a.lastModifiedTime().toMillis(), a.creationTime().toMillis(), first = false) }
-                a == null && Files.notExists(OwnNames.onDisk(p)) -> { if (list.isFolder(p)) went += p; list.gone(p) }
-            }
+            if (shows(root, p, seen)) came += root to p
+            // Not when it only couldn't be asked about: on a drive that was just pulled everything would go.
+            else if (Files.isDirectory(OwnNames.onDisk(root))) { if (list.isFolder(p)) went += p; list.gone(p) }
         }
         list.goneUnder(went)
+        for ((root, p) in came) {
+            val a = OwnNames.seen(p) ?: continue
+            if (!a.isDirectory) { if (wanted(root, p)) list(root, p, a.size(), a.lastModifiedTime().toMillis(), a.creationTime().toMillis(), first = false) }
+            else if (p in c.made) walk(root, p, first = false, noiseToo = false) { f, n -> names.add(f, n) }
+        }
         list.commit()
-        if (names.bytes > 0) names.add(came.filter { it in c.made })
+        names.add(came.map { it.second }.filter { it in c.made })
     }
 
     private fun wanted(root: String, path: String): Boolean = Noise.listed(path.substringAfterLast('/')) && !Noise.on(root, path)
@@ -333,7 +379,12 @@ internal class IndexKeeper(
         private const val BATCH_MS = 2_000L
         private const val LOOK_MS = 3_000L
 
-        /** Without those that lie in another of them: their files would be read twice. Pure. */
-        fun outermost(roots: List<String>): List<String> = roots.distinct().filter { r -> roots.none { it != r && HiveList.under(it, r) } }
+        /** After a start, once the PC has had a moment: what came or went while the tool wasn't running. */
+        private const val START_MS = 30_000L
+        private const val SOON_MS = 10 * 60_000L
+
+        /** Without those that lie in another of them: their files would be read twice. Unless they are [apart] from it. Pure. */
+        fun outermost(roots: List<String>, apart: (outer: String, inner: String) -> Boolean = { _, _ -> false }): List<String> =
+            roots.distinct().filter { r -> roots.none { it != r && HiveList.under(it, r) && !apart(it, r) } }
     }
 }

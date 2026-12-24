@@ -102,7 +102,7 @@ class HostService(
     private val who = WhoNow(explorer)
     val indexDir: File get() = store.file.toFile().absoluteFile.resolveSibling("index")
     private val index: IndexKeeper? = if (!indexes) null else IndexKeeper(
-        indexDir, shared = { config.shares.map { folderVPath(it.path).path } }, who = { if (config.indexOff) WhoIndexes.OFF else who.get() }, explorer,
+        indexDir, shared = { config.shares.map { folderVPath(it.path).path } }, who = { if (config.indexOff) WhoIndexes.OFF else who.get() }, explorer, pages = ExplorerIndex(waitMs = 15_000),
     )
 
     private val server = WebDavServer(
@@ -353,6 +353,21 @@ class HostService(
         }
     }
 
+    /** Several at once, all or none, with one restart: each one drops whoever is connected. */
+    fun addShares(paths: List<String>, writable: Boolean): String? {
+        var all = config.shares
+        for (p in paths) {
+            Shares.checkOnDisk(p)?.let { return it }
+            when (val r = Shares.add(all, p, null, writable)) {
+                is Shares.Added.Refused -> return r.reason
+                is Shares.Added.Ok -> all = r.shares
+            }
+        }
+        update(config.copy(shares = all))
+        restartIfRunning()
+        return null
+    }
+
     /**
      * Serve a different folder under the share at [path], keeping its name, tag and code (see
      * [Shares.move]). A running share is restarted alone, because its root is read when it starts.
@@ -488,7 +503,8 @@ class HostService(
         config = c
         store.save(c)
         _shares.value = c.shares
-        if (was != c.shares) index?.changed()
+        // Only where the folders are is its business, not their names, codes or who may write.
+        if (was.map { it.path } != c.shares.map { it.path }) index?.changed()
     }
 
     private fun toDav(id: Long, s: Share) = DavShare(

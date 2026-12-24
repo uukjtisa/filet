@@ -66,13 +66,18 @@ internal enum class WhoIndexes {
 internal class WhoNow(private val explorer: ExplorerIndex, private val keepMs: Long = 30_000) {
     private var known: WhoIndexes? = null
     private var at = 0L
+    private var misses = 0
 
     @Synchronized
     fun get(fresh: Boolean = false): WhoIndexes {
         val t = System.nanoTime() / 1_000_000
         known?.let { if (!fresh && t - at < keepMs) return it }
         val service = WhoIndexes.service()
-        val who = WhoIndexes.of(service, if (service == WhoIndexes.Service.RUNNING) explorer.status() else null)
+        val said = if (service == WhoIndexes.Service.RUNNING) explorer.status() else null
+        misses = if (service == WhoIndexes.Service.RUNNING && said == null) misses + 1 else 0
+        val before = known
+        // Busy once is not stopped.
+        val who = if (misses == 1 && !fresh && before != null) before else WhoIndexes.of(service, said)
         known = who
         at = t
         return who
