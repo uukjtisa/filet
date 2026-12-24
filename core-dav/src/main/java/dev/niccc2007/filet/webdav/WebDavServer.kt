@@ -125,6 +125,8 @@ class WebDavServer(
      * none. Null when this host makes no pictures, and then none are offered. See [DrivePicture].
      */
     private val pictures: ((VPath, Int) -> ByteArray?)? = null,
+    /** This device's own list of files, for the Filets that keep a copy of it. Null has none; see [Hive]. */
+    private val hive: Hive.Source? = null,
 ) {
     /** How long a connection may be quiet, and how many there may be. Settable so a test needn't wait minutes. */
     class Limits(val requestMs: Int = SOCKET_TIMEOUT_MS, val idleMs: Int = KEEPALIVE_IDLE_MS, val connections: Int = MAX_CONNECTIONS)
@@ -675,6 +677,13 @@ class WebDavServer(
                     }
                 }
 
+                // Before anything counts as activity: other Filets listen for as long as they are open, and a
+                // share that closes itself when nobody uses it would never close.
+                Hive.ask(r.rel)?.let { ask ->
+                    if (method in WRITE_METHODS) return refuse(out, input, headers, 403, "Forbidden")
+                    return serveHive(sh, ask, method, target, headers, out)
+                }
+
                 // Activity is attributed here, after the share is known - not when the connection
                 // arrived. One share being busy must not hold another open, and a request with a
                 // wrong code must not hold anything open at all.
@@ -740,7 +749,7 @@ class WebDavServer(
             return refuse(out, input, headers, 405, "Method Not Allowed")
         }
         val shares = live.values.sortedBy { it.id }.map { it.share to it.writable }
-        val body = FiletHello.json(me, port, shares).toByteArray(Charsets.UTF_8)
+        val body = FiletHello.json(me, port, shares, hive != null).toByteArray(Charsets.UTF_8)
         status(
             out, 200, "OK",
             listOf("Content-Type: application/json; charset=utf-8", "Content-Length: ${body.size}", "Cache-Control: no-store"),
@@ -1320,6 +1329,49 @@ class WebDavServer(
         out.write(xml)
     }
 
+    /** The device's own list, as the holder of this share's code may see it. See [Hive]. */
+    private fun serveHive(sh: LiveShare, ask: Hive.Ask, method: String, target: String, headers: Map<String, String>, out: OutputStream) {
+        val source = hive ?: return status(out, 404, "Not Found")
+        if (method != "GET") return status(out, 405, "Method Not Allowed")
+        val q = Hive.query(target)
+        val since = q["since"]?.toLongOrNull() ?: 0L
+        val limit = q["limit"]?.toIntOrNull()
+        if (ask == Hive.Ask.WAIT) {
+            val ms = (q["ms"]?.toLongOrNull() ?: Hive.MOST_WAIT_MS).coerceIn(0, Hive.MOST_WAIT_MS)
+            // A few at a time: each holds a connection, and the drives need theirs.
+            if (hiveWaits.incrementAndGet() > MAX_WAITS) { hiveWaits.decrementAndGet(); return status(out, 503, "Service Unavailable") }
+            try { runCatching { source.await(q["epoch"], since, ms) } } finally { hiveWaits.decrementAndGet() }
+        }
+        val text = runCatching {
+            when (ask) {
+                Hive.Ask.INDEX -> Hive.write(source.since(sh.root, q["epoch"], since, (limit ?: Hive.MOST).coerceIn(1, Hive.MOST)), sh.root)
+                // What changed is asked for next, from the list itself: a wait only says that it is worth asking.
+                // So it answers with the cursor it was given. The page's own is past the row it leaves out,
+                // and whoever went on from there would never hear of that file.
+                Hive.Ask.WAIT -> source.since(sh.root, q["epoch"], since, 1).let { p ->
+                    val news = p.full || p.more || p.rows.isNotEmpty() || p.gone.isNotEmpty()
+                    Hive.write(p.copy(cursor = since, full = false, more = news, rows = emptyList(), gone = emptyList()), sh.root)
+                }
+                Hive.Ask.FIND -> {
+                    val words = q["q"].orEmpty().trim().split(Regex("\\s+")).filter { it.isNotEmpty() }.take(8)
+                    if (words.isEmpty()) return status(out, 400, "Bad Request")
+                    Hive.writeFound(source.find(sh.root, words, (limit ?: Hive.MOST_FOUND).coerceIn(1, Hive.MOST_FOUND)), sh.root)
+                }
+            }
+        }.getOrNull() ?: return status(out, 503, "Service Unavailable")
+        val plain = text.toByteArray(Charsets.UTF_8)
+        // Names under the same few folders: a sixth of the size, over a Wi-Fi the films are on too.
+        val packed = plain.size > 1_400 && "gzip" in headers["accept-encoding"].orEmpty()
+        val body = if (packed) java.io.ByteArrayOutputStream().also { b -> java.util.zip.GZIPOutputStream(b).use { it.write(plain) } }.toByteArray() else plain
+        status(
+            out, 200, "OK",
+            listOfNotNull("Content-Type: application/x-ndjson; charset=utf-8", "Content-Encoding: gzip".takeIf { packed }, "Content-Length: ${body.size}", "Cache-Control: no-store"),
+        )
+        out.write(body)
+    }
+
+    private val hiveWaits = java.util.concurrent.atomic.AtomicInteger()
+
     /**
      * Serve the flat views.
      *
@@ -1519,6 +1571,9 @@ class WebDavServer(
          * enough that a misbehaving client on the LAN cannot exhaust memory.
          */
         internal const val MAX_CONNECTIONS = 64
+
+        /** How many Filets may listen for changes at once, of those connections. */
+        internal const val MAX_WAITS = 12
         private const val MAX_LINE = 8192
         private const val MAX_HEADERS = 64
 
