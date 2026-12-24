@@ -12,7 +12,7 @@ import dev.niccc2007.filet.vfs.VPath
  *
  * The index already knows where everything is. So it is exposed as folders - `Recent`,
  * `Images`, `Videos`, `Documents` - each one a flat listing of real files pulled from wherever
- * they actually live. Opening one opens the real file. It is a rendering of the index as a
+ * in the shared folder they actually live, and never from outside it. Opening one opens the real file. It is a rendering of the index as a
  * path, which is the only shape Explorer can navigate.
  *
  * Two decisions here are real and both have tests:
@@ -55,6 +55,9 @@ object DavViews {
      */
     fun snapshotFresh(takenAt: Long, now: Long, ttl: Long = SNAPSHOT_MS): Boolean =
         takenAt > 0L && now >= takenAt && now - takenAt < ttl
+
+    /** The [entries] a share of [root] may show: what is shared is that folder, and the views are only another way to look at it. */
+    fun within(root: VPath, entries: List<Entry>): List<Entry> = entries.filter { root.contains(it.path) }
 
     /** How many entries one view will serve. */
     const val LIMIT = 500

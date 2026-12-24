@@ -107,12 +107,13 @@ class WebDavServer(
     private val rootFor: (DavScope) -> VPath?,
     private val onEvent: (DavState) -> Unit,
     /**
-     * Everything the index knows, for the flat views.
+     * What the index knows under a share's root, for the flat views.
      *
      * A lambda rather than the index itself, so this class keeps knowing only about the VFS
-     * and the caller decides what "everything" means and what it costs.
+     * and the caller decides what the answer costs. It is given the root so that it looks there; what
+     * it answers is still held to the root here ([DavViews.within]), whoever wrote it.
      */
-    private val indexed: (() -> List<DavViews.Entry>)? = null,
+    private val indexed: ((VPath) -> List<DavViews.Entry>)? = null,
     /**
      * Who this host is, for `GET /.well-known/filet`; see [FiletHello]. Read per request, so a
      * renamed device answers with its new name. Null leaves the path a 404.
@@ -1326,6 +1327,10 @@ class WebDavServer(
      * files in it; and a file inside a view, which is the real file wherever it lives. The
      * third is what makes this a path renderer rather than a listing - opening it opens the
      * file, from a name that was never in that folder.
+     *
+     * Bug identified here: "wherever it lives" was taken at its word. The views were built from the
+     * whole index, so a share of one folder listed and served files from all over the phone, and from
+     * any network drive it had indexed, to whoever had that folder's code.
      */
     private fun serveView(
         sh: LiveShare,
@@ -1354,7 +1359,7 @@ class WebDavServer(
         }
 
         val kind = DavViews.viewOf(rel) ?: return status(out, 404, "Not Found")
-        val built = DavViews.build(kind, runCatching { source() }.getOrDefault(emptyList()))
+        val built = DavViews.build(kind, DavViews.within(sh.root, runCatching { source(sh.root) }.getOrDefault(emptyList())))
         val file = DavViews.fileIn(rel)
 
         if (file == null) {

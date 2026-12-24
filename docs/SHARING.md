@@ -143,7 +143,8 @@ The three ways this leaks if the gate is not the only path:
 
 - **listings** must filter `HIDDEN` children, or PROPFIND advertises what GET then refuses
 - **the flat `~Find` views** reach real paths from the index, bypassing the tree walk entirely —
-  they must be filtered through the same gate or they are a way around every rule
+  they must be filtered through the same gate or they are a way around every rule. They are held to
+  the share's own root (`DavViews.within`); a rule finer than that has to be applied there too
 - **`MOVE`/`COPY`** name two paths and must satisfy the gate at **both**, or a file is laundered
   out of a restricted folder into a permitted one
 

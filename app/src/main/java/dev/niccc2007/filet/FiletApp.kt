@@ -529,22 +529,22 @@ class FiletGraph(context: Context) {
             // Everything the index already knows, flattened into the views. One broad query
             // rather than a query per view: the filtering is a pure function and running it
             // eight times over the same rows costs nothing next to eight trips to SQLite.
-            indexed = {
+            indexed = { root ->
                 // Reused for a few seconds rather than rebuilt per request - see
                 // DavViews.SNAPSHOT_MS for why, and what the staleness costs.
                 val now = System.currentTimeMillis()
-                val cached = viewSnapshot
-                if (cached != null &&
-                    dev.niccc2007.filet.webdav.DavViews.snapshotFresh(viewSnapshotAt, now)
-                ) {
-                    cached
+                val cached = viewSnapshots[root]
+                if (cached != null && dev.niccc2007.filet.webdav.DavViews.snapshotFresh(cached.first, now)) {
+                    cached.second
                 } else kotlinx.coroutines.runBlocking {
                     runCatching {
                         index.candidates(
                             dev.niccc2007.filet.index.SearchRequest(
                                 query = "",
-                                reach = dev.niccc2007.filet.index.Reach.Everywhere,
-                                origin = null,
+                                // Only under what is shared. Asked of everything and cut down after, a small
+                                // folder's files would rarely be among the first four thousand.
+                                reach = dev.niccc2007.filet.index.Reach.Subtree,
+                                origin = root,
                                 limit = 4000,
                             ),
                             dev.niccc2007.filet.index.QueryParser.parse(""),
@@ -557,7 +557,7 @@ class FiletGraph(context: Context) {
                                 )
                             }
                     }.getOrDefault(emptyList())
-                        .also { viewSnapshot = it; viewSnapshotAt = System.currentTimeMillis() }
+                        .also { viewSnapshots[root] = System.currentTimeMillis() to it }
                 }
             },
             // Who answers on this port, for a PC or another phone that sweeps the network when
@@ -605,8 +605,7 @@ class FiletGraph(context: Context) {
      * racing here costs one duplicate query, not a wrong answer. A lock would serialise every
      * listing behind whichever thread was rebuilding.
      */
-    @Volatile private var viewSnapshot: List<dev.niccc2007.filet.webdav.DavViews.Entry>? = null
-    @Volatile private var viewSnapshotAt: Long = 0L
+    private val viewSnapshots = java.util.concurrent.ConcurrentHashMap<dev.niccc2007.filet.vfs.VPath, Pair<Long, List<dev.niccc2007.filet.webdav.DavViews.Entry>>>()
 
     /** The hosting card reads this; the server writes it. */
     val davState = kotlinx.coroutines.flow.MutableStateFlow(dev.niccc2007.filet.webdav.DavState())
