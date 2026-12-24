@@ -137,6 +137,17 @@ class HiveListTest {
         assertEquals(listOf("/D:/a/missed.jpg"), l.find("/D:/a", listOf("MISS", "jpg"), 9).map { it.path })
     }
 
+    @Test fun `a folder is one line however often what is in it changes, and goes when nothing listed is in it`() {
+        val l = list()
+        l.put("/D:/a", HiveList.FOLDER, old, old, first = true); l.put("/D:/a/1.jpg", 1, old, old, first = true); l.commit()
+        val at = l.since(all, null, 0, 9).also { assertEquals(setOf(HiveList.FOLDER, 1L), it.rows.map { r -> r.size }.toSet()) }.cursor
+        assertFalse(l.put("/D:/a", HiveList.FOLDER, old + 9_000, old, first = false))
+        assertTrue(l.isFolder("/D:/a")); assertFalse(l.isFolder("/D:/a/1.jpg"))
+        l.begin()
+        l.finish(listOf("/D:/"), listOf("/D:/")) { it != "/D:/a" }
+        assertEquals(setOf("/D:/a", "/D:/a/1.jpg"), l.since(all, l.epoch, at, 9).gone.toSet())
+    }
+
     @Test fun `deleted, it is another list`() {
         val l = list()
         l.put("/D:/1.jpg", 1, old, old, first = true); l.commit()
@@ -172,8 +183,10 @@ class HiveListTest {
     }
 
     @Test fun `the list is without what belongs to Windows and to programs`() {
-        for (p in listOf("/C:/Windows/Web/a.jpg", "/C:/Users/me/AppData/Local/x.png", "/D:/app/node_modules/a/b.png", "/D:/x/.git/a.zip", "/C:/Program Files/a/readme.txt")) assertTrue(p, Noise.on(p))
-        for (p in listOf("/D:/Windows pictures/a.jpg", "/D:/Backups/Windows/a.jpg", "/C:/Users/me/Documents/a.pdf", "/D:/a.jpg")) assertFalse(p, Noise.on(p))
+        for (p in listOf("/C:/Windows/Web/a.jpg", "/C:/Users/me/AppData/Local/x.png", "/D:/app/node_modules/a/b.png", "/D:/x/.git/a.zip", "/C:/Program Files/a/readme.txt")) assertTrue(p, Noise.on("/" + p.substring(1, 3), p))
+        for (p in listOf("/D:/Windows pictures/a.jpg", "/D:/Backups/Windows/a.jpg", "/C:/Users/me/Documents/a.pdf", "/D:/a.jpg")) assertFalse(p, Noise.on("/" + p.substring(1, 3), p))
+        assertFalse("what was shared by name", Noise.on("/C:/Users/me/AppData/Shots", "/C:/Users/me/AppData/Shots/a.png"))
+        assertTrue("but not what is noise in it", Noise.on("/C:/Users/me/AppData", "/C:/Users/me/AppData/x/node_modules/a.png"))
         assertTrue(Noise.listed("a.JPG"))
         assertFalse(Noise.listed("a.dll"))
         assertFalse(Noise.listed("~\$letter.docx"))

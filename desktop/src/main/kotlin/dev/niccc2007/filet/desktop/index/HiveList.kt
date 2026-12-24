@@ -61,9 +61,10 @@ internal class HiveList(private val dir: File, private val now: () -> Long = Sys
     fun put(path: String, size: Long, mtime: Long, created: Long, first: Boolean): Boolean = synchronized(lock) {
         val key = hash(path)
         val at = files.find(key)
-        val stamp = stamp(size, mtime)
+        val stamp = if (size == FOLDER) A_FOLDER else stamp(size, mtime)
         if (at >= 0) {
             files.turn[at] = turn
+            // A folder's own date changes with every file in it, and is news to nobody.
             if (files.stamp[at] == stamp) return false
         }
         // Changed is not new: it keeps the day it was first seen.
@@ -79,6 +80,16 @@ internal class HiveList(private val dir: File, private val now: () -> Long = Sys
         true
     }
 
+    /** Whether the folder at [path] is known, which then counts as named in this reading. */
+    fun keepFolder(path: String): Boolean = synchronized(lock) {
+        val at = files.find(hash(path))
+        if (at < 0 || files.stamp[at] != A_FOLDER) return false
+        files.turn[at] = turn
+        true
+    }
+
+    fun isFolder(path: String): Boolean = synchronized(lock) { files.find(hash(path)).let { it >= 0 && files.stamp[it] == A_FOLDER } }
+
     fun has(path: String): Boolean = synchronized(lock) { files.find(hash(path)) >= 0 }
 
     /** Begins a whole reading: what [put] doesn't name until [finish] is no longer there. */
@@ -88,10 +99,10 @@ internal class HiveList(private val dir: File, private val now: () -> Long = Sys
      * Ends it. What lies under one of the folders [read] and wasn't named is gone, once [gone] agrees: a
      * reading taken in pages can miss a file that is still there. What none of the [shared] folders holds
      * any more goes too. A shared folder that couldn't be read, on a drive that is away, keeps its files:
-     * dropped, they would all be new again on the day it comes back.
+     * dropped, they would all be new again on the day it comes back. A folder goes once nothing listed is in it.
      */
     fun finish(read: List<String>, shared: List<String>, gone: (String) -> Boolean) = drop { path, at ->
-        shared.none { under(it, path) } || files.turn[at] != turn && read.any { under(it, path) } && gone(path)
+        shared.none { under(it, path) } || files.turn[at] != turn && read.any { under(it, path) } && (files.stamp[at] == A_FOLDER || gone(path))
     }
 
     /** The folder at [path] went, with all it held. */
@@ -213,7 +224,7 @@ internal class HiveList(private val dir: File, private val now: () -> Long = Sys
             at += length
             last = r.no
             val key = hash(r.path)
-            if (r.kind == ROW) files.set(key, stamp(r.size, r.mtime), (r.added / 1_000).toInt(), r.no.toInt(), 0) else { files.remove(key); goners++ }
+            if (r.kind == ROW) files.set(key, if (r.size == FOLDER) A_FOLDER else stamp(r.size, r.mtime), (r.added / 1_000).toInt(), r.no.toInt(), 0) else { files.remove(key); goners++ }
             true
         }
         return at
@@ -330,6 +341,10 @@ internal class HiveList(private val dir: File, private val now: () -> Long = Sys
 
     companion object {
         const val NAME = "hive.list"
+
+        /** The size a folder is written with, here and on the wire. */
+        const val FOLDER = -1L
+        private const val A_FOLDER = Int.MIN_VALUE
         private const val ROW = 1
         private const val GONE = 2
         private const val MAGIC = 0x46484C31

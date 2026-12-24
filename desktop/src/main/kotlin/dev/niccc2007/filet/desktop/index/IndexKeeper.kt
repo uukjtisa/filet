@@ -72,8 +72,8 @@ internal class IndexKeeper(
         val page = explorer.ask(Ask(words.joinToString(" "), folder, IndexOrder.RELEVANCE, (limit * 2).coerceAtMost(ExplorerIndex.MOST))) ?: return null
         return ShareReach.within(folder, page).items
             // It finds by likeness too; here every word has to be in the name.
-            .filter { k -> !k.folder && words.all { k.path.substringAfterLast('/').contains(it, ignoreCase = true) } }
-            .take(limit).map { Hive.Row(root.path.trimEnd('/') + "/" + it.path, it.size, it.modified * 1_000, maxOf(it.created, it.modified) * 1_000) }
+            .filter { k -> words.all { k.path.substringAfterLast('/').contains(it, ignoreCase = true) } }
+            .take(limit).map { Hive.Row(root.path.trimEnd('/') + "/" + it.path, if (it.folder) HiveList.FOLDER else it.size, it.modified * 1_000, maxOf(it.created, it.modified) * 1_000) }
     }
 
     // ── from the settings ──
@@ -110,9 +110,11 @@ internal class IndexKeeper(
         while (!closed) {
             try {
                 val state = who() to shared()
-                if (synchronized(soon) { again.also { again = false } } || state != last) {
+                val told = synchronized(soon) { again.also { again = false } }
+                if (told || state != last) {
                     // A list for another set of folders, or from another source, is due now.
-                    if (state != last) next = if (last == null) known.lastModified() + HOUR_MS else 0
+                    // Told, even when nothing looks different: deleted and turned on again in one breath is the same state.
+                    next = if (last == null && !told) known.lastModified() + HOUR_MS else 0
                     if (state.second != last?.second) { watch?.close(); watch = Watch.on(state.second) }
                     last = state
                     // A reading may have been under way while it was deleted.
@@ -125,7 +127,7 @@ internal class IndexKeeper(
                     next = now() + if (!whole) (if (again) 0 else RETRY_MS) else if (watch?.whole == true) DAY_MS else HOUR_MS
                 }
                 val changes = watch?.take(BATCH_MS) ?: Watch.Changes()
-                if (state.first != WhoIndexes.OFF) follow(changes)
+                if (state.first != WhoIndexes.OFF) follow(changes, state.second)
                 // Too much at once to be told of: read again, once that has quietened down.
                 if (changes.lost) next = minOf(next, now() + RETRY_MS)
                 if (watch == null || changes.empty) synchronized(soon) { if (!again && !closed) soon.wait(LOOK_MS) }
@@ -155,15 +157,17 @@ internal class IndexKeeper(
         val before = seenBefore()
         list.begin()
         for (root in outermost(roots)) {
+            // Shared out of a place it leaves out: asked for with everything, and sifted here.
+            val quiet = !Noise.on("/", "$root/x")
             val folder = OwnNames.onDisk(root).toString()
             var skip = 0
             while (true) {
                 if (closed || again) return false
-                val page = explorer.ask(Ask("", folder, IndexOrder.NEWEST, ExplorerIndex.MOST, skip, quiet = true)) ?: return false
+                val page = explorer.ask(Ask("", folder, IndexOrder.NEWEST, ExplorerIndex.MOST, skip, quiet)) ?: return false
                 if (page.partial) return false
                 for (k in page.items) {
                     val path = VPath.of(SCHEME, k.path.replace('\\', '/')).path
-                    if (!k.folder && HiveList.under(root, path) && wanted(path)) list.put(path, k.size, k.modified * 1_000, k.created * 1_000, first = root !in before)
+                    if (!k.folder && HiveList.under(root, path) && wanted(root, path)) list(root, path, k.size, k.modified * 1_000, k.created * 1_000, first = root !in before)
                 }
                 list.commit()
                 skip += page.items.size
@@ -180,25 +184,40 @@ internal class IndexKeeper(
         val before = seenBefore()
         list.begin()
         names.Writer().use { w ->
-            for (root in outermost(roots)) if (!walk(root, first = root !in before, w)) return false
+            for (root in outermost(roots)) if (!walk(root, root, first = root !in before, noiseToo = true, w::folder)) return false
             w.done()
         }
         finish(roots, shared)
         return true
     }
 
-    /** Everything below [root]: listed files into the list, and every name into [all]. False when it was called off. */
-    private fun walk(root: String, first: Boolean, all: OwnNames.Writer?): Boolean {
+    /** A file into the list, and the folders it is in, up to the shared one. */
+    private fun list(root: String, path: String, size: Long, mtime: Long, created: Long, first: Boolean) {
+        list.put(path, size, mtime, created, first)
+        var d = path.substringBeforeLast('/')
+        while (HiveList.under(root, d) && !list.keepFolder(d)) {
+            val a = OwnNames.seen(d) ?: break
+            list.put(d, HiveList.FOLDER, a.lastModifiedTime().toMillis(), a.creationTime().toMillis(), first)
+            d = d.substringBeforeLast('/')
+        }
+    }
+
+    /**
+     * Everything in the folder [top], which lies in the shared [root] or is it: listed files into the list,
+     * and each folder's names to [all], those left out of the list too when [noiseToo]. False when it was called off.
+     */
+    private fun walk(root: String, top: String, first: Boolean, noiseToo: Boolean, all: (String, List<String>) -> Unit): Boolean {
         val open = ArrayDeque<Pair<String, ArrayList<String>>>()
         var folders = 0
-        val base = OwnNames.onDisk(root)
+        val base = OwnNames.onDisk(top)
         fun path(p: Path): String = VPath.of(SCHEME, p.toString().replace('\\', '/')).path
         Files.walkFileTree(base, object : SimpleFileVisitor<Path>() {
             override fun preVisitDirectory(d: Path, a: BasicFileAttributes): FileVisitResult {
                 if (closed || again) return FileVisitResult.TERMINATE
                 val name = d.fileName?.toString()
                 // A drive's own top is marked hidden and system by Windows.
-                if (d != base && name != null && (ShareReach.unseen(name) || OwnNames.hidden(a) || (all == null && Noise.on(path(d) + "/x")))) return FileVisitResult.SKIP_SUBTREE
+                if (d != base && name != null && (ShareReach.unseen(name) || OwnNames.hidden(a) || (!noiseToo && Noise.on(root, path(d) + "/x")))) return FileVisitResult.SKIP_SUBTREE
+                if (name != null) open.lastOrNull()?.second?.add(name)
                 open.addLast(path(d) to ArrayList())
                 // Gently: somebody is using this PC.
                 if (++folders % 100 == 0) { Thread.sleep(pauseMs); list.commit() }
@@ -209,14 +228,14 @@ internal class IndexKeeper(
                 if (!a.isRegularFile || OwnNames.hidden(a)) return FileVisitResult.CONTINUE
                 open.last().second += f.fileName.toString()
                 val p = path(f)
-                if (wanted(p)) list.put(p, a.size(), a.lastModifiedTime().toMillis(), a.creationTime().toMillis(), first)
+                if (wanted(root, p)) list(root, p, a.size(), a.lastModifiedTime().toMillis(), a.creationTime().toMillis(), first)
                 return FileVisitResult.CONTINUE
             }
 
             override fun visitFileFailed(f: Path, e: IOException) = FileVisitResult.CONTINUE
             override fun postVisitDirectory(d: Path, e: IOException?): FileVisitResult {
                 val (folder, files) = open.removeLast()
-                if (files.isNotEmpty()) all?.folder(folder, files)
+                if (files.isNotEmpty()) all(folder, files)
                 return FileVisitResult.CONTINUE
             }
         })
@@ -225,18 +244,19 @@ internal class IndexKeeper(
     }
 
     /** What Windows told of. A file as it is now, and a folder that came with everything in it. */
-    private fun follow(c: Watch.Changes) {
+    private fun follow(c: Watch.Changes, shared: List<String>) {
         if (c.paths.isEmpty()) return
+        val tops = outermost(shared)
         val came = ArrayList<String>()
         val went = ArrayList<String>()
         for (p in c.paths) {
-            if (Noise.on("$p/x")) continue
-            val on = OwnNames.onDisk(p)
+            val root = tops.firstOrNull { HiveList.under(it, p) } ?: continue
+            if (Noise.on(root, "$p/x")) continue
             val a = OwnNames.seen(p)
             when {
-                a != null -> { came += p; if (wanted(p)) list.put(p, a.size(), a.lastModifiedTime().toMillis(), a.creationTime().toMillis(), first = false) }
-                Files.isDirectory(on) -> if (p in c.made) walk(p, first = false, all = null)
-                Files.notExists(on) -> if (!list.gone(p) && !Noise.listed(p.substringAfterLast('/'))) went += p
+                a != null && p in c.made && a.isDirectory -> { came += p; walk(root, p, first = false, noiseToo = false) { f, n -> names.add(f, n) } }
+                a != null && !a.isDirectory -> { came += p; if (wanted(root, p)) list(root, p, a.size(), a.lastModifiedTime().toMillis(), a.creationTime().toMillis(), first = false) }
+                a == null && Files.notExists(OwnNames.onDisk(p)) -> { if (list.isFolder(p)) went += p; list.gone(p) }
             }
         }
         list.goneUnder(went)
@@ -244,7 +264,7 @@ internal class IndexKeeper(
         if (names.bytes > 0) names.add(came.filter { it in c.made })
     }
 
-    private fun wanted(path: String): Boolean = Noise.listed(path.substringAfterLast('/')) && !Noise.on(path)
+    private fun wanted(root: String, path: String): Boolean = Noise.listed(path.substringAfterLast('/')) && !Noise.on(root, path)
 
     override fun close() {
         closed = true

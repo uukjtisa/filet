@@ -27,11 +27,15 @@ internal object Noise {
         return n.startsWith(".") || n in ANYWHERE || (top && n in AT_TOP)
     }
 
-    /** Whether any folder on the way to [path], which has forward slashes, is left out. */
-    fun on(path: String): Boolean {
+    /**
+     * Whether any folder on the way from the shared folder [root] to [path] is left out. Both have forward
+     * slashes. What was shared by name is never noise itself, wherever it lies: somebody chose it.
+     */
+    fun on(root: String, path: String): Boolean {
+        val shared = root.split('/').count { it.isNotEmpty() }
         val parts = path.trimStart('/').split('/')
         val drive = parts[0].length == 2 && parts[0][1] == ':'
-        return parts.dropLast(1).withIndex().any { (i, p) -> !(drive && i == 0) && folder(p, top = drive && i == 1) }
+        return parts.dropLast(1).withIndex().any { (i, p) -> i >= shared && !(drive && i == 0) && folder(p, top = drive && i == 1) }
     }
 
     /** Whether a file called [name] is of a kind the lists show. */

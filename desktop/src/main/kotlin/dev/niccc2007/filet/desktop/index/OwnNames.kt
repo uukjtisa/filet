@@ -47,6 +47,13 @@ internal class OwnNames(private val dir: File) {
         DataOutputStream(FileOutputStream(file, true).buffered()).use { o -> for (p in paths) record(o, p.substringBeforeLast('/'), listOf(p.substringAfterLast('/'))) }
     }
 
+    /** A folder that came whole. */
+    @Synchronized
+    fun add(folder: String, names: List<String>) {
+        if (names.isEmpty() || !file.isFile) return
+        DataOutputStream(FileOutputStream(file, true).buffered()).use { record(it, folder, names) }
+    }
+
     @Synchronized
     fun clear() { file.delete() }
 
@@ -84,12 +91,12 @@ internal class OwnNames(private val dir: File) {
             fit.forEach(o::writeUTF)
         }
 
-        /** The file at [path], as it is on the disk now, or null when it isn't one to be told of. */
-        fun row(path: String): Hive.Row? = seen(path)?.let { Hive.Row(path, it.size(), it.lastModifiedTime().toMillis(), added(it)) }
+        /** The file or folder at [path], as it is on the disk now, or null when it isn't one to be told of. */
+        fun row(path: String): Hive.Row? = seen(path)?.let { Hive.Row(path, if (it.isDirectory) HiveList.FOLDER else it.size(), it.lastModifiedTime().toMillis(), added(it)) }
 
         fun seen(path: String): BasicFileAttributes? = runCatching {
             Files.readAttributes(onDisk(path), BasicFileAttributes::class.java, java.nio.file.LinkOption.NOFOLLOW_LINKS)
-        }.getOrNull()?.takeIf { it.isRegularFile && !hidden(it) }
+        }.getOrNull()?.takeIf { (it.isRegularFile || it.isDirectory) && !hidden(it) }
 
         fun added(a: BasicFileAttributes): Long = maxOf(a.creationTime().toMillis(), a.lastModifiedTime().toMillis())
 

@@ -26,7 +26,7 @@ class IndexKeeperTest {
 
     private fun file(name: String, text: String = "x") = File(files, name).apply { parentFile.mkdirs(); writeText(text) }
 
-    private fun IndexKeeper.held(): Set<String> = since(root, null, 0, 5_000).rows.map { it.path.removePrefix(root.path + "/") }.toSet()
+    private fun IndexKeeper.held(): Set<String> = since(root, null, 0, 5_000).rows.filter { it.size >= 0 }.map { it.path.removePrefix(root.path + "/") }.toSet()
 
     private fun until(what: String, ms: Long = 15_000, yes: () -> Boolean) {
         val end = System.nanoTime() + ms * 1_000_000
@@ -39,6 +39,8 @@ class IndexKeeperTest {
         assertFalse("nothing before anybody asks", File(tmp.root, "index").exists())
         until("read") { k.held() == setOf("a.jpg", "deep/er/b.pdf") }
         assertEquals("search finds what the list leaves out", listOf("tool.dll"), k.find(root, listOf("TOOL"), 9).map { it.path.substringAfterLast('/') })
+        assertEquals("folders are found, and listed with something in them", setOf("deep", "deep/er"), k.since(root, null, 0, 99).rows.filter { it.size < 0 }.map { it.path.removePrefix(root.path + "/") }.toSet())
+        assertEquals(HiveList.FOLDER, k.find(root, listOf("node_mod"), 9).single().size)
         assumeTrue(System.getProperty("os.name").startsWith("Windows"))
         file("new.mp4"); File(files, "a.jpg").delete()
         until("told") { k.held() == setOf("new.mp4", "deep/er/b.pdf") }
@@ -64,7 +66,7 @@ class IndexKeeperTest {
         who = WhoIndexes.EXPLORER
         until("asked") { k.held().size == 2_500 }
         assertTrue(asks.all { it.under == files.path })
-        assertTrue(asks.filter { it.words.isEmpty() }.all { it.quiet })
+        assertEquals("only what isn't in a left out place is asked for without them", setOf(!Noise.on("/", root.path + "/x")), asks.filter { it.words.isEmpty() }.map { it.quiet }.toSet())
         assertEquals("p/5.jpg", k.find(root, listOf("5"), 9).single().path.removePrefix(root.path + "/"))
         assertFalse("its names are not kept twice", File(tmp.root, "index/${OwnNames.NAME}").exists())
     }
