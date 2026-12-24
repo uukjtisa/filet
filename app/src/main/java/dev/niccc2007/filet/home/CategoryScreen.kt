@@ -105,7 +105,11 @@ fun CategoryScreen(
     // The grouping moved in here with it. It used to sit in a `remember` in the composition,
     // so two thousand allocations and a sort ran on the main thread, during a frame, every
     // time the row list changed identity. It is pure and it has no business being there.
-    val view by produceState<CategoryView?>(null, category, revision, indexed, sealed, locker, vault) {
+    // The files other devices told of, for the ones chosen to be shown here.
+    val hive = vm.hive
+    val told by hive.lists.collectAsStateWithLifecycle(null)
+    val devices = remember(told, category, locker) { if (locker) emptyList() else hive.namesIn(dev.niccc2007.filet.hive.HiveList.of(category)) }
+    val view by produceState<CategoryView?>(null, category, revision, indexed, sealed, locker, vault, told) {
         if (locker) {
             // One read: the Locker's index is in memory and small, so there is no first page.
             val entries = withContext(Dispatchers.IO) { dev.niccc2007.filet.locker.LockerCategory.read(vault, category) }
@@ -120,12 +124,15 @@ fun CategoryScreen(
         val quick = withContext(Dispatchers.IO) {
             CategoryQuery.readResult(context, category, FIRST_PAGE)
         }
-        value = withContext(Dispatchers.Default) { CategoryView(quick, groupsOf(quick)) }
+        val others = if (devices.isEmpty()) emptyList() else withContext(Dispatchers.IO) {
+            hive.newest(dev.niccc2007.filet.hive.HiveList.of(category), extensionsOf(category), byAdded = false, before = null, limit = CategoryQuery.LIMIT)
+        }
+        value = withContext(Dispatchers.Default) { categoryView(quick, others, whole = false) }
         val got = (quick as? CategoryResult.Found)?.nodes?.size ?: 0
         if (got >= FIRST_PAGE) {
             val full = withContext(Dispatchers.IO) { CategoryQuery.readResult(context, category) }
-            value = withContext(Dispatchers.Default) { CategoryView(full, groupsOf(full)) }
-        }
+            value = withContext(Dispatchers.Default) { categoryView(full, others, whole = true) }
+        } else if (others.isNotEmpty()) value = withContext(Dispatchers.Default) { categoryView(quick, others, whole = true) }
     }
     val result = view?.result
     // Bug identified here: a delete left its row on screen, because this list re-reads only when
@@ -139,7 +146,7 @@ fun CategoryScreen(
         if (gone.isEmpty() && away.isEmpty()) read
         else read.mapNotNull { g ->
             val there = dev.niccc2007.filet.media.JustRemoved.without(g.entries, gone) { dev.niccc2007.filet.media.JustRemoved.plain(it.path) }
-            g.copy(entries = dev.niccc2007.filet.browser.DriveStanding.without(there, away) { dev.niccc2007.filet.vfs.VPath("local", dev.niccc2007.filet.media.JustRemoved.plain(it.path)) })
+            g.copy(entries = dev.niccc2007.filet.browser.DriveStanding.without(there, away) { rowPath(it.path) })
                 .takeIf { it.entries.isNotEmpty() }
         }
     }
@@ -358,10 +365,25 @@ private class CategoryView(val result: CategoryResult, val groups: List<DayGroup
  */
 private const val FIRST_PAGE = 120
 
-private fun groupsOf(result: CategoryResult): List<DayGroup> =
+/** A row's path, whatever drive it is on: the phone's own are kept with or without their scheme. */
+private fun rowPath(path: String): dev.niccc2007.filet.vfs.VPath =
+    if (path.startsWith("dav://")) dev.niccc2007.filet.vfs.VPath.parse(path)
+    else dev.niccc2007.filet.vfs.VPath("local", dev.niccc2007.filet.media.JustRemoved.plain(path))
+
+/** The phone's own rows with [others] among them. Not [whole]: only as far back as the phone's own go. */
+private fun categoryView(own: CategoryResult, others: List<dev.niccc2007.filet.hive.HiveFile>, whole: Boolean): CategoryView {
+    if (others.isEmpty()) return CategoryView(own, groupsOf(own, emptyMap()))
+    val mine = (own as? CategoryResult.Found)?.nodes.orEmpty()
+    val all = dev.niccc2007.filet.hive.HiveMerge.into(mine, others.map { it.node() }, whole || mine.isEmpty()) { it.mtime }
+    val result = if (own is CategoryResult.Found) own.copy(nodes = all) else CategoryResult.Found(all)
+    return CategoryView(result, groupsOf(result, others.associate { it.path.toString() to it.where }))
+}
+
+private fun groupsOf(result: CategoryResult, where: Map<String, String>): List<DayGroup> =
     FileHistory.group(
         (result as? CategoryResult.Found)?.nodes.orEmpty().map {
             HistoryEntry(
+                origin = where[it.path.toString()],
                 path = it.path.toString(),
                 name = it.name,
                 bytes = it.size,

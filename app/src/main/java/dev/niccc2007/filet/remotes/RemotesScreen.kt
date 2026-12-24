@@ -100,6 +100,7 @@ fun RemotesScreen(vm: BrowserViewModel) {
     // What each test found, kept on its row as the tag and the sentence under it.
     val tests by vm.remoteTests.collectAsState()
     var editing by remember { mutableStateOf<NetConnection?>(null) }
+    var listsOf by remember { mutableStateOf<NetConnection?>(null) }
     // The held row, by id, so the menu's index switch shows the saved value after it changes.
     var menuFor by remember { mutableStateOf<String?>(null) }
     var forgetting by remember { mutableStateOf<List<NetConnection>>(emptyList()) }
@@ -368,6 +369,7 @@ fun RemotesScreen(vm: BrowserViewModel) {
                         // Stays open, so the switch is seen to move.
                         onIndex = { vm.saveConnection(c.copy(indexed = !c.indexed)) },
                         onForget = { menuFor = null; forgetting = listOf(c) },
+                        onLists = if (vm.hive.isMember(c.id)) ({ menuFor = null; listsOf = c }) else null,
                     )
                 }
             }
@@ -434,6 +436,7 @@ fun RemotesScreen(vm: BrowserViewModel) {
     }
     }
 
+    listsOf?.let { dev.niccc2007.filet.hive.HiveSheet(vm, it) { listsOf = null } }
     editing?.let { c ->
         ConnectionDialog(
             vm = vm,

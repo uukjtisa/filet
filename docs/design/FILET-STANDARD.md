@@ -799,6 +799,10 @@ No Material `Card`. [M material] Four kinds:
   - **The sheet** has two tabs, Chapters and Favourite parts. One made here has the ribbon in `accent`, a pencil that
     renames it where it stands and a bin; one of the file's own has neither. Save is at its head, dim when
     there is nothing to save or the file can't hold chapters, and a tap on the dim one says which.
+- **Another device's files** stand among this phone's in one order (`hive/HiveMerge.kt`), told apart by the row's
+  second line: the device, then its folder ("Honor · Download"). Which lists they are in is chosen for each device in
+  its sheet (`hive/HiveSheet.kt`), a grid of switches 6 dp apart, 40 dp high, 8 dp corners: `sel` with an accent
+  edge when on, `sunken` when off, New files across the top and the categories in Filet's own order below it.
 - **A drive that can't be reached** takes its files with it (`browser/DriveStanding.kt`): off Home's cards, Recents,
   the categories and a search's remembered rows, and back by itself. Bookmarks and playlists keep theirs, since
   those were put there by hand. A tap that finds a drive gone says "<drive> can't be reached any more" and both

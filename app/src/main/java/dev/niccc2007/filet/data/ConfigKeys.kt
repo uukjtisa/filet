@@ -356,6 +356,7 @@ object ConfigKeys {
         "read.wrongWay" to "which lines about a wrong page turn this phone has already shown",
         "play.videoEngine" to "a name for Settings search only; the choice itself is kept in VideoEngines' own store",
         "cache.remindDismissedAt" to "a reminder dismissed at this phone's cache size",
+        "hive.places" to "which lists the files of this phone's saved devices are shown in; another phone has others saved",
         "bin.tops" to "the drives this phone's bins are on; another phone has other drives",
         "play.pulseLead" to "retired: the lateness is measured now, see BeatLatency",
         "play.screenAwake" to "retired: the players keep the screen on while they play, see ScreenAwake",

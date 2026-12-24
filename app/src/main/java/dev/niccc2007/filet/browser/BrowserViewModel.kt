@@ -346,6 +346,15 @@ class BrowserViewModel(private val graph: FiletGraph) : ViewModel() {
     val filesDimmed: StateFlow<Set<VPath>> = kotlinx.coroutines.flow.combine(standing.gone, graph.prefs.showGoneFiles) { gone, show -> if (show) gone else emptySet() }
         .stateIn(viewModelScope, kotlinx.coroutines.flow.SharingStarted.Eagerly, emptySet())
 
+    init {
+        // The other Filets say who is there, and are told whose files the lists leave out.
+        graph.hive.onAnswer = { root, there -> if (there) standing.answered(root) else standing.missed(root) }
+        viewModelScope.launch { filesHidden.collect { graph.hive.hidden.value = it } }
+    }
+
+    /** The files other Filets told of. See [dev.niccc2007.filet.hive.HiveHub]. */
+    val hive get() = graph.hive
+
     /** The drives walked for Disk map, one walk per drive. See `storage/DiskMaps.kt`. */
     val diskMaps = dev.niccc2007.filet.storage.DiskMaps(graph.vfs, viewModelScope) { mapDb }
 
@@ -1549,6 +1558,7 @@ class BrowserViewModel(private val graph: FiletGraph) : ViewModel() {
             indexStatus = { graph.index.status.value },
             onNotice = { msg -> toast(msg) },
             covered = { graph.coveredVolumes },
+            answered = { graph.hive.covered() },
             onGone = { path -> graph.forgetGone(path) },
             onProbed = { root, answered -> if (answered) standing.answered(root) else standing.missed(root) },
             onUnreached = { path, say -> driveOf(path)?.let { (root, name) -> driveLost(root, name, say) } },
@@ -9129,6 +9139,7 @@ class BrowserViewModel(private val graph: FiletGraph) : ViewModel() {
         return dev.niccc2007.filet.webdav.DavShare(
             id = dev.niccc2007.filet.webdav.DavShares.newId(shares),
             label = dev.niccc2007.filet.webdav.DavShares.freeLabel(shares, "New share"),
+            scope = dev.niccc2007.filet.webdav.DavScope.WHOLE_PHONE,
         )
     }
 
@@ -9563,6 +9574,7 @@ class BrowserViewModel(private val graph: FiletGraph) : ViewModel() {
 
     fun saveConnection(c: dev.niccc2007.filet.vfs.provider.net.NetConnection) {
         graph.connections.save(c)
+        graph.hive.front(true)
         bumpRemotes()
         // Its card now, not at the next poll - which, with no network drive saved before this
         // one, never comes (watchVolumes polls only while one exists).
@@ -9984,7 +9996,7 @@ class BrowserViewModel(private val graph: FiletGraph) : ViewModel() {
         return when (DriveStanding.finding(if (node != null) true else if (absent) false else null, top.isCompleted && top.await())) {
             DriveStanding.Finding.THERE -> Reached.There(node!!).also { standing.answered(root) }
             DriveStanding.Finding.SLOW -> Reached.Slow.also { standing.answered(root) }
-            DriveStanding.Finding.FILE_GONE -> Reached.FileGone.also { standing.answered(root) }
+            DriveStanding.Finding.FILE_GONE -> Reached.FileGone.also { standing.answered(root); graph.hive.drop(path) }
             DriveStanding.Finding.DRIVE_GONE -> Reached.DriveGone(root, name)
         }
     }

@@ -37,6 +37,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
@@ -481,7 +482,9 @@ internal fun HistoryRow(
         listOfNotNull(bytes(entry.bytes), entry.origin).joinToString(" · ")
     }
     val open = { vm.openHomeEntry(node, from?.invoke(), pick?.pane ?: vm.focusedPane()) }
-    TRow(
+    val off by vm.filesDimmed.collectAsState()
+    val dim = dev.niccc2007.filet.browser.DriveStanding.isOn(node.path, off)
+    androidx.compose.foundation.layout.Box(if (dim) Modifier.alpha(dev.niccc2007.filet.browser.DRIVE_GONE_ALPHA) else Modifier) { TRow(
         icon = FileKind.of(node).icon,
         name = entry.name,
         sub = sub,
@@ -495,7 +498,7 @@ internal fun HistoryRow(
         onClick = { if (pick != null) pick.tap(node, open) else open() },
         onLongClick = { if (pick != null) pick.hold(node, onLongPress) else onLongPress(node) },
         trailing = { Trailing(clock(entry.timeFor(sort))) },
-    )
+    ) }
 }
 
 /** These entries as the files they name, for a viewer's run. */

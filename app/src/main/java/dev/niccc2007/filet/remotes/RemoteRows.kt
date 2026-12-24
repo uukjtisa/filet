@@ -216,6 +216,8 @@ internal fun RemoteMenu(
     onSelect: () -> Unit,
     onIndex: () -> Unit,
     onForget: () -> Unit,
+    /** The lists this device's files are shown in. Null for a place that isn't another Filet. */
+    onLists: (() -> Unit)? = null,
 ) {
     val colors = Filet.colors
     PanelPopover(side = PanelSide.BELOW, onDismiss = onDismiss, heading = c.label.ifEmpty { c.host }, gap = 4.dp) {
@@ -228,6 +230,7 @@ internal fun RemoteMenu(
         // Off for every share unless turned on here. It does not promise the share is watched:
         // an index is as fresh as its last pass.
         PanelRow("Keep a search index", colors.accent, c.indexed, onClick = onIndex)
+        if (onLists != null) PanelRow("Its files in Filet's lists", colors.accent, null, FiletIcons.Rows, onClick = onLists)
         PanelRule()
         PanelRow("Forget", colors.bad, null, FiletIcons.Delete, ink = colors.bad, onClick = onForget)
     }

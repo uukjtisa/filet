@@ -139,16 +139,18 @@ sockets, no coroutines — so every case is a unit test. This is the same discip
 built on, and for the same reason: a permission check scattered across nine handlers is a
 permission check with a hole in it.
 
-The three ways this leaks if the gate is not the only path:
+The four ways this leaks if the gate is not the only path:
 
 - **listings** must filter `HIDDEN` children, or PROPFIND advertises what GET then refuses
 - **the flat `~Find` views** reach real paths from the index, bypassing the tree walk entirely —
   they must be filtered through the same gate or they are a way around every rule. They are held to
   the share's own root (`DavViews.within`); a rule finer than that has to be applied there too
+- **the list for other Filets** (`~Hive`) hands out names in bulk — each row goes through
+  `Hive.shown` on its way out, so nothing outside the root, hidden, or in another app's folder is in it
 - **`MOVE`/`COPY`** name two paths and must satisfy the gate at **both**, or a file is laundered
   out of a restricted folder into a permitted one
 
-The third is the one that would actually be forgotten, and `check-webdav` gets an assertion for
+The last is the one that would actually be forgotten, and `check-webdav` gets an assertion for
 each.
 
 ### Setting a rule

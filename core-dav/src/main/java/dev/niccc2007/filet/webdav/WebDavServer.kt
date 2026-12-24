@@ -1336,21 +1336,22 @@ class WebDavServer(
         val q = Hive.query(target)
         val since = q["since"]?.toLongOrNull() ?: 0L
         val limit = q["limit"]?.toIntOrNull()
+        val epoch = Hive.epochIn(sh.root, q["epoch"])
         if (ask == Hive.Ask.WAIT) {
             val ms = (q["ms"]?.toLongOrNull() ?: Hive.MOST_WAIT_MS).coerceIn(0, Hive.MOST_WAIT_MS)
             // A few at a time: each holds a connection, and the drives need theirs.
             if (hiveWaits.incrementAndGet() > MAX_WAITS) { hiveWaits.decrementAndGet(); return status(out, 503, "Service Unavailable") }
-            try { runCatching { source.await(q["epoch"], since, ms) } } finally { hiveWaits.decrementAndGet() }
+            try { runCatching { source.await(epoch, since, ms) } } finally { hiveWaits.decrementAndGet() }
         }
         val text = runCatching {
             when (ask) {
-                Hive.Ask.INDEX -> Hive.write(source.since(sh.root, q["epoch"], since, (limit ?: Hive.MOST).coerceIn(1, Hive.MOST)), sh.root)
+                Hive.Ask.INDEX -> source.since(sh.root, epoch, since, (limit ?: Hive.MOST).coerceIn(1, Hive.MOST)).let { Hive.write(it.copy(epoch = Hive.epochFor(sh.root, it.epoch)), sh.root) }
                 // What changed is asked for next, from the list itself: a wait only says that it is worth asking.
                 // So it answers with the cursor it was given. The page's own is past the row it leaves out,
                 // and whoever went on from there would never hear of that file.
-                Hive.Ask.WAIT -> source.since(sh.root, q["epoch"], since, 1).let { p ->
+                Hive.Ask.WAIT -> source.since(sh.root, epoch, since, 1).let { p ->
                     val news = p.full || p.more || p.rows.isNotEmpty() || p.gone.isNotEmpty()
-                    Hive.write(p.copy(cursor = since, full = false, more = news, rows = emptyList(), gone = emptyList()), sh.root)
+                    Hive.write(p.copy(epoch = Hive.epochFor(sh.root, p.epoch), cursor = since, full = false, more = news, rows = emptyList(), gone = emptyList()), sh.root)
                 }
                 Hive.Ask.FIND -> {
                     val words = q["q"].orEmpty().trim().split(Regex("\\s+")).filter { it.isNotEmpty() }.take(8)

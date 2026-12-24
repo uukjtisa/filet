@@ -298,4 +298,14 @@ class DavShareTest {
         assertFalse(DavShares.encode(listOf(DavShare(1, "Phone"))).contains("ha1"))
         assertFalse(DavShares.decode("[{\"id\":1}]").single().signIn)
     }
+
+    @Test
+    fun `a new install shares the whole phone, and nothing that was there before comes to`() {
+        assertEquals(DavScope.WHOLE_PHONE, DavShares.fresh().scope)
+        assertEquals(listOf(DavShares.fresh()), DavShares.migrate(DavShares.encode(listOf(DavShares.fresh())), null, null))
+        // An install from before the list, one with nothing written down, and a list that can't be read.
+        assertEquals(DavScope.SHARED_FOLDER, DavShares.migrate(null, "abc", null).single().scope)
+        assertEquals(DavScope.SHARED_FOLDER, DavShares.migrate(null, null, null).single().scope)
+        assertEquals(DavScope.SHARED_FOLDER, DavShares.decode("{broken").single().scope)
+    }
 }
