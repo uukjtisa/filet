@@ -15,7 +15,9 @@ import dev.niccc2007.filet.docs.OfficeMarks
 import dev.niccc2007.filet.docs.PdfDoc
 import dev.niccc2007.filet.docs.PdfMarks
 import dev.niccc2007.filet.handlers.SaveChoice
+import dev.niccc2007.filet.browser.FiletIcons
 import dev.niccc2007.filet.handlers.SaveEditor
+import dev.niccc2007.filet.handlers.ViewerAction
 import dev.niccc2007.filet.jobs.JobKind
 import dev.niccc2007.filet.log.FiletLog
 import dev.niccc2007.filet.readers.engine.DocMarking
@@ -126,7 +128,13 @@ class MarkPad internal constructor(private val vm: BrowserViewModel, node: VNode
     /** The words of every highlight, in the order they are read, each with its note. */
     fun asText(): String = ordered.joinToString("\n\n") { m -> m.words.trim() + if (m.note.isBlank()) "" else "\n" + m.note.trim() }
 
-    val ordered: List<Mark> get() = shown.sortedWith(compareBy({ it.item }, { it.share }, { it.at }))
+    val ordered: List<Mark> get() {
+        val find = placeOf ?: return shown.sortedWith(compareBy({ it.item }, { it.share }, { it.at }))
+        return shown.map { it to (find(it) ?: Int.MAX_VALUE) }.sortedWith(compareBy({ it.second }, { it.first.at })).map { it.first }
+    }
+
+    /** Where a highlight is in the document's text, for one whose two views count its places differently. */
+    internal var placeOf by mutableStateOf<((Mark) -> Int?)?>(null)
 
     // ── into the file ──
 
@@ -210,14 +218,15 @@ fun rememberMarks(vm: BrowserViewModel, node: VNode, home: MarkHome, password: S
     return pad
 }
 
-/** Save, on the bar of a document that can hold them. Dim while there is nothing new. */
+/** Save, on the bar of a document that can hold them. Dim while there is nothing new, and says so. */
 @Composable
 internal fun MarkSave(vm: BrowserViewModel, pad: MarkPad, password: String? = null, onSaved: () -> Unit = {}) {
-    if (!pad.canSave || !pad.unsaved && !pad.saving) return
+    if (!pad.canSave) return
+    if (!pad.unsaved) return ViewerAction(FiletIcons.Save, "Save highlights", quiet = true) { vm.toast(if (pad.shown.isEmpty()) "No highlights to save yet" else "Already saved") }
     val blocked = vm.writeBlockReason(pad.node.path.parent)
     SaveChoice(
         vm, SaveEditor.MARKS, "Save highlights", enabled = pad.ready && !pad.saving,
-        replaceDetail = if (blocked == null) "Into ${pad.node.name}" else null,
+        replaceDetail = if (blocked == null) (if (pad.home == MarkHome.PDF) "Other PDF readers show them too" else if (pad.home == MarkHome.SLIDES) "PowerPoint and LibreOffice show them too" else "Word and LibreOffice show them too") else null,
         newDetail = "This one stays as it is",
         onReplace = { pad.save(password, null) { onSaved() } },
         onNew = { vm.chooseSaveAs(pad.node, pad.node.extension) { to -> pad.save(password, to) { } } },

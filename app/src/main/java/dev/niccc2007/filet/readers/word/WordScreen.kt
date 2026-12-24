@@ -1,5 +1,9 @@
 package dev.niccc2007.filet.readers.word
 
+import dev.niccc2007.filet.handlers.SaveEditor
+import dev.niccc2007.filet.handlers.SaveWayRow
+import androidx.compose.runtime.produceState
+import androidx.compose.runtime.SideEffect
 import dev.niccc2007.filet.readers.marks.AfterSave
 import dev.niccc2007.filet.readers.marks.DocMarks
 import dev.niccc2007.filet.readers.marks.MarkedText
@@ -139,6 +143,12 @@ private fun WordViews(vm: BrowserViewModel, node: VNode, changed: Boolean, onEdi
     AfterSave(state, pad)
     AgainOn(state, paper to takenOff(state, pad))
     LaunchedEffect(Unit) { state.onTap = { _, _ -> pad.open = null } }
+    val touched = remember { FloatArray(4) }
+    val found by produceState<DocMarks?>(null, doc) { value = doc?.let { withContext(Dispatchers.Default) { DocMarks(it) } } }
+    SideEffect {
+        pad.placeOf = found?.let { it::at }
+        text.tabs = { close -> listOf(marksTab(vm, pad, close, where = ::pageOf) { m -> found?.blockOf(m)?.let { text.jump(it) } }) }
+    }
     val textFirst = remember { prefs.wordOpens.value == WordOpens.READING }
     val pagesToo = !textFirst || asked || noText
 
@@ -254,7 +264,7 @@ private fun WordViews(vm: BrowserViewModel, node: VNode, changed: Boolean, onEdi
             } else if (doc != null) {
                 DocPageActions(text)
             }
-            ViewerMore(vm, node, ViewerKind.DOCUMENT, viewHeading = "For every Word file", view = { close -> ViewerOptionEntries(prefs, ViewerOption.WORD, close, vm::toast) })
+            ViewerMore(vm, node, ViewerKind.DOCUMENT, viewHeading = "For every Word file", view = { close -> ViewerOptionEntries(prefs, ViewerOption.WORD, close, vm::toast); SaveWayRow(vm, SaveEditor.MARKS, close) })
         }
         if (view != View.WAIT) {
             val coming = !failed && !held && (!state.shown || !state.counted)
@@ -282,14 +292,13 @@ private fun WordViews(vm: BrowserViewModel, node: VNode, changed: Boolean, onEdi
                 view == View.TEXT -> Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
                     if (current != null) {
                         val place = remember(node.path) { DocPlace(file = node.path, open = { vm.followLink(it) }, say = { vm.toast(it) }, stamp = node.mtime) }
-                        val found = remember(current) { DocMarks(current) }
                         val ground = MaterialTheme.colorScheme.background
                         val dark = paper?.dark ?: (ground.luminance() < 0.3f)
                         val shown = pad.shown
-                        val drawn = remember(found, shown, dark) { found.with(shown, dark) }
-                        MarkedText(vm, pad, onMark = { words -> found.marking(words, text.topBlock, shown) }, Modifier.fillMaxSize(), onSelect = { picked = true }) {
+                        val drawn = remember(current, found, shown, dark) { found?.with(shown, dark) ?: current }
+                        MarkedText(vm, pad, onMark = { words -> found?.marking(words, text.topBlock, shown) }, Modifier.fillMaxSize(), touched, onSelect = { picked = true }) {
                             OnPaper(paper) {
-                                DocReader(drawn, key = node.path, place = place, page = text, onMark = { id -> pad.open = id to floatArrayOf(0.1f, 0.42f, 0.9f, 0.46f) })
+                                DocReader(drawn, key = node.path, place = place, page = text, onMark = { id -> pad.open = id to touched.copyOf() })
                             }
                         }
                     } else if (noText) {
@@ -333,12 +342,15 @@ private fun WordViews(vm: BrowserViewModel, node: VNode, changed: Boolean, onEdi
                 if (page != null) state.ask(DocOrder.To(page)) else state.ask(DocOrder.ToShare(WordSwap.shareAt(letters, outline[i].index).toDouble()))
             },
             onDismiss = { contents = false },
-            more = listOf(marksTab(vm, pad, { contents = false }, where = { if (it.id.startsWith("f:")) "" else "Page ${it.item + 1}" }) { state.ask(DocOrder.See(it.id)) }),
+            more = listOf(marksTab(vm, pad, { contents = false }, where = ::pageOf) { state.ask(DocOrder.See(it.id)) }),
         )
     }
     if (going) GoToDialog("page", state.pages, onGo = { going = false; state.ask(DocOrder.To(it)) }, onDismiss = { going = false })
     state.link?.let { url -> LinkSheet(url, onDismiss = { state.link = null }, say = { vm.toast(it) }) }
 }
+
+/** The page a highlight was made on. One of the file's own, or made in Reading, knows of none. */
+private fun pageOf(m: dev.niccc2007.filet.readers.marks.Mark): String = if (m.item < 0 || m.id.startsWith("f:")) "" else "Page ${m.item + 1}"
 
 /** The letters a block holds, for sharing a place between the text and the pages. A picture counts for the lines it takes. */
 private fun letters(b: Block): Int = when (b) {

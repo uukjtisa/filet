@@ -1,5 +1,7 @@
 package dev.niccc2007.filet.docs
 
+import dev.niccc2007.filet.handlers.SaveEditor
+import dev.niccc2007.filet.handlers.SaveWayRow
 import dev.niccc2007.filet.settings.ViewerOptionEntries
 import dev.niccc2007.filet.readers.marks.MarkFoot
 import dev.niccc2007.filet.readers.marks.paperFilter
@@ -224,7 +226,7 @@ fun PdfScreen(vm: BrowserViewModel, node: VNode) {
             val tint = Filet.colors.accent
             if (current != null) {
                 dev.niccc2007.filet.readers.marks.MarkSave(vm, pad, password)
-                if (pad.shown.isNotEmpty()) dev.niccc2007.filet.handlers.ViewerAction(FiletIcons.Marker, "Highlights") { listed = true }
+                dev.niccc2007.filet.handlers.ViewerAction(FiletIcons.Marker, "Highlights") { listed = true }
             }
             ViewerMore(
                 vm,
@@ -237,6 +239,7 @@ fun PdfScreen(vm: BrowserViewModel, node: VNode) {
                     { close ->
                         PanelRow("Search", tint, on = null, icon = FiletIcons.Search) { close(); if (!find.open) find.toggle() }
                         ViewerOptionEntries(prefs, dev.niccc2007.filet.settings.ViewerOption.PAGES, close, vm::toast)
+                        SaveWayRow(vm, SaveEditor.MARKS, close)
                         if (password == null) {
                             PanelRow("Lock with a password", tint, on = null, icon = FiletIcons.Lock) {
                                 close()

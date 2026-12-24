@@ -1,5 +1,12 @@
 package dev.niccc2007.filet.readers.marks
 
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.unit.dp
 import androidx.compose.foundation.text.contextmenu.data.TextContextMenuItem
 import androidx.compose.foundation.text.contextmenu.data.TextContextMenuKeys
 import androidx.compose.foundation.text.contextmenu.data.TextContextMenuSession
@@ -88,8 +95,11 @@ internal class DocMarks(private val doc: Doc) {
         val r = MarkFind.find(letters, Mark("", selected.take(Mark.MOST_WORDS), share = share)) ?: return null
         val (before, after) = MarkFind.contextOf(letters, r)
         val over = marks.filter { m -> MarkFind.find(letters, m)?.let { it.first <= r.last && it.last >= r.first } == true }.map { it.id }
-        return DocMarking(text.substring(r.first, r.last + 1), before, after, 0, r.first.toFloat() / text.length.coerceAtLeast(1), "", "", over)
+        return DocMarking(text.substring(r.first, r.last + 1), before, after, -1, r.first.toFloat() / text.length.coerceAtLeast(1), "", "", over)
     }
+
+    /** Where in the text a highlight is, for telling them in the order they are read. */
+    fun at(m: Mark): Int? = MarkFind.find(letters, m)?.first
 
     /** The block a highlight begins in, or null when its words aren't in this text. */
     fun blockOf(m: Mark): Int? = MarkFind.find(letters, m)?.let { r -> pieces.lastOrNull { it.at <= r.first }?.block }
@@ -116,9 +126,12 @@ internal class DocMarks(private val doc: Doc) {
  * Round a text that is selected Android's way: its own menu gives way to the bar every reader has, with
  * Highlight on it. It is asked for through the toolbar provider; the older text toolbar is never asked. The menu knows only how to copy, so what is selected is learnt by copying it to a
  * clipboard that is ours alone.
+ *
+ * @param touched filled with where the text was last touched, as a line's worth of it in shares: a tap on a
+ *   highlight comes as a link's, which says which one it was and not where.
  */
 @Composable
-internal fun MarkedText(vm: BrowserViewModel, pad: MarkPad, onMark: (String) -> DocMarking?, modifier: Modifier = Modifier, onSelect: () -> Unit = {}, content: @Composable () -> Unit) {
+internal fun MarkedText(vm: BrowserViewModel, pad: MarkPad, onMark: (String) -> DocMarking?, modifier: Modifier = Modifier, touched: FloatArray = FloatArray(4), onSelect: () -> Unit = {}, content: @Composable () -> Unit) {
     class Asked(val data: TextContextMenuDataProvider, val session: TextContextMenuSession) {
         fun press(key: Any) { data.data().components.filterIsInstance<TextContextMenuItem>().firstOrNull { it.key == key }?.onClick?.invoke(session) }
     }
@@ -156,7 +169,20 @@ internal fun MarkedText(vm: BrowserViewModel, pad: MarkPad, onMark: (String) -> 
     }
     Box(modifier.onSizeChanged { size = it }.onGloballyPositioned { here = it }) {
         @Suppress("DEPRECATION")
-        CompositionLocalProvider(LocalTextContextMenuToolbarProvider provides menu, LocalClipboardManager provides board, LocalClipboard provides clip, content = content)
+        CompositionLocalProvider(LocalTextContextMenuToolbarProvider provides menu, LocalClipboardManager provides board, LocalClipboard provides clip) {
+            // Any touch of the text lets go of the bar. The bar lies over the text, so a touch of it never comes here.
+            val line = with(LocalDensity.current) { 14.dp.toPx() }
+            Box(
+                Modifier.fillMaxSize().pointerInput(pad) {
+                    awaitEachGesture {
+                        val at = awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial).position
+                        touched[0] = (at.x / this.size.width).coerceIn(0f, 1f); touched[2] = touched[0]
+                        touched[1] = ((at.y - line) / this.size.height).coerceIn(0f, 1f); touched[3] = ((at.y + line) / this.size.height).coerceIn(0f, 1f)
+                        pad.open = null
+                    }
+                },
+            ) { content() }
+        }
         val now = asked
         val on = here?.takeIf { it.isAttached }
         if (now != null && on != null && size.width > 0) {

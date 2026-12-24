@@ -774,9 +774,8 @@ No Material `Card`. [M material] Four kinds:
     behind dark words, deep behind light ones, laid on with multiply or screen so the words stay as they
     are. Underline is a line at the foot of the words. A note shows as a 4 dp dot at their end.
   - **The list** is a tab of the Contents sheet: a 4 dp bar in the colour, the words, the note, the page. Copy
-    all and Share as text stand under it. A PDF, which lists no contents, has the marker on its bar once
-    there is a highlight.
-  - **Save** is on the bar only while there is something the file doesn't have.
+    all and Share as text stand under it. A PDF, which lists no contents, has the marker on its bar.
+  - **Save** is always on the bar, dim while the file has everything; a tap then says "Already saved".
 - **A bookmark** is a ribbon beside the page number, filled in `accent` when the page has one. Bookmarks are
   the last tab of the Contents sheet.
 - **Paper** is one choice for Word files, PDFs and slides, and another for books, with the same five papers.

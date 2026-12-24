@@ -15,6 +15,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withContext
 import org.json.JSONObject
 
 /**
@@ -89,12 +90,13 @@ class MarkStore(context: Context, private val vfs: Vfs, private val lockers: Loc
         return LockerPaths.rootOf(id).child(BinPaths.DIR).child(FOLDER).child("$name.$what.json")
     }
 
-    private suspend fun sealed(path: VPath, what: String): String? = runCatching {
-        val at = place(path, what) ?: return null
-        if (vfs.stat(at) == null) return null
-        val o = JSONObject(vfs.openRead(at).use { it.readBytes().toString(Charsets.UTF_8) })
-        o.optString("text").takeIf { o.optString("path") == path.toString() }
-    }.getOrNull()
+    private suspend fun sealed(path: VPath, what: String): String? = withContext(Dispatchers.IO) {
+        runCatching {
+            val at = place(path, what)
+            if (at == null || vfs.stat(at) == null) null
+            else JSONObject(vfs.openRead(at).use { it.readBytes().toString(Charsets.UTF_8) }).let { o -> o.optString("text").takeIf { o.optString("path") == path.toString() } }
+        }.getOrNull()
+    }
 
     private fun seal(path: VPath, what: String, text: String?) {
         val at = place(path, what) ?: return

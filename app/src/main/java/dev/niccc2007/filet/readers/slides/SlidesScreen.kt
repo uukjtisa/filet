@@ -1,5 +1,7 @@
 package dev.niccc2007.filet.readers.slides
 
+import dev.niccc2007.filet.handlers.SaveEditor
+import dev.niccc2007.filet.handlers.SaveWayRow
 import dev.niccc2007.filet.readers.marks.AfterSave
 import dev.niccc2007.filet.readers.marks.AgainOn
 import dev.niccc2007.filet.readers.marks.MarkHome
@@ -161,6 +163,7 @@ private fun Deck(vm: BrowserViewModel, node: VNode, state: ReaderState, first: I
             ViewerMore(vm, node, ViewerKind.DOCUMENT, viewHeading = "Slides", view = { close ->
                 PanelRow("Search", colors.accent, on = null, icon = FiletIcons.Search) { close(); if (!find.open) find.toggle() }
                 ViewerOptionEntries(prefs, ViewerOption.PAGES, close, vm::toast)
+                SaveWayRow(vm, SaveEditor.MARKS, close)
             })
         }
         FindBar(find, state)

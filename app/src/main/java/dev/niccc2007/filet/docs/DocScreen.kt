@@ -365,6 +365,8 @@ class DocPageState internal constructor() {
     internal var contentsOpen by mutableStateOf(false)
     internal var textOpen by mutableStateOf(false)
     internal var jump: (Int) -> Unit = {}
+    /** More lists for the Contents sheet, given how to close it: a document's highlights. */
+    internal var tabs: (() -> Unit) -> List<dev.niccc2007.filet.readers.ContentsTab> = { emptyList() }
     /** The saved reading spot has been offered for this page; a reader composed again over it does not. */
     internal var spotOffered = false
     internal var outline by mutableStateOf<List<Heading>>(emptyList())
@@ -891,43 +893,17 @@ private fun indentDp(points: Int): Float = (points * 0.5f).coerceIn(0f, 40f)
 /** The headings, by level, with the one on screen marked. A tap goes there. */
 @Composable
 private fun ContentsSheet(page: DocPageState, onDismiss: () -> Unit) {
-    val colors = Filet.colors
     val outline = page.outline
     val top = page.topBlock
-    val here = outline.lastOrNull { it.index <= top }
     val least = outline.minOfOrNull { it.level } ?: 1
-    Dlg(onDismiss = onDismiss) {
-        DlgHeader(DocIcons.Contents, "Contents", sub = if (outline.isEmpty()) null else "${outline.size} headings", onClose = onDismiss)
-        DlgBody {
-            if (outline.isEmpty()) {
-                Text("This document has no headings to list.", fontSize = 12.5.sp, color = colors.fg3)
-            }
-            for (h in outline) {
-                val current = h == here
-                Row(
-                    Modifier
-                        .fillMaxWidth()
-                        .clip(RoundedCornerShape(8.dp))
-                        .background(if (current) colors.sel else Color.Transparent)
-                        .clickable {
-                            onDismiss()
-                            page.jump(h.index)
-                        }
-                        .padding(start = (8 + (h.level - least) * 14).dp, end = 8.dp, top = 8.dp, bottom = 8.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Text(
-                        h.text.ifBlank { "(untitled)" },
-                        fontSize = if (h.level == least) 13.sp else 12.5.sp,
-                        fontWeight = if (h.level == least) FontWeight.SemiBold else FontWeight.Normal,
-                        color = if (current) colors.accent else MaterialTheme.colorScheme.onSurface,
-                        modifier = Modifier.weight(1f),
-                    )
-                    if (current) Text("here", fontSize = 10.sp, color = colors.accent)
-                }
-            }
-        }
-    }
+    dev.niccc2007.filet.readers.ContentsDialog(
+        sub = if (outline.size == 1) "1 heading" else "${outline.size} headings",
+        rows = outline.map { dev.niccc2007.filet.readers.ContentsRow(it.text, it.level - least, "") },
+        here = outline.indexOfLast { it.index <= top },
+        onPick = { page.jump(outline[it].index) },
+        onDismiss = onDismiss,
+        more = page.tabs(onDismiss),
+    )
 }
 
 /** Aa: the reading settings, the same ones Settings, Viewers, Documents holds. */

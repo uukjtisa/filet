@@ -47,7 +47,17 @@ class MarkViewsTest {
         assertEquals("early, before", m.words)
         assertEquals("ThegardenplanWater", m.before)
         assertEquals(listOf("a"), m.over)
+        assertEquals("the text has no pages, so it names none", -1, m.item)
         assertNull(DocMarks(doc).marking("not in it", 0, emptyList()))
+        val kept = MarkBook.read(MarkBook(mine = listOf(Mark("a", m.words, item = m.item))).write())
+        assertEquals("and none is made up when it is read back", -1, kept.mine.single().item)
+    }
+
+    @Test fun `highlights are told in the order they are read, whichever view they were made in`() {
+        val d = DocMarks(doc)
+        val at = listOf("Cell four", "nine", "garden").map { d.at(Mark(it, it))!! }
+        assertEquals(at.sortedDescending(), at)
+        assertNull(d.at(Mark("x", "not in it")))
     }
 
     private fun through(p: DocPaper, c: Color): Color {

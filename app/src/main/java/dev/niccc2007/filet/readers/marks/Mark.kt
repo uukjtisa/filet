@@ -24,7 +24,7 @@ enum class Hue(val tag: String, val label: String) {
  * @param words what is marked, as it was read.
  * @param before the letters just before it, and [after] the ones that follow, to tell two of the same
  *   words apart. See [MarkFind.contextOf].
- * @param item the page, slide or chapter it was made on, from 0. A hint for a list, and for a tie.
+ * @param item the page, slide or chapter it was made on, from 0, or -1 where there are no pages to tell: Word's Reading view. A hint for a list, and for a tie.
  * @param share how far into the document it is, from 0 to 1, for the same.
  * @param spot the engine's own address for it, where it has one: a book's, or a PDF's lines on its pages.
  * @param under a line under the words instead of colour behind them.
@@ -64,7 +64,7 @@ data class Mark(
             return Mark(
                 id = o.optString("id").take(80).ifEmpty { return null },
                 words = words, before = o.optString("b").take(MarkFind.CONTEXT), after = o.optString("a").take(MarkFind.CONTEXT),
-                item = o.optInt("i").coerceAtLeast(0),
+                item = o.optInt("i").coerceAtLeast(-1),
                 share = o.optDouble("s", 0.0).toFloat().takeIf { it.isFinite() }?.coerceIn(0f, 1f) ?: 0f,
                 spot = o.optString("p").takeIf { it.length <= MOST_SPOT }.orEmpty(), hue = Hue.of(o.optString("h")), under = o.optBoolean("u"),
                 note = o.optString("n").take(MOST_NOTE), at = o.optLong("t"), label = o.optString("l").take(200),

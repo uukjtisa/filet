@@ -28,7 +28,7 @@ object MarkInk {
     fun of(hue: Hue, under: Boolean, dark: Boolean): Color = SHADES.getValue(hue).let { Color(if (under) (if (dark) it.light else it.line) else if (dark) it.deep else it.light) }
 
     fun ink(m: Mark, dark: Boolean, inFile: Boolean): DocInk = DocInk(
-        m.id, m.words, m.before, m.after, m.item, m.spot,
+        m.id, m.words, m.before, m.after, m.item.coerceAtLeast(0), m.spot,
         onLight = of(m.hue, m.under, dark = false), onDark = of(m.hue, m.under, dark = true), dark = dark, under = m.under,
         note = m.note.isNotBlank(), dot = Color(if (dark) SHADES.getValue(m.hue).light else SHADES.getValue(m.hue).line), inFile = inFile,
     )
