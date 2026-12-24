@@ -5,6 +5,7 @@ import { Overlayer } from './foliate/overlayer.js'
 import { failed, page, say, sayContents, saySoon, stamp } from './filet-page.js'
 import { far } from './filet-far.js'
 import { MOST, moving, picked, unpicked, wordAt } from './filet-pick.js'
+import { around, letters } from './filet-marks.js'
 
 const $ = q => document.querySelector(q), clamp = (v, a, b) => Math.max(a, Math.min(b, v)), frame = () => new Promise(requestAnimationFrame), wait = ms => new Promise(r => setTimeout(r, ms))
 const FACES = { serif: 'Georgia, "Noto Serif", serif', sans: 'Roboto, "Segoe UI", sans-serif' }, HITS = 999
@@ -50,7 +51,30 @@ page(async options => {
   const r = view.renderer, fixed = view.isFixedLayout, rtl = book.dir === 'rtl', parts = book.sections.map(s => s.linear !== 'no' && s.size > 0 ? s.size : 0), sum = [0]; for (const n of parts) sum.push(sum.at(-1) + n)
   const all = sum.at(-1) || 1, share = (i, f) => fixed ? (i + .5) / book.sections.length : (sum[i] + f * (parts[i] ?? 0)) / all, PAGE = 1500, pages = fixed ? book.sections.length : Math.max(1, Math.ceil(all / PAGE))
   const chapterOf = at => comic ? '' : word(at?.tocItem?.label).replace(/\s+/g, ' ')
-  const pageOf = q => clamp(Math.floor(q * (fixed ? pages : all / PAGE) + 1e-6) + 1, 1, pages)
+
+  // ---- how pages are counted. By itself a book has none: a chapter is as long as the letters are large, so [PAGE] letters
+  // are called one. As sheets, it is laid out on paper of one size and the paper is what grows, so a page is what one turn
+  // shows, and the same words are on it at any size. Printed, it is the number the paper book had there, where it is told.
+
+  const SHEET = [400, 640], linear = book.sections.map(s => s.linear !== 'no'), prints = !fixed && book.pageList?.length ? book.pageList : null
+  let sheets = null, before_ = null, total = pages; const sheeted = () => !fixed && L.pages === 'fixed' && L.turning !== 'scroll', counted = () => sheeted() && sheets
+  const count_ = list => { sheets = list; before_ = [0]; for (const n of list ?? []) before_.push(before_.at(-1) + n); total = list ? Math.max(1, before_.at(-1)) : pages }
+  /** How far in a place is: as shares of the letters, or of the sheets once those are counted. */
+  const whole = (i, f) => counted() ? (before_[i] + clamp(Math.floor((f || 0) * sheets[i] + 1e-4), 0, Math.max(0, sheets[i] - 1)) + .5) / total : share(i, f || 0)
+  const pageOf = q => counted() ? clamp(Math.floor(q * total) + 1, 1, total) : clamp(Math.floor(q * (fixed ? pages : all / PAGE) + 1e-6) + 1, 1, pages)
+  const printed = now => prints && L.pages === 'print' ? word(now?.pageItem?.label) : ''
+  /** What the count goes by: anything but the size of the letters, which the sheets don't have. */
+  const cast = () => [L.font, L.line, L.margin, L.even, L.edges, fit].join(' ')
+  let casting = 0; const counting = async () => {
+    const mine = ++casting, key = cast(); if (!sheeted()) return count_(null); const kept = options.sheets?.split('|').find(t => t.startsWith(key + ':'))?.slice(key.length + 1).split(',').map(Number)
+    if (kept?.length === parts.length && kept.every(n => n >= 0)) { count_(kept); return again() } count_(null)
+    // in a copy of its own, out of sight, so that the page being read isn't touched
+    const twin = await makeBook(file), q = document.createElement('foliate-paginator'), at = document.createElement('div'), out = []; at.style.cssText = `position:absolute;visibility:hidden;pointer-events:none;left:0;top:0;width:${leaf.clientWidth}px;height:${leaf.clientHeight}px`; q.style.cssText = 'position:absolute;inset:0;display:block'; at.append(q); root.append(at)
+    try { sized(q); q.open(twin); q.setStyles(styles()); for (let i = 0; i < parts.length; i++) { if (linear[i]) { await q.goTo({ index: i }); await wait(20) } if (shut || mine !== casting) return; out.push(linear[i] ? Math.max(1, q.pages - 2) : 0) } } finally { q.destroy?.(); at.remove(); twin.destroy?.() }
+    count_(out); say('sheets', { counts: key + ':' + out.join(',') }); again()
+  }
+  /** Everything that names a page, said again. */
+  const again = () => { say('count', { pages: total, all: true }); sayList(); dress(); tell() }
 
   // ---- how it looks
 
@@ -58,43 +82,46 @@ page(async options => {
   const styles = () => {
     const dark = luma(L.paper) < 110, face = FACES[L.font]
     return [`p,li,blockquote,dd{text-align:${L.even ? 'justify' : 'start'};hyphens:${L.even ? 'auto' : 'manual'}}`,
-      `html{background:${L.paper}!important;color:${L.ink}!important} body{background:transparent!important;color:inherit!important;font-size:${L.size}%!important}
+      `html{background:${L.paper}!important;color:${L.ink}!important} body{background:transparent!important;color:inherit!important;font-size:${sheeted() ? 100 * fit : L.size}%!important}
       ${dark ? `body *{color:inherit!important;background-color:transparent!important;border-color:currentColor!important} a:any-link{color:${L.link}!important}` : ''}
       ${face ? `body,body :not(pre,code,kbd,samp,tt,math,math *,svg *){font-family:${face}!important}` : ''}
       p,li,dd,blockquote{line-height:${L.line}!important} img,svg,video{max-width:100%!important;object-fit:contain} pre{white-space:pre-wrap!important}`]
   }
   // a book that sets its own straight edge is let go of it where it wasn't wanted
   const ease = doc => { if (!L.even) for (const e of doc.querySelectorAll('p,li,blockquote,dd,div')) if (doc.defaultView.getComputedStyle(e).textAlign === 'justify') e.style.setProperty('text-align', 'start', 'important') }
+  // Never by stretching the finished page: the engine measures itself as it stands on the screen, and would cut it off.
+  let fit = 1; const sized = q => { q.setAttribute('margin', Math.round(30 * fit) + 'px'); q.setAttribute('gap', `${((L.margin + (L.edges ? 5 : 0)) / SHEET[0] * 100).toFixed(3)}%`); q.setAttribute('max-inline-size', '720px'); q.setAttribute('max-block-size', '4000px') }
   const frameUp = () => {
-    W = root.clientWidth; H = root.clientHeight; const scroll = L.turning === 'scroll', edge = L.edges && !scroll; wide = W > H && !fixed && !scroll && !upright; root.classList.toggle('wide', wide); root.classList.toggle('back', rtl)
+    W = root.clientWidth; H = root.clientHeight; const scroll = L.turning === 'scroll', edge = L.edges && !scroll; wide = W > H && !fixed && !scroll && !upright && !sheeted(); root.classList.toggle('wide', wide); root.classList.toggle('back', rtl)
     const top = L.top ?? 0, side = L.margin + (edge ? 5 : 0)
-    leaf.style.inset = fixed ? '0' : `${top}px 0 ${L.bottom ?? 0}px 0`
+    if (sheeted()) { fit = Math.floor(Math.min(W / SHEET[0], (H - 2 * top) / SHEET[1]) * 100) / 100; const [a, b] = SHEET.map(v => Math.round(v * fit)); Object.assign(leaf.style, { inset: 'auto', width: a + 'px', height: b + 'px', left: (W - a >> 1) + 'px', top: (H - b >> 1) + 'px' }); sized(r); larger() }
+    else { Object.assign(leaf.style, { width: '', height: '', left: '', top: '' }); leaf.style.inset = fixed ? '0' : `${top}px 0 ${L.bottom ?? 0}px 0`; if (!fixed) leaf.style.transform = '' }
     for (const [k, v] of [['--paper', L.paper], ['--ink', L.ink]]) document.documentElement.style.setProperty(k, v)
-    if (!fixed) { r.setAttribute('margin', '30px'); r.setAttribute('gap', `${(side / (wide ? W / 2 : W) * (wide ? .5 : 1) * 100).toFixed(3)}%`); r.setAttribute('max-inline-size', `${wide ? Math.floor(W / 2) : 720}px`); r.setAttribute('max-block-size', '4000px'); const flow = scroll ? 'scrolled' : 'paginated'; if (r.getAttribute('flow') !== flow) r.setAttribute('flow', flow) }
+    if (!fixed) { if (sheeted()) sized(r); else { r.setAttribute('margin', '30px'); r.setAttribute('gap', `${(side / (wide ? W / 2 : W) * (wide ? .5 : 1) * 100).toFixed(3)}%`); r.setAttribute('max-inline-size', `${wide ? Math.floor(W / 2) : 720}px`); r.setAttribute('max-block-size', '4000px') } const flow = scroll ? 'scrolled' : 'paginated'; if (r.getAttribute('flow') !== flow) r.setAttribute('flow', flow) }
     // the page read first is on the right in a book read backwards
     const first = wide && rtl ? W / 2 : 0, then = wide && rtl ? 0 : W / 2
     const put = (q, x, y, w, on) => { const e = $(q); e.hidden = !on; Object.assign(e.style, { left: x + 'px', width: Math.max(0, w) + 'px', [y < 0 ? 'bottom' : 'top']: Math.abs(y) + 'px' }) }, half = W / 2, on = !fixed && !scroll
     put('#headA', first + side, top + 9, (wide ? half : W) - 2 * side, on); put('#headB', then + side, top + 9, half - 2 * side, on && wide); put('#footA', first + side, -((L.bottom ?? 0) + 8), (wide ? half : W) - 2 * side, on); put('#footB', then + side, -((L.bottom ?? 0) + 8), half - 2 * side, on && wide)
     $('#edgeA').hidden = $('#edgeB').hidden = !edge || fixed; $('#spine').hidden = scroll || fixed
   }
-  const dress = () => { const q = share(spot.index, spot.fraction), now = view.lastLocation, chapter = chapterOf(now); $('#headA').textContent = wide ? title : chapter || title; $('#headB').textContent = chapter; $('#footA').textContent = pageOf(q); $('#footB').textContent = Math.round(q * 100) + '%'
+  const dress = () => { const q = whole(spot.index, spot.fraction), now = view.lastLocation, chapter = chapterOf(now); $('#headA').textContent = wide ? title : chapter || title; $('#headB').textContent = chapter; $('#footA').textContent = printed(now) || pageOf(q); $('#footB').textContent = Math.round(q * 100) + '%'
     $('#edgeA').style.width = 2 + 7 * (rtl ? 1 - q : q) + 'px'; $('#edgeB').style.width = 9 - 7 * (rtl ? 1 - q : q) + 'px'; onward.hidden = !(L.turning === 'scroll' && !fixed && !r.atEnd && r.viewSize - r.end < 4) }
   // turns left in the chapter: to the next heading in the list where one file holds several, else to its end
-  let list = []; const ahead = now => {
+  let list = [], ready_ = null; const ahead = now => {
     const end = r.pages - 2 - r.page, i = list.findIndex(t => t.item === now?.tocItem), next = i < 0 ? null : list[i + 1]
     if (!next || next.index !== spot.index || typeof next.anchor !== 'function') return end
     try { const e = next.anchor(r.getContents()[0].doc), b = e?.getBoundingClientRect?.(); if (!b) return end; const p = Math.floor((rtl ? r.viewSize - 2 * r.size - b.right : b.left) / r.size + .01); return clamp(p - r.page, 0, end) } catch { return end }
   }
   let seen = [1, 0, 0]
-  const larger = () => { if (!fixed) return; const [z, x, y] = seen; leaf.style.transformOrigin = '50% 50%'; leaf.style.transform = z > 1 ? `translate(${x * root.clientWidth}px,${y * root.clientHeight}px) scale(${z})` : '' }
+  const larger = () => { const own = sheeted(); if (!fixed && !own) return; const [z, x, y] = seen; leaf.style.transformOrigin = '50% 50%'; leaf.style.transform = z > 1 ? `translate(${x * root.clientWidth}px,${y * root.clientHeight}px) scale(${z})` : ''; root.classList.toggle('near', own && z > 1) }
   // Bug identified here: the engine fits a page by measuring its box as it is on the screen, zoom and all. One that came,
   // or was fitted again, while zoomed was laid out that much larger for good, and pinching out couldn't undo it. So it is
   // fitted once more, before anything is drawn, with the zoom taken off.
   const fitted = () => { if (!fixed) return; leaf.style.transform = ''; r.setAttribute('zoom', 'fit-page'); larger() }
-  const tell = () => { const q = share(spot.index, spot.fraction), now = view.lastLocation; saySoon('place', { item: pageOf(q) - 1, within: clamp(spot.fraction || 0, 0, 1), whole: clamp(q, 0, 1), column: fixed || L.turning === 'scroll' ? 0 : clamp(ahead(now), 0, 20000), part: Math.min(spot.index, 10000), label: chapterOf(now).slice(0, 190), mark: (now?.cfi ?? '').slice(0, 1990), top: fixed ? spot.index === 0 : !!r.atStart, end: fixed ? spot.index >= book.sections.length - 1 : !!r.atEnd }, 60) }
+  const tell = () => { const q = whole(spot.index, spot.fraction), now = view.lastLocation; saySoon('place', { item: pageOf(q) - 1, within: clamp(spot.fraction || 0, 0, 1), whole: clamp(q, 0, 1), column: fixed || L.turning === 'scroll' ? 0 : clamp(ahead(now), 0, 20000), part: Math.min(spot.index, 10000), label: chapterOf(now).slice(0, 190), mark: (now?.cfi ?? '').slice(0, 1990), sheet: printed(now).slice(0, 20), top: fixed ? spot.index === 0 : !!r.atStart, end: fixed ? spot.index >= book.sections.length - 1 : !!r.atEnd }, 60) }
   r.addEventListener('relocate', e => { fitted(); spot = { index: e.detail.index, fraction: e.detail.fraction ?? 0, size: e.detail.size ?? 1 }; if (sel) setTimeout(() => shut || showPick(), 30); if (e.detail.reason === 'page' || e.detail.reason === 'scroll') stay = null; setTimeout(() => { if (shut) return; fetchAhead(); if (quiet) return; dress(); tell() }) })
 
-  let dressing = null, told = false; const tellBook = () => { told = true; say('book', { language: String([book.metadata?.language].flat()[0] ?? '').slice(0, 35).replace(/[^\w-]/g, ''), title: title.slice(0, 190), by: people(book.metadata?.author).slice(0, 190), fixed, backwards: rtl, single: upright }) }
+  let dressing = null, told = false; const tellBook = () => { told = true; say('book', { language: String([book.metadata?.language].flat()[0] ?? '').slice(0, 35).replace(/[^\w-]/g, ''), title: title.slice(0, 190), by: people(book.metadata?.author).slice(0, 190), fixed, backwards: rtl, single: upright || sheeted(), printed: !!prints }) }
 
   // ---- the book's own parts, as they are laid out
 
@@ -102,17 +129,18 @@ page(async options => {
     const down = /^vertical/.test(doc.defaultView.getComputedStyle(doc.body ?? doc.documentElement).writingMode); if (down !== upright) { upright = down; frameUp(); if (told) tellBook() } 
     // where the page scrolls by itself the app does no pointing, and a long press is told by this alone
     doc.addEventListener('contextmenu', e => { e.preventDefault(); if (L.turning !== 'scroll') return; const f = doc.defaultView.frameElement.getBoundingClientRect(); api.hold((e.clientX + f.left) / W, (e.clientY + f.top) / H) })
-    doc.addEventListener('click', e => { if (L.turning !== 'scroll' || e.target.closest?.('a[href]')) return; const f = doc.defaultView.frameElement.getBoundingClientRect(); say('tap', { x: clamp((e.clientX + f.left) / W, 0, 1), y: clamp((e.clientY + f.top) / H, 0, 1) }) })
+    doc.addEventListener('click', e => { if (L.turning !== 'scroll' || e.target.closest?.('a[href]')) return; const f = doc.defaultView.frameElement.getBoundingClientRect(), x = clamp((e.clientX + f.left) / W, 0, 1), y = clamp((e.clientY + f.top) / H, 0, 1); if (!markAt(x, y)) say('tap', { x, y }) })
     for (const m of doc.querySelectorAll('audio,video')) { m.autoplay = false; m.controls = true; m.preload = 'none' } })
   view.addEventListener('external-link', e => { e.preventDefault(); say('link', { address: e.detail.href_ }) })
   view.addEventListener('link', () => { from = view.lastLocation?.cfi ?? null; if (from) setTimeout(() => say('jumped', { mark: from }), 0) })
-  const go = async to => { stay = null; quiet++; try { await (typeof to === 'number' ? fixed ? r.goTo({ index: clamp(Math.floor(to * pages), 0, pages - 1) }) : view.goToFraction(clamp(to, 0, 1)) : view.goTo(to)) } finally { quiet-- } dress(); tell() }
+  const goSheet = n => { n = clamp(n, 0, total - 1); let i = 0; while (i < sheets.length - 1 && before_[i + 1] <= n) i++; return r.goTo({ index: i, anchor: (n - before_[i] + .5) / Math.max(1, sheets[i]) }) }
+  const go = async to => { stay = null; quiet++; try { await (typeof to === 'number' ? fixed ? r.goTo({ index: clamp(Math.floor(to * pages), 0, pages - 1) }) : counted() ? goSheet(Math.floor(clamp(to, 0, .999999) * total)) : view.goToFraction(clamp(to, 0, 1)) : view.goTo(to)) } finally { quiet-- } dress(); tell() }
 
   // One thing at a time, in the order it was asked for. A turn still on its way makes the next wait, never vanish.
   let line = Promise.resolve(); const inLine = f => line = line.then(() => shut ? null : f()).catch(e => say('failed', { why: 'engine', detail: String(e?.message ?? e).slice(0, 180) }))
   // the place stays the one last read to, or ten changes in a row would creep back a page
   // [live]: a pinch still going on, which wants the next size sooner than the last word on where everything lies
-  const look = async o => { const was = stay ??= view.lastLocation?.cfi; L = { ...L, ...o }; quiet++; try { frameUp(); r.setStyles?.(styles()); for (const { doc } of r.getContents?.() ?? []) if (doc) ease(doc); await frame(); await frame(); if (was && !fixed) { await view.goTo(was); if (!L.live) { await wait(60); await view.goTo(was) } } } finally { quiet-- } dress(); tell() }
+  const look = async o => { if (!fixed && seen[0] > 1) { seen = [1, 0, 0]; leaf.style.transform = '' } const was = stay ??= view.lastLocation?.cfi, cut = L.pages + cast(); L = { ...L, ...o }; recolour(); quiet++; try { frameUp(); r.setStyles?.(styles()); for (const { doc } of r.getContents?.() ?? []) if (doc) ease(doc); await frame(); await frame(); if (was && !fixed) { await view.goTo(was); if (!L.live) { await wait(60); await view.goTo(was) } } } finally { quiet-- } dress(); tell(); if (cut !== L.pages + cast()) { tellBook(); sayList(); counting().catch(failed) } }
 
   // ---- selecting. A chapter is one document however many pages it takes, so a selection may run on over them.
 
@@ -150,16 +178,37 @@ page(async options => {
 
   const texts = new Map(); let peeked = 0
   let hits = [], hit = -1, looked = 0
-  view.addEventListener('draw-annotation', e => e.detail.draw(Overlayer.highlight, { color: '#ff7800' }))
-  const found = more => say('found', { count: hits.length, at: hit + 1, more: !!more })
-  let marked = null; const see = async () => { stay = null; quiet++; try { if (marked) await view.deleteAnnotation({ value: marked }); marked = hits[hit]; await view.goTo(marked); await view.addAnnotation({ value: marked }) } finally { quiet-- } dress(); tell(); found() }
+  // ---- highlights. A book can't be written into, so the app keeps them, each by the engine's own address for its words.
 
-  L = { size: 100, font: 'own', line: 1.5, margin: 22, paper: '#ffffff', ink: '#1b1b1b', link: '#4d8296', even: true, edges: true, turning: 'curl', top: 0, bottom: 0, ...options.look }
+  let marks = []; const byCfi = new Map(), SVG = 'http://www.w3.org/2000/svg'
+  /** The lines a range covers, by its letters alone: whole paragraphs inside it would count as boxes too. */
+  const linesOf = q => { const doc = q.startContainer.ownerDocument, top = q.commonAncestorContainer, w = doc.createTreeWalker(top.nodeType === 3 ? top.parentNode : top, 4), out = []
+    for (let n = w.nextNode(); n; n = w.nextNode()) { if (!q.intersectsNode(n) || !n.data.trim()) continue; const c = doc.createRange(); c.setStart(n, n === q.startContainer ? q.startOffset : 0); c.setEnd(n, n === q.endContainer ? q.endOffset : n.length)
+      for (const e of c.getClientRects()) { if (e.width < 1 || e.height < 1) continue; const l = out.at(-1); if (l && !upright && Math.abs(l[1] - e.top) < e.height * .4 && Math.abs(l[3] - e.bottom) < e.height * .4 && e.left - l[2] < e.height && l[0] - e.right < e.height) { l[0] = Math.min(l[0], e.left); l[2] = Math.max(l[2], e.right); l[1] = Math.min(l[1], e.top); l[3] = Math.max(l[3], e.bottom) } else out.push([e.left, e.top, e.right, e.bottom]) } }
+    return out }
+  const ink = (m, q) => () => { const g = document.createElementNS(SVG, 'g'), put = (n, o, c) => { const e = document.createElementNS(SVG, n); for (const [k, v] of Object.entries(o)) e.setAttribute(k, v); e.setAttribute('fill', c); g.append(e) }, all = linesOf(q)
+    g.style.mixBlendMode = luma(L.paper) < 110 ? 'screen' : 'multiply'
+    for (const [a, b, c, d] of all) put('rect', m.line ? upright ? { x: c - 2, y: b, width: 2, height: d - b } : { x: a, y: d - 2, width: c - a, height: 2 } : { x: a, y: b, width: c - a, height: d - b }, m.fill)
+    const z = all.at(-1); if (m.note && z) put('circle', { cx: z[2] + 1, cy: z[1], r: 2.5 }, m.dot); return g }
+  view.addEventListener('draw-annotation', ({ detail: { draw, annotation, range } }) => { const m = byCfi.get(annotation.value); if (m && !annotation.hit) draw(ink(m, range)); else draw(Overlayer.highlight, { color: '#ff7800' }) })
+  const sectionOf = m => { try { return view.resolveCFI(m.spot).index } catch { return -1 } }
+  view.addEventListener('create-overlay', ({ detail: { index } }) => { for (const m of marks) if (sectionOf(m) === index) view.addAnnotation({ value: m.spot }).catch(() => {}) })
+  const recolour = () => { for (const m of marks) if (m.inks) { const [a, b] = m.inks; m.fill = luma(L.paper) < 110 ? b : a } }
+  const setMarks = async all => { const old = marks; marks = all.filter(m => m.spot); recolour(); byCfi.clear(); for (const m of marks) byCfi.set(m.spot, m); for (const m of old) if (!byCfi.has(m.spot)) await view.deleteAnnotation({ value: m.spot }).catch(() => {}); for (const m of marks) if (parts_().some(c => c.index === sectionOf(m))) await view.addAnnotation({ value: m.spot }).catch(() => {}) }
+  /** Says which highlight is at a spot of the screen: true when there is one. */
+  const markAt = (x, y) => { if (!marks.length) return false; for (const c of parts_()) { const f = c.doc?.defaultView?.frameElement; if (!f || !c.overlayer) continue; const b = f.getBoundingClientRect(), k = f.offsetWidth ? b.width / f.offsetWidth : 1, px = (x * W - b.left) / k, py = (y * H - b.top) / k
+    for (const m of marks.toReversed?.() ?? [...marks].reverse()) { if (sectionOf(m) !== c.index) continue; let q; try { q = view.resolveCFI(m.spot).anchor(c.doc) } catch { continue } if (!q) continue; const all = linesOf(q); if (!all.some(e => px >= e[0] - 3 && px <= e[2] + 3 && py >= e[1] - 2 && py <= e[3] + 2)) continue
+      const on = all.map(e => [b.left + e[0] * k, b.top + e[1] * k, b.left + e[2] * k, b.top + e[3] * k]).filter(e => e[2] > 2 && e[0] < W - 2); if (!on.length) continue
+      say('marked', { id: m.id, left: clamp(Math.min(...on.map(e => e[0])) / W, 0, 1), top: clamp(Math.min(...on.map(e => e[1])) / H, 0, 1), right: clamp(Math.max(...on.map(e => e[2])) / W, 0, 1), bottom: clamp(Math.max(...on.map(e => e[3])) / H, 0, 1) }); return true } } return false }
+  const found = more => say('found', { count: hits.length, at: hit + 1, more: !!more })
+  let marked = null; const see = async () => { stay = null; quiet++; try { if (marked) await view.deleteAnnotation({ value: marked }); marked = hits[hit]; await view.goTo(marked); await view.addAnnotation({ value: marked, hit: true }) } finally { quiet-- } dress(); tell(); found() }
+
+  L = { size: 100, font: 'own', line: 1.5, margin: 22, paper: '#ffffff', ink: '#1b1b1b', link: '#4d8296', even: true, edges: true, turning: 'curl', pages: 'text', top: 0, bottom: 0, ...options.look }
   frameUp(); r.setStyles?.(styles()); onward.textContent = options.words.onward; onward.onclick = () => inLine(() => r.nextSection())
   // the cover, unless a place was kept and is still there to be found
   quiet++; try { if (options.mark) await view.goTo(options.mark); if (!view.lastLocation) await r.goTo({ index: Math.max(0, book.sections.findIndex(s => s.linear !== 'no')) }) } finally { quiet-- }
   await frame(); dress(); tell()
-  tellBook(); say('count', { pages, all: true }); say('shown', { pages })
+  tellBook(); say('count', { pages, all: true }); say('shown', { pages }); counting().catch(failed)
 
   ;(async () => {
     const flat = [], add = (items, depth) => { for (const t of items ?? []) { if (flat.length >= 2000) return; flat.push({ item: t, depth }); add(t.subitems, depth + 1) } }
@@ -174,24 +223,24 @@ page(async options => {
       for (const t of flat) if (t.index === i) { const e = t.anchor?.(doc), el = e?.startContainer ? e.startContainer.nodeType === 1 ? e.startContainer : e.startContainer.parentElement : e; t.part = sum ? (at.get(el) ?? 0) / sum : 0 }
       await wait(0); if (shut) return
     } catch { /* its headings are then all at its start */ }
-    const out = flat.map(t => ({ title: word(t.item.label).replace(/\s+/g, ' ').slice(0, 160), depth: Math.min(t.depth, 12), mark: String(t.item.href ?? '').slice(0, 900), at: t.index >= 0 ? +clamp(share(t.index, t.part ?? 0), 0, 1).toFixed(5) : 0 })).filter(t => t.title)
-    sayContents(out)
+    ready_ = flat; sayList()
     tell()
   })().catch(() => {})
+  function sayList() { if (!ready_) return; const out = ready_.map(t => ({ title: word(t.item.label).replace(/\s+/g, ' ').slice(0, 160), depth: Math.min(t.depth, 12), mark: String(t.item.href ?? '').slice(0, 900), at: t.index >= 0 ? +clamp(whole(t.index, t.part ?? 0), 0, 1).toFixed(5) : 0 })).filter(t => t.title); sayContents(out) }
 
   let first = true, resized; new ResizeObserver(() => { fitted(); if (first) { first = false; return } clearTimeout(resized); resized = setTimeout(() => inLine(() => look({})), 80) }).observe(root)
 
   const api = {
     /** Turns by one and answers with [id] once the new page is on the screen. */
-    turn: (d, id) => inLine(async () => { const was = `${spot.index} ${r.start} ${r.index}`; heading = d > 0 ? 1 : -1; const p = d > 0 ? view.next() : view.prev(); let done = false; p.finally(() => done = true)
+    turn: (d, id) => inLine(async () => { if (sheeted() && seen[0] > 1) { seen = [1, 0, 0]; larger() } const was = `${spot.index} ${r.start} ${r.index}`; heading = d > 0 ? 1 : -1; const p = d > 0 ? view.next() : view.prev(); let done = false; p.finally(() => done = true)
       // a page that is a picture counts as turned to from the start, long before it is there: that one is waited for
       if (fixed) await p; else while (!done && `${spot.index} ${r.start} ${r.index}` === was) await frame(); await frame(); dress(); await frame(); say('turned', { id }); await p }),
     go: to => inLine(() => go(to)), share: to => inLine(() => go(+to)), look: o => { const more = !!dressing; dressing = { ...dressing, ...o }; if (!more) return inLine(() => { const q = dressing; dressing = null; return look(q) }) },
     /** A tap the app took and has no use for of its own: on a link it follows that, else it is handed back. */
-    tap: (x, y) => { for (const { doc } of r.getContents()) { const f = doc?.defaultView?.frameElement; if (!f) continue; const b = f.getBoundingClientRect(), k = f.offsetWidth ? b.width / f.offsetWidth : 1, a = doc.elementFromPoint((x * W - b.left) / k, (y * H - b.top) / k)?.closest('a[href]'); if (a) { a.click(); return } } say('tap', { x, y }) },
+    tap: (x, y) => { for (const { doc } of r.getContents()) { const f = doc?.defaultView?.frameElement; if (!f) continue; const b = f.getBoundingClientRect(), k = f.offsetWidth ? b.width / f.offsetWidth : 1, a = doc.elementFromPoint((x * W - b.left) / k, (y * H - b.top) / k)?.closest('a[href]'); if (a) { a.click(); return } } if (!markAt(x, y)) say('tap', { x, y }) },
     /** The words at a share of the way in, for the small page over the seek bar. */
     peek: async q => {
-      const mine = ++peeked; if (fixed) return; const [i, f] = [Math.max(0, sum.findIndex(x => x > q * all) - 1), 0], part = parts[i] ? (q * all - sum[i]) / parts[i] : f
+      const mine = ++peeked; if (fixed) return; const n = counted() ? Math.floor(clamp(q, 0, .999999) * total) : 0, i = counted() ? Math.max(0, before_.findIndex(x => x > n) - 1) : Math.max(0, sum.findIndex(x => x > q * all) - 1), part = counted() ? (n - before_[i]) / Math.max(1, sheets[i]) : parts[i] ? (q * all - sum[i]) / parts[i] : 0
       let t = texts.get(i); if (t === undefined) { t = ((await book.sections[i].createDocument())?.body?.textContent ?? '').replace(/\s+/g, ' '); texts.set(i, t); if (texts.size > 6) texts.delete(texts.keys().next().value) }
       if (mine === peeked && !shut) saySoon('peek', { text: t.slice(Math.floor(clamp(part, 0, 1) * t.length)).slice(0, 230) }, 80)
     },
@@ -213,6 +262,14 @@ page(async options => {
     all: () => { const c = sel?.c ?? parts_()[0]; if (!c?.doc?.body) return; const w = c.doc.createTreeWalker(c.doc.body, 4, n => n.data.trim() ? 1 : 3), a = w.nextNode(); if (!a) return; let b = a; for (let n; (n = w.nextNode());) b = n; drop(false); sel = { c, a: [a, 0], b: [b, b.length] }; showPick() },
     /** The page after or before, for an end held at the edge, and never out of the chapter. */
     onward: way => inLine(async () => { if (!sel || fixed || (way > 0 ? r.pages - 2 - r.page : r.page - 1) < 1) return; await (way > 0 ? view.next() : view.prev()); dress(); showPick() }),
+    marks: all => inLine(() => setMarks(all)),
+    marking: () => { if (!sel) return null; const q = spanOf(), doc = sel.c.doc, over = []; for (const m of marks) { if (sectionOf(m) !== sel.c.index) continue; try { const o = view.resolveCFI(m.spot).anchor(doc); if (o && q.compareBoundaryPoints(1, o) > 0 && q.compareBoundaryPoints(3, o) < 0) over.push(m.id) } catch { /* its words went */ } }
+      const s = doc.body?.textContent ?? '', lead = doc.createRange(); lead.setStart(doc.body, 0); lead.setEnd(q.startContainer, q.startOffset); const at = lead.toString().length, l = letters(s)
+      return { words: plainOf(q), before: around(l, at, at)[0], after: around(l, at + q.toString().length, at + q.toString().length)[1], item: pageOf(whole(spot.index, spot.fraction)) - 1, share: whole(spot.index, spot.fraction), spot: view.getCFI(sel.c.index, q).slice(0, 1990), label: chapterOf(view.lastLocation).slice(0, 190), over } },
+    see: id => { const m = marks.find(m => m.id === id); if (m) return inLine(() => go(m.spot)) },
+    /** To a sheet, from 0, or to the number a printed page had. */
+    sheet: n => inLine(() => counted() ? go((clamp(n, 0, total - 1) + .5) / total) : go((n + .02) / pages)),
+    paper: name => inLine(async () => { const t = prints?.find(p => word(p.label).toLowerCase() === String(name).trim().toLowerCase()); if (t) await go(t.href) }),
     unpick: () => drop(), taken: () => sel ? plainOf(spanOf()) : '',
     close: () => { shut = true; view.close(); book.destroy?.() },
   }
