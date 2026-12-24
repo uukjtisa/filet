@@ -2108,6 +2108,14 @@ private fun FolderBody(
         // One flat list unless a share is in reach, and then a header per drive. See
         // ResultGroups for why local drives are never split from each other.
         val reachNow = ReachLadder.resolve(s.search.reach, s.cwd, pane.reachDrives)
+        // Remembered files of a drive that doesn't answer are left out; its header says so. One that was
+        // read there a moment ago is real, whatever the drive has done since.
+        val hidden by vm.filesHidden.collectAsState()
+        val dimmed by vm.filesDimmed.collectAsState()
+        val rows = remember(rows, hits, s.search.active, hidden) {
+            if (!s.search.active || hidden.isEmpty()) rows
+            else rows.filterNot { n -> hits[n.path]?.state == dev.niccc2007.filet.index.HitState.CONFIRMING && DriveStanding.isOn(n.path, hidden) }
+        }
         val groups = if (s.search.active && !tree) {
             remember(rows, pane.reachDrives, reachNow, s.search.running, s.search.unreachable, s.search.walked) {
                 ResultGroups.of(
@@ -2131,6 +2139,7 @@ private fun FolderBody(
                 spans = hit?.spans.orEmpty(),
                 metrics = metrics,
                 selected = rowSelected(node.path, selection),
+                dim = DriveStanding.isOn(node.path, dimmed),
                 onClick = { rowClick(pane, node) },
                 // Bug identified: a long press here only selected the row, so the one
                 // action a search result needs more than any other - go to where this

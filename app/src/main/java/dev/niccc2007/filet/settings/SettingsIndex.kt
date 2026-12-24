@@ -168,6 +168,14 @@ internal val SETTINGS_INDEX: List<SettingsEntry> = listOf(
             "Hold it to select everything in the folder.",
     ),
     SettingsEntry(
+        key = Prefs.K_SHOW_GONE_FILES,
+        title = "Show files of drives that are off",
+        tab = SettingsGroup.BROWSING,
+        section = "Browsing",
+        text = "Show files of drives that are off Dimmed in the lists while their drive " +
+            "can't be reached. Left out of the lists until their drive is back.",
+    ),
+    SettingsEntry(
         key = Prefs.K_TREE_VIEW,
         title = "Tree view",
         tab = SettingsGroup.BROWSING,

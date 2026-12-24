@@ -278,6 +278,10 @@ class PaneController(
      * than offer it again on the next keystroke and fail the same check again.
      */
     private val onGone: (VPath) -> Unit = {},
+    /** Told whether a share answered when a search asked it. */
+    private val onProbed: (VPath, Boolean) -> Unit = { _, _ -> },
+    /** Told of a path nothing answered for, and whether it still has to be said. */
+    private val onUnreached: (VPath, Boolean) -> Unit = { _, _ -> },
     /**
      * Told what was searched for, so a crawl that is still running can be bent toward it.
      *
@@ -656,6 +660,7 @@ class PaneController(
                     // Cancelled for the listing that replaced it: the pane is that one's now, and
                     // an error written here would land on the folder it moved to.
                     if (e is kotlinx.coroutines.CancellationException) return@onFailure
+                    if (dev.niccc2007.filet.vfs.provider.net.NetUnreachable.within(e) != null) _state.value.cwd?.let { onUnreached(it, false) }
                     // A failure PART WAY through keeps what arrived when nothing was on screen:
                     // those rows were really read, and throwing them away to show an error would
                     // lose the only useful half of the answer. A re-list keeps the rows it had.
@@ -1220,7 +1225,7 @@ class PaneController(
                 // A share that does not answer has not said the file is gone. The row stays as
                 // it was, still unopenable, and the reason given is the true one.
                 if (checked.isFailure) {
-                    onNotice("Can't reach that drive right now.")
+                    onUnreached(node.path, true)
                     return@launch
                 }
                 val live = checked.getOrNull()
@@ -2254,6 +2259,7 @@ class PaneController(
                 val answered = kotlinx.coroutines.withTimeoutOrNull(PROBE_MS) {
                     runCatching { vfs.list(key.root) }.isSuccess
                 } == true
+                onProbed(key.root, answered)
                 _state.update { st ->
                     val now = if (answered) st.search.unreachable - key else st.search.unreachable + key
                     st.copy(search = st.search.copy(unreachable = now))

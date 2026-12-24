@@ -544,6 +544,8 @@ fun TRow(
     thumbOf: VNode? = null,
     /** Part of the pane's selection, drawn the way a selected row in the file list is. */
     selected: Boolean = false,
+    /** Its drive can't be reached, and Settings has such files shown. */
+    dim: Boolean = false,
     onClick: () -> Unit,
     onLongClick: (() -> Unit)? = null,
     trailing: (@Composable () -> Unit)? = null,
@@ -557,6 +559,7 @@ fun TRow(
             // says so the way a selected row in the file list does. See `chosenForPick`.
             .chosenForPick(thumbOf?.path)
             .combinedClickable(onClick = onClick, onLongClick = onLongClick)
+            .alpha(if (dim) dev.niccc2007.filet.browser.DRIVE_GONE_ALPHA else 1f)
             .padding(horizontal = 15.dp, vertical = 9.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(11.dp),

@@ -765,6 +765,16 @@ fun SettingsPage(vm: BrowserViewModel) {
                 key = Prefs.K_UP_ROW,
             ) { prefs.setUpRow(it) }
         }
+        anchor(Prefs.K_SHOW_GONE_FILES)
+        item {
+            val showGone by prefs.showGoneFiles.collectAsState()
+            ToggleRow(
+                "Show files of drives that are off",
+                if (showGone) "Dimmed in the lists while their drive can't be reached." else "Left out of the lists until their drive is back.",
+                showGone,
+                key = Prefs.K_SHOW_GONE_FILES,
+            ) { prefs.setShowGoneFiles(it) }
+        }
         item { SettingsSection("Viewing options", "") }
         anchor(Prefs.K_TREE_VIEW)
         item {

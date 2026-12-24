@@ -92,6 +92,7 @@ internal val WORDS: Map<String, String> = mapOf(
     ViewerOption.PAGE_PAPER.key to "dark black sepia cream night background docx pdf pptx",
     ViewerOption.WORD_OPENS.key to "docx pages reading view default",
     ViewerOption.SHEET_OPENS.key to "excel xlsx csv zoom fit screen default size",
+    Prefs.K_SHOW_GONE_FILES to "offline unreachable drive gone grey dim recent new files network",
     Prefs.K_INDEX to "search index database fast",
     Prefs.K_INDEX_AUTO to "search index background charging battery",
     Prefs.K_NATIVE_SWEEP to "mediastore media store gallery scan add native index missing download",

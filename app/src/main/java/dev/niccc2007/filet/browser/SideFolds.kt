@@ -59,8 +59,12 @@ internal fun SideFolds(vm: BrowserViewModel, app: AppState, reduced: Boolean, on
     val prefs = vm.prefs
     val bookmarks by vm.bookmarks.items.collectAsState()
     val visits by vm.folderVisits.items.collectAsState()
-    val recents by vm.recents.items.collectAsState()
-    val arrived by vm.home.recent.collectAsState()
+    val openedAll by vm.recents.items.collectAsState()
+    val arrivedAll by vm.home.recent.collectAsState()
+    val hidden by vm.filesHidden.collectAsState()
+    val dimmed by vm.filesDimmed.collectAsState()
+    val recents = remember(openedAll, hidden) { DriveStanding.without(openedAll, hidden) { it.path } }
+    val arrived = remember(arrivedAll, hidden) { DriveStanding.without(arrivedAll, hidden) { it.node.path } }
     val jobs by vm.ledger.jobs.collectAsState()
     val remotesRevision by vm.remotesRevision.collectAsState()
     val connections = remember(remotesRevision) { vm.connections.all() }
@@ -183,6 +187,7 @@ internal fun SideFolds(vm: BrowserViewModel, app: AppState, reduced: Boolean, on
                                 trailing = shortAgo(entry.at),
                                 thumb = if (entry.isDir) null
                                 else dev.niccc2007.filet.vfs.VNode(entry.path, isDir = false, size = -1, mtime = entry.at),
+                                dim = DriveStanding.isOn(entry.path, dimmed),
                             ) { vm.openRecent(entry); onGo() }
                         }
                         SeeAll(seeAll, vm, i++, reduced, holdPage, onGo)

@@ -374,6 +374,10 @@ class Prefs(context: Context) : dev.niccc2007.filet.playback.GeneralSound {
     private val _searchReveals = stored { sp.getBoolean(K_SEARCH_REVEALS, true) }
     val searchReveals: StateFlow<Boolean> = _searchReveals.asStateFlow()
 
+    /** Files of a drive that can't be reached stay in the lists, dim, instead of leaving with it. See `DriveStanding`. */
+    private val _showGoneFiles = stored { sp.getBoolean(K_SHOW_GONE_FILES, false) }
+    val showGoneFiles: StateFlow<Boolean> = _showGoneFiles.asStateFlow()
+
     private val _indexAuto = stored { sp.getBoolean(K_INDEX_AUTO, true) }
     val indexAuto: StateFlow<Boolean> = _indexAuto.asStateFlow()
 
@@ -2283,6 +2287,7 @@ class Prefs(context: Context) : dev.niccc2007.filet.playback.GeneralSound {
         sp.edit().putInt(K_LISTEN_MINUTES, m).apply()
     }
     fun setSearchHidden(v: Boolean) { _searchHidden.value = v; sp.edit().putBoolean(K_SEARCH_HIDDEN, v).apply() }
+    fun setShowGoneFiles(v: Boolean) { _showGoneFiles.value = v; sp.edit().putBoolean(K_SHOW_GONE_FILES, v).apply() }
     fun setSearchReveals(v: Boolean) { _searchReveals.value = v; sp.edit().putBoolean(K_SEARCH_REVEALS, v).apply() }
     fun setStopConfirm(v: Boolean) { _stopConfirm.value = v; sp.edit().putBoolean(K_STOP_CONFIRM, v).apply() }
 
@@ -2439,6 +2444,7 @@ class Prefs(context: Context) : dev.niccc2007.filet.playback.GeneralSound {
         const val K_LISTEN_MINUTES = "index.listenMinutes"
         const val K_SEARCH_HIDDEN = "search.hidden"
         const val K_SEARCH_REVEALS = "search.reveals"
+        const val K_SHOW_GONE_FILES = "lists.showGoneFiles"
         const val K_STOP_CONFIRM = "stop.confirm"
         const val K_TAB_SIZE = "browse.tabSize"
         const val K_SCROLL_SIDE = "ui.scrollSide"

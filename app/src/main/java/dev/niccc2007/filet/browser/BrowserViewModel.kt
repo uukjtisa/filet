@@ -335,6 +335,17 @@ class BrowserViewModel(private val graph: FiletGraph) : ViewModel() {
     val folderPeek get() = graph.folderPeek
     val ledger get() = graph.ledger
 
+    /** Which drives can't be reached now. See [DriveStanding]. */
+    val standing = DriveStanding()
+
+    /** The drives whose files are left out of the lists: the ones that can't be reached, unless Settings has them shown. */
+    val filesHidden: StateFlow<Set<VPath>> = kotlinx.coroutines.flow.combine(standing.gone, graph.prefs.showGoneFiles) { gone, show -> if (show) emptySet() else gone }
+        .stateIn(viewModelScope, kotlinx.coroutines.flow.SharingStarted.Eagerly, emptySet())
+
+    /** The drives whose files are drawn dim, with that setting on. */
+    val filesDimmed: StateFlow<Set<VPath>> = kotlinx.coroutines.flow.combine(standing.gone, graph.prefs.showGoneFiles) { gone, show -> if (show) gone else emptySet() }
+        .stateIn(viewModelScope, kotlinx.coroutines.flow.SharingStarted.Eagerly, emptySet())
+
     /** The drives walked for Disk map, one walk per drive. See `storage/DiskMaps.kt`. */
     val diskMaps = dev.niccc2007.filet.storage.DiskMaps(graph.vfs, viewModelScope) { mapDb }
 
@@ -1468,6 +1479,8 @@ class BrowserViewModel(private val graph: FiletGraph) : ViewModel() {
         // session - which made `jumpTo` fall back to navigating, and would now cost the reach
         // ladder the one rung that can see that share at all.
         _tabs.value.forEach(::equip)
+        standing.keepOnly(roots.map { it.path })
+        standing.unplugged(prefs.knownDrives.value.filter { !it.present && it.path.startsWith("/") }.map { VPath("local", it.path) })
         if (roots.isEmpty()) return
         passes++
         kotlinx.coroutines.coroutineScope {
@@ -1490,6 +1503,7 @@ class BrowserViewModel(private val graph: FiletGraph) : ViewModel() {
                         // Nothing is written back. The card keeps the last figure it had rather
                         // than losing it - and with it, losing its place on Home.
                         failures[node.path] = (failures[node.path] ?: 0) + 1
+                        if (graph.vfs.isRemote(node.path)) standing.missed(node.path)
                         return@launch
                     }
                     failures.remove(node.path)
@@ -1501,6 +1515,12 @@ class BrowserViewModel(private val graph: FiletGraph) : ViewModel() {
                         runCatching {
                             kotlinx.coroutines.withTimeout(MEASURE_BUDGET_MS) { graph.vfs.stat(node.path) }
                         }.getOrNull() != null
+                    if (graph.vfs.isRemote(node.path)) {
+                        if (measured.first == null && measured.second == null && !answering) standing.missed(node.path) else standing.answered(node.path)
+                    } else {
+                        // A card a tap once couldn't read, read now: only this can take that back.
+                        standing.answered(node.path)
+                    }
                     // Patched in by path rather than by rebuilding the list: the list can have
                     // been replaced underneath this while a slow volume was still answering, and
                     // writing a whole list back would undo whatever changed in the meantime.
@@ -1530,6 +1550,8 @@ class BrowserViewModel(private val graph: FiletGraph) : ViewModel() {
             onNotice = { msg -> toast(msg) },
             covered = { graph.coveredVolumes },
             onGone = { path -> graph.forgetGone(path) },
+            onProbed = { root, answered -> if (answered) standing.answered(root) else standing.missed(root) },
+            onUnreached = { path, say -> driveOf(path)?.let { (root, name) -> driveLost(root, name, say) } },
             onSearched = { q -> graph.index.steerCrawl(q) },
             onOpened = { origin, node, from -> openNode(node, from, pane = origin) },
             // Walking into a folder is the moment its contents are about to be searched, so
@@ -7546,11 +7568,7 @@ class BrowserViewModel(private val graph: FiletGraph) : ViewModel() {
      * disagree about what tapping the same row does.
      */
     fun openRecent(entry: dev.niccc2007.filet.data.RecentEntry, pane: PaneController? = focusedPane()) {
-        if (entry.isDir) {
-            pane?.jumpTo(entry.path)
-        } else {
-            openHomeEntry(VNode(entry.path, false, -1, entry.at), pane = pane)
-        }
+        openHomeEntry(VNode(entry.path, entry.isDir, -1, entry.at), pane = pane)
     }
 
     /** Whether Trawl is on the phone. A row that opens a store page is an advertisement. */
@@ -9894,11 +9912,15 @@ class BrowserViewModel(private val graph: FiletGraph) : ViewModel() {
      */
     fun openHomeEntry(node: VNode, from: List<VNode>? = null, pane: PaneController? = focusedPane()) {
         viewModelScope.launch {
-            val live = runCatching { graph.vfs.stat(node.path) }.getOrNull()
-            if (live == null) {
-                forgetHomeEntry(node)
-                toast("That file is gone — removed from the list.")
-                return@launch
+            val live = when (val asked = reach(node.path)) {
+                is Reached.There -> asked.node
+                Reached.Slow -> node
+                Reached.FileGone -> {
+                    forgetHomeEntry(node)
+                    toast("That file is gone — removed from the list.")
+                    return@launch
+                }
+                is Reached.DriveGone -> return@launch driveLost(asked.root, asked.name, say = true)
             }
             // A pick gets first refusal, exactly as it does in a folder listing.
             //
@@ -9911,6 +9933,68 @@ class BrowserViewModel(private val graph: FiletGraph) : ViewModel() {
             if (!live.isDir && pickTap(live)) return@launch
             if (live.isDir) pane?.jumpTo(live.path) else openNode(live, from, pane = pane)
         }
+    }
+
+    /** What [reach] found out. */
+    private sealed interface Reached {
+        class There(val node: VNode) : Reached
+        data object Slow : Reached
+        data object FileGone : Reached
+        class DriveGone(val root: VPath, val name: String) : Reached
+    }
+
+    /** The drive [path] is on that could be away, with its name: a network drive, or a card or USB drive now or once plugged in. */
+    private fun driveOf(path: VPath): Pair<VPath, String>? {
+        val volumes = _state.value.volumes
+        val here = DriveStanding.driveOf(path, volumes.map { it.node.path })
+        volumes.firstOrNull { it.node.path == here && it.remote }?.let { return it.node.path to it.label }
+        val card = prefs.knownDrives.value.firstOrNull { it.path.startsWith("/") && DriveStanding.isOn(path, setOf(VPath("local", it.path))) } ?: return null
+        val root = VPath("local", card.path)
+        return root to dev.niccc2007.filet.data.DriveNames.resolve(
+            prefs.driveNames.value, dev.niccc2007.filet.data.DriveNames.idOf(root), dev.niccc2007.filet.data.DriveRegistry.displayName(card.kind, card.name),
+        )
+    }
+
+    /**
+     * Whether what is at [path] can be opened, and when it can't, whether the file or its whole drive is missing.
+     *
+     * Bug identified here: any failure counted as the file being gone. A tap on a file of a network drive that
+     * was only asleep took it out of Recents and out of the bookmarks for good, after a wait of fifteen seconds
+     * for each address the drive has. The drive is asked now, and a file is only given up when its drive answers.
+     *
+     * The two reads run beside this and not inside it: a socket that hangs can't be cancelled, only left behind.
+     */
+    private suspend fun reach(path: VPath): Reached {
+        val (root, name) = driveOf(path) ?: return runCatching { graph.vfs.stat(path) }.getOrNull()?.let(Reached::There) ?: Reached.FileGone
+        val file = viewModelScope.async(Dispatchers.IO) { runCatching { graph.vfs.stat(path) } }
+        kotlinx.coroutines.withTimeoutOrNull(REACH_QUICK_MS) { file.await() }?.getOrNull()?.let {
+            standing.answered(root)
+            return Reached.There(it)
+        }
+        if (!file.isCompleted) toast("Reaching $name…")
+        // Listed, not asked whether it is there: a network drive's own top is answered without the network.
+        val top = viewModelScope.async(Dispatchers.IO) { runCatching { graph.vfs.list(root) }.isSuccess }
+        val until = android.os.SystemClock.elapsedRealtime() + REACH_MS
+        while (android.os.SystemClock.elapsedRealtime() < until && !top.isCompleted && !(file.isCompleted && file.await().getOrNull() != null)) kotlinx.coroutines.delay(25)
+        // What the drive said may have come just before what it says of the file.
+        if (top.isCompleted && top.await()) kotlinx.coroutines.withTimeoutOrNull(REACH_QUICK_MS) { file.await() }
+        val node = if (file.isCompleted) file.await().getOrNull() else null
+        // Some providers say it with null and some by throwing.
+        val absent = file.isCompleted && node == null && file.await().let { it.isSuccess || it.exceptionOrNull() is dev.niccc2007.filet.vfs.VfsException.NotFound }
+        return when (DriveStanding.finding(if (node != null) true else if (absent) false else null, top.isCompleted && top.await())) {
+            DriveStanding.Finding.THERE -> Reached.There(node!!).also { standing.answered(root) }
+            DriveStanding.Finding.SLOW -> Reached.Slow.also { standing.answered(root) }
+            DriveStanding.Finding.FILE_GONE -> Reached.FileGone.also { standing.answered(root) }
+            DriveStanding.Finding.DRIVE_GONE -> Reached.DriveGone(root, name)
+        }
+    }
+
+    /** The drive at [root] turned out to be away: off the drives' list, and its files off the lists, from this moment. */
+    private fun driveLost(root: VPath, name: String, say: Boolean) {
+        standing.lost(root)
+        if (say) toast("$name can't be reached any more")
+        // A card pulled out: the drives are read again, which is what the lists of drives are made from.
+        if (root.scheme == "local") viewModelScope.launch { runCatching { graph.drives.read() }; loadVolumes() }
     }
 
     /** Drop a Home row from wherever it is remembered. */
@@ -11029,10 +11113,11 @@ class BrowserViewModel(private val graph: FiletGraph) : ViewModel() {
         if (action is PlaceAction.Navigate) { pane.jumpTo(action.path); return }
         val learn = action is PlaceAction.Resolve
         viewModelScope.launch {
-            val node = runCatching { graph.vfs.stat(path) }.getOrNull()
-            if (node == null) {
-                toast("That bookmark no longer points anywhere.")
-                return@launch
+            val node = when (val asked = reach(path)) {
+                is Reached.There -> asked.node
+                Reached.Slow -> return@launch toast("That drive is taking too long to answer.")
+                Reached.FileGone -> return@launch toast("That bookmark no longer points anywhere.")
+                is Reached.DriveGone -> return@launch driveLost(asked.root, asked.name, say = true)
             }
             if (learn) graph.bookmarks.learnKind(path, node.isDir)
             when (placeActionResolved(path, node.isDir)) {
@@ -11397,6 +11482,10 @@ private const val VOLUME_POLL_MS = 8_000L
  * arrived, and the next poll fills it in.
  */
 private const val MEASURE_BUDGET_MS = 3_000L
+
+/** How long a tapped file gets before its drive is asked too, and how long the two get together. */
+private const val REACH_QUICK_MS = 700L
+private const val REACH_MS = 4_000L
 
 /**
  * How long Shutdown Filet waits between telling the services to stop and ending the process.

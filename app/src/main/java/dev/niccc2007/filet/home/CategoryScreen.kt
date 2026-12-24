@@ -133,10 +133,13 @@ fun CategoryScreen(
     // just removed are left out here, and a day emptied by it goes with them.
     val gone by vm.justRemoved.collectAsStateWithLifecycle()
     val read = view?.groups.orEmpty()
-    val everything = remember(read, gone) {
-        if (gone.isEmpty()) read
+    // A card pulled out: the media index goes on listing it for a while.
+    val away by vm.filesHidden.collectAsStateWithLifecycle()
+    val everything = remember(read, gone, away) {
+        if (gone.isEmpty() && away.isEmpty()) read
         else read.mapNotNull { g ->
-            g.copy(entries = dev.niccc2007.filet.media.JustRemoved.without(g.entries, gone) { dev.niccc2007.filet.media.JustRemoved.plain(it.path) })
+            val there = dev.niccc2007.filet.media.JustRemoved.without(g.entries, gone) { dev.niccc2007.filet.media.JustRemoved.plain(it.path) }
+            g.copy(entries = dev.niccc2007.filet.browser.DriveStanding.without(there, away) { dev.niccc2007.filet.vfs.VPath("local", dev.niccc2007.filet.media.JustRemoved.plain(it.path)) })
                 .takeIf { it.entries.isNotEmpty() }
         }
     }

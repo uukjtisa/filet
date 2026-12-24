@@ -155,7 +155,10 @@ private fun BookmarkMenu(vm: BrowserViewModel, b: Bookmark, onClose: () -> Unit)
 /** Recently opened, newest first. Survives with no index at all, which is why it exists. */
 @Composable
 fun RecentBody(vm: BrowserViewModel, pane: PaneController) {
-    val all by vm.recents.items.collectAsState()
+    val kept by vm.recents.items.collectAsState()
+    val hidden by vm.filesHidden.collectAsState()
+    val dimmed by vm.filesDimmed.collectAsState()
+    val all = remember(kept, hidden) { DriveStanding.without(kept, hidden) { it.path } }
     val query = dev.niccc2007.filet.ui.LocalPaneQuery.current
     val items = remember(all, query) {
         all.filter { dev.niccc2007.filet.ui.TextMatch.matches(query, it.label.ifEmpty { it.path.name }, it.path.path) }
@@ -167,7 +170,7 @@ fun RecentBody(vm: BrowserViewModel, pane: PaneController) {
     LazyColumn(Modifier.fillMaxSize().downCue(cued), state = cued) {
         item {
             TabHeader("Recently opened", detail = if (all.isEmpty()) null else if (all.size == 1) "1 file" else "${all.size} files") {
-                TabButton("Clear", FiletIcons.Delete, enabled = all.isNotEmpty()) {
+                TabButton("Clear", FiletIcons.Delete, enabled = kept.isNotEmpty()) {
                     vm.recents.clear(); vm.toast("Recent list cleared")
                 }
             }
@@ -196,16 +199,12 @@ fun RecentBody(vm: BrowserViewModel, pane: PaneController) {
                     name = r.label.ifEmpty { r.path.name },
                     sub = r.path.parent?.path ?: r.path.path,
                     accent = r.isDir,
+                    dim = DriveStanding.isOn(r.path, dimmed),
                     // A folder drawn as a folder, as the Bookmarks list above draws one; not one on
                     // a share, since drawing a folder looks inside it.
                     thumbOf = if (r.isDir && vm.vfs.isRemote(r.path)) null
                     else dev.niccc2007.filet.vfs.VNode(r.path, isDir = r.isDir, size = -1, mtime = r.at),
-                    onClick = {
-                        if (r.isDir) pane.jumpTo(r.path)
-                        else vm.openNode(
-                            dev.niccc2007.filet.vfs.VNode(r.path, isDir = false, size = -1, mtime = r.at)
-                        )
-                    },
+                    onClick = { vm.openRecent(r, pane) },
                     // Symmetric with the bookmarks list above, which removes on a long press.
                     // This one claimed the gesture and dropped it, so a stale entry could only
                     // be cleared by clearing every one of them.

@@ -2,6 +2,9 @@
 
 package dev.niccc2007.filet.home
 
+import androidx.compose.ui.draw.alpha
+import dev.niccc2007.filet.browser.DriveStanding
+import dev.niccc2007.filet.browser.DRIVE_GONE_ALPHA
 import dev.niccc2007.filet.ui.Labels
 import androidx.compose.runtime.produceState
 import androidx.compose.ui.platform.LocalContext
@@ -108,8 +111,14 @@ import dev.niccc2007.filet.ui.downCue
 @Composable
 fun HomeOverview(vm: BrowserViewModel, pane: PaneController) {
     val app by vm.state.collectAsState()
-    val downloads by vm.home.recent.collectAsState()
-    val recents by vm.recents.items.collectAsState()
+    val arrivedAll by vm.home.recent.collectAsState()
+    val openedAll by vm.recents.items.collectAsState()
+    // A drive that can't be reached takes its files off the cards with it. See DriveStanding.
+    val drivesGone by vm.standing.gone.collectAsState()
+    val filesHidden by vm.filesHidden.collectAsState()
+    val dimmed by vm.filesDimmed.collectAsState()
+    val downloads = remember(arrivedAll, filesHidden) { DriveStanding.without(arrivedAll, filesHidden) { it.node.path } }
+    val recents = remember(openedAll, filesHidden) { DriveStanding.without(openedAll, filesHidden) { it.path } }
     val folds by vm.prefs.homeFolds.collectAsState()
     val scanning by vm.home.loading.collectAsState()
     val hideStorage by vm.prefs.hideStorage.collectAsState()
@@ -223,7 +232,7 @@ fun HomeOverview(vm: BrowserViewModel, pane: PaneController) {
     // disappearing as if Filet had lost the device, from nothing more than one slow measurement. A
     // volume on this device is shown whether or not its size is known; only something reached over
     // the network has to prove it is there.
-    val live = app.volumes.filter { !it.remote || it.answers }
+    val live = app.volumes.filter { !it.remote || it.answers && it.node.path !in drivesGone }
     val volumeOf = live.associateBy { it.node.path.toString() }
     // Termux, if it is here and not yet connected. Shown only when installed, so this is not a
     // permanent advertisement for an app somebody does not have - and it disappears once its tree
@@ -462,9 +471,9 @@ fun HomeOverview(vm: BrowserViewModel, pane: PaneController) {
                         when_ = ago(r.at),
                         sub = r.path.parent?.path,
                         metrics = openedRows,
+                        dim = DriveStanding.isOn(r.path, dimmed),
                         onClick = {
-                            if (r.isDir) pane.jumpTo(r.path)
-                            else vm.openHomeEntry(node, card.map { VNode(it.path, it.isDir, -1, it.at) }, pane)
+                            vm.openHomeEntry(node, card.map { VNode(it.path, it.isDir, -1, it.at) }, pane)
                         },
                         onLongClick = { menuFor = node to true },
                     )
@@ -770,9 +779,9 @@ fun HomeOverview(vm: BrowserViewModel, pane: PaneController) {
                                 when_ = ago(r.at),
                                 sub = r.path.parent?.path,
                                 metrics = openedRows,
+                                dim = DriveStanding.isOn(r.path, dimmed),
                                 onClick = {
-                                    if (r.isDir) pane.jumpTo(r.path)
-                                    else vm.openHomeEntry(node, card.map { VNode(it.path, it.isDir, -1, it.at) }, pane)
+                                    vm.openHomeEntry(node, card.map { VNode(it.path, it.isDir, -1, it.at) }, pane)
                                 },
                                 onLongClick = { menuFor = node to true },
                             )
@@ -1325,6 +1334,8 @@ internal fun FeedRow(
     name: String = node.name,
     /** [when_] in the warn ink: a bin item leaving tomorrow. */
     whenWarn: Boolean = false,
+    /** Its drive can't be reached, and Settings has such files shown. */
+    dim: Boolean = false,
 ) {
     val colors = Filet.colors
     val m = metrics
@@ -1334,6 +1345,7 @@ internal fun FeedRow(
             // Same mark as the file list and the tab rows: a pick can be answered from here.
             .chosenForPick(node.path)
             .combinedClickable(onClick = onClick, onLongClick = onLongClick)
+            .alpha(if (dim) DRIVE_GONE_ALPHA else 1f)
             .padding(horizontal = 12.dp, vertical = m.padV.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {

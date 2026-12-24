@@ -342,6 +342,8 @@ internal fun SwitcherRow(
     quiet: Boolean = false,
     /** A file to show its own preview in place of [icon]: the photo, the video frame, the cover. */
     thumb: dev.niccc2007.filet.vfs.VNode? = null,
+    /** Its drive can't be reached, and Settings has such files shown. */
+    dim: Boolean = false,
     onLongClick: (() -> Unit)? = null,
     /** A hold that opens a menu at the row: called with a point on the row, in the window. Wins over [onLongClick]. */
     onHoldAt: ((androidx.compose.ui.geometry.Offset) -> Unit)? = null,
@@ -363,7 +365,7 @@ internal fun SwitcherRow(
         Modifier
             .fillMaxWidth()
             .graphicsLayer { translationX = -30f * (1f - enter) }
-            .alpha(enter)
+            .alpha(if (dim) enter * DRIVE_GONE_ALPHA else enter)
             .onGloballyPositioned {
                 val p = it.positionInWindow()
                 inWindow[0] = p.x + it.size.width * 0.3f

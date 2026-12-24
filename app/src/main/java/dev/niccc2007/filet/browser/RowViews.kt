@@ -1,5 +1,6 @@
 package dev.niccc2007.filet.browser
 
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
@@ -1211,6 +1212,8 @@ fun SearchResultRow(
     metrics: PaneMetrics,
     selected: Boolean,
     modifier: Modifier = Modifier,
+    /** Its drive can't be reached, and Settings has such files shown. */
+    dim: Boolean = false,
     onClick: () -> Unit,
     onLongClick: () -> Unit,
 ) {
@@ -1222,6 +1225,7 @@ fun SearchResultRow(
             .fillMaxWidth()
             .background(if (selected) colors.sel else Color.Transparent)
             .combinedClickableCompat(onClick, onLongClick)
+            .alpha(if (dim) DRIVE_GONE_ALPHA else 1f)
             .padding(horizontal = 10.dp, vertical = 6.dp),
     ) {
         FileThumb(
