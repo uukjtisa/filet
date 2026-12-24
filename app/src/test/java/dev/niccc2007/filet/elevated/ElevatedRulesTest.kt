@@ -27,6 +27,10 @@ class ElevatedRulesTest {
         // Told it has the screen: that outweighs a reading that it hasn't, never Android 10's lack of it.
         assertTrue(ElevatedRoute.pairsOnScreen(sdk = 34, wirelessRow = false, told = true))
         assertFalse(ElevatedRoute.pairsOnScreen(sdk = 29, wirelessRow = null, told = true))
+        // Told so by a mistaken tap, on a phone Filet had to pair by itself: it has none.
+        assertFalse(ElevatedRoute.pairsOnScreen(sdk = 31, wirelessRow = false, told = true, selfPaired = true))
+        // A screen that was found stays found, however it was paired.
+        assertTrue(ElevatedRoute.pairsOnScreen(sdk = 34, wirelessRow = true, selfPaired = true))
     }
 
     @Test

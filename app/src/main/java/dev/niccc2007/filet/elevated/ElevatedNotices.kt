@@ -151,31 +151,32 @@ object ElevatedNotices {
         manager(context)?.cancel(TAG_RESTARTING, Notifications.ELEVATED)
     }
 
-    /** It stopped without a Stop, in this boot, and Filet couldn't start it again by itself: [why], and the way back. */
-    fun stoppedNow(context: Context, why: String?) {
-        val text = when (why) {
-            null, ElevatedWords.PLUG_IN -> ElevatedWords.PLUG_IN + "."
-            else -> "$why. " + ElevatedWords.PLUG_IN + "."
+    /**
+     * It stopped without a Stop, in this boot, and Filet couldn't start it again by itself: [text] says
+     * why and the way back. [waiting] for a Wi-Fi, it needs no hand, and Stop is how to call it off.
+     */
+    fun stoppedNow(context: Context, text: String, waiting: Boolean) {
+        stopped(context, "Elevated access stopped", text, waiting)
+    }
+
+    /** [say] is what the start after the restart ended with, when there was one. */
+    fun stoppedAtRestart(context: Context, desktopOnly: Boolean, say: String? = null, waiting: Boolean = false) {
+        stopped(context, "Elevated access stopped at restart", say ?: if (desktopOnly) ElevatedWords.PLUG_IN + "." else ElevatedWords.ON_WIFI + ".", waiting)
+    }
+
+    private fun stopped(context: Context, title: String, text: String, waiting: Boolean) {
+        val action = if (waiting) {
+            val stop = PendingIntent.getBroadcast(
+                context, 5203, Intent(context, ElevatedStopNow::class.java),
+                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+            )
+            Notification.Action.Builder(null, "Stop", stop).build()
+        } else {
+            Notification.Action.Builder(null, "Set up", setup(context)).build()
         }
         manager(context)?.notify(
             Notifications.ELEVATED,
-            base(context, "Elevated access stopped", text)
-                .setContentIntent(setup(context))
-                .addAction(Notification.Action.Builder(null, "Set up", setup(context)).build())
-                .setAutoCancel(true)
-                .build(),
-        )
-    }
-
-    fun stoppedAtRestart(context: Context, desktopOnly: Boolean) {
-        val text = if (desktopOnly) "Plug into your PC to start it again." else "It starts again by itself once you're on Wi-Fi."
-        manager(context)?.notify(
-            Notifications.ELEVATED,
-            base(context, "Elevated access stopped at restart", text)
-                .setContentIntent(setup(context))
-                .addAction(Notification.Action.Builder(null, "Set up", setup(context)).build())
-                .setAutoCancel(true)
-                .build(),
+            base(context, title, text).setContentIntent(setup(context)).addAction(action).setAutoCancel(true).build(),
         )
     }
 

@@ -1,16 +1,20 @@
 package dev.niccc2007.filet.elevated
 
 import android.content.Context
-import android.net.ConnectivityManager
-import android.net.NetworkCapabilities
+import android.os.SystemClock
 import dev.niccc2007.filet.FiletApp
 import dev.niccc2007.filet.adb.FiletAdb
 import dev.niccc2007.filet.vfs.elevated.ElevatedStart
 import io.github.muntashirakon.adb.AdbPairingRequiredException
 import io.github.muntashirakon.adb.android.AdbMdns
 import java.net.InetAddress
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.runInterruptible
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 
@@ -115,89 +119,185 @@ class WirelessStart(private val app: Context, private val owner: Elevated) {
     val waitingForCode: Boolean get() = waiting?.isActive == true
 
     /**
-     * Null when the service was started, else why not. [step] names what it is doing now. With no
-     * [screens] (a phone paired by [selfPair]) it never waits for a code or points at Android's
-     * question about the Wi-Fi: neither exists there.
+     * Null when the service was started, else why not, in words to show. [step] names what it is
+     * doing now. What to do next is [WifiPlan]'s to say; this only looks, switches and asks.
+     *
+     * Only an [asked] start, one somebody pressed, on a phone with the [screens] for it, may wait
+     * for a code or leave Android's question about a new Wi-Fi up.
      */
-    suspend fun start(step: (String) -> Unit, screens: Boolean = true): String? = withContext(Dispatchers.IO) {
-        if (android.os.Build.VERSION.SDK_INT < ElevatedRoute.WIRELESS_SDK) return@withContext "Wireless debugging needs Android 11 or later."
-        if (!onWifi()) return@withContext "Join a Wi-Fi network first. Android runs Wireless debugging only on Wi-Fi, not on mobile data or the phone's own hotspot."
-        val switchedOn = !owner.wirelessDebuggingOn() && owner.wirelessDebugging(true)
-        val adb = FiletAdb.of(identity()).apply { setThrowOnUnauthorised(true) }
+    suspend fun start(step: (String) -> Unit, asked: Boolean, screens: Boolean): String? = withContext(Dispatchers.IO) {
+        if (android.os.Build.VERSION.SDK_INT < ElevatedRoute.WIRELESS_SDK) return@withContext WifiPlan.Why.OLD_ANDROID.words
+        val adb = FiletAdb.of(identity()).apply {
+            setThrowOnUnauthorised(true)
+            setTimeout(CONNECT_MS, java.util.concurrent.TimeUnit.MILLISECONDS)
+        }
+        var ours = owner.keepsWirelessDebugging()
         var started = false
-        var asking = false
+        var leaveOn = false
+        var typed = false
+        var since = SystemClock.elapsedRealtime()
+        var net = WifiNow.network(app)
+        val hadWifi = net != null
+        var heard = WifiPlan.Heard.NOT_YET
+        var looks = 0
+        var switches = 0
+        var refusals = 0
         try {
-            if (switchedOn) step("Turning on Wireless debugging")
-            step("Looking for Wireless debugging")
-            val first = if (paired()) connectAndStart(adb) else Outcome.NEEDS_PAIRING
-            if (first == Outcome.STARTED) return@withContext null.also { started = true }
-            if (!screens) {
-                if (first == Outcome.NEEDS_PAIRING) graph()?.prefs?.putString(KEY_SELF, null)
-                return@withContext "This Wi-Fi isn't set up yet: start it from Filet Desktop once while on it."
-            }
-            if (first == Outcome.NOT_FOUND && paired() && switchedOn) {
-                // Switched on by Filet and still not there: Android is asking about this Wi-Fi.
-                ElevatedNotices.allowThisWifi(app)
-                // Left on while Android's question is up; switching it off would take the question away.
-                asking = true
-                return@withContext "Android asks once for each new Wi-Fi before Wireless debugging runs on it. Tap Always allow, then press Start."
-            }
-            // A wrong code, or one typed while Android's pairing box was closed, waits for the next
-            // rather than ending the start: Set up and the notification both keep asking.
-            var wait = WAIT_CODE
-            var tries = 0
             while (true) {
-                note = if (wait == WAIT_CODE) null else "$wait."
-                step(wait)
-                val code = awaitCode() ?: return@withContext "No pairing code came. Press Start to try again."
-                step("Pairing")
-                val pairing = discover(AdbMdns.SERVICE_TYPE_TLS_PAIRING, 15_000)
-                val ok = pairing != null && runCatching { adb.pair(pairing.host, pairing.port, code) }.getOrDefault(false)
-                if (ok) break
-                if (++tries >= MAX_TRIES) {
-                    return@withContext ElevatedNotices.pairResult(
-                        app,
-                        if (pairing == null) "Open Pair device with pairing code first, then type its code." else "That code didn't pair. Tap Pair device with pairing code again for a new one.",
-                    )
+                val here = WifiNow.network(app)
+                if (here != null && here != net) {
+                    // Another Wi-Fi than the one it began on: nothing learned there holds here.
+                    net = here
+                    heard = WifiPlan.Heard.NOT_YET
+                    looks = 0
+                    switches = 0
                 }
-                wait = if (pairing == null) WAIT_OPEN else WAIT_NEW
-            }
-            graph()?.prefs?.putString(KEY_PAIRED, "1")
-            step("Starting")
-            when (connectAndStart(adb)) {
-                Outcome.STARTED -> {
-                    started = true
-                    ElevatedNotices.pairResult(app, null)
-                    null
+                val mark = here?.let { WifiNow.mark(app, it) }
+                val next = WifiPlan.next(
+                    WifiPlan.Facts(
+                        asked = asked,
+                        wifi = here != null,
+                        hadWifi = hadWifi,
+                        knownWifi = WifiNow.known(graph()?.prefs?.getString(KEY_SEEN), mark),
+                        screens = screens,
+                        paired = paired(),
+                        mayToggle = owner.mayToggleWirelessDebugging(),
+                        on = owner.wirelessDebuggingOn(),
+                        ours = ours,
+                        heard = heard,
+                        looks = looks,
+                        switches = switches,
+                        refusals = refusals,
+                        spentMs = SystemClock.elapsedRealtime() - since,
+                    ),
+                )
+                android.util.Log.i(TAG, "wifi start: $next after $heard, looks $looks, switches $switches, asked $asked")
+                when (next) {
+                    is WifiPlan.Next.End -> {
+                        // The key is no use any more: the next start from the PC, or the next code, pairs again.
+                        if (next.why == WifiPlan.Why.PAIR_AGAIN || next.why == WifiPlan.Why.PAIR_AGAIN_PC) forgetPairing()
+                        if (next.why == WifiPlan.Why.ALLOW_HERE && asked) {
+                            ElevatedNotices.allowThisWifi(app)
+                            // Left on while Android's question is up; switching it off would take the question away.
+                            leaveOn = true
+                        }
+                        if (typed) ElevatedNotices.pairResult(app, next.why.words)
+                        return@withContext next.why.words
+                    }
+                    WifiPlan.Next.AskCode -> {
+                        if (refusals > 0) forgetPairing()
+                        askForCodes(adb, step)?.let { return@withContext it }
+                        typed = true
+                        heard = WifiPlan.Heard.NOT_YET
+                        looks = 0
+                        refusals = 0
+                        // Minutes may have gone into the code; the search's own time starts now.
+                        since = SystemClock.elapsedRealtime()
+                        step("Starting")
+                    }
+                    WifiPlan.Next.SwitchOn, WifiPlan.Next.SwitchAgain -> {
+                        step("Turning on Wireless debugging")
+                        if (next == WifiPlan.Next.SwitchAgain) {
+                            owner.wirelessDebugging(false)
+                            // off and on again. the oldest fix there is
+                            delay(OFF_MS)
+                        }
+                        if (owner.wirelessDebugging(true)) ours = true
+                        switches++
+                        // Android answers a Wi-Fi it doesn't trust by switching it straight back.
+                        delay(SETTLE_MS)
+                    }
+                    is WifiPlan.Next.Look -> {
+                        if (!typed) step("Looking for Wireless debugging")
+                        val at = discover(AdbMdns.SERVICE_TYPE_TLS_CONNECT, next.ms) { owner.wirelessDebuggingOn() && WifiNow.network(app) == net }
+                        val said = when {
+                            at != null -> connectAndStart(adb, at)
+                            !owner.wirelessDebuggingOn() -> WifiPlan.Heard.SWITCHED_BACK
+                            else -> WifiPlan.Heard.SILENT
+                        }
+                        if (said == null) {
+                            started = true
+                            if (mark != null) graph()?.prefs?.let { it.putString(KEY_SEEN, WifiNow.remember(it.getString(KEY_SEEN), mark)) }
+                            if (typed) ElevatedNotices.pairResult(app, null)
+                            return@withContext null
+                        }
+                        heard = said
+                        looks++
+                        refusals = if (said == WifiPlan.Heard.REFUSED) refusals + 1 else 0
+                        if (at != null) delay(AGAIN_MS)
+                    }
                 }
-                else -> ElevatedNotices.pairResult(app, "Paired, but Filet couldn't connect. Check Wireless debugging is on, then press Start.")
             }
+            @Suppress("UNREACHABLE_CODE")
+            null
         } finally {
             runCatching { adb.close() }
             waiting = null
             // Never left on by Filet: switched on for this start and the start didn't happen.
-            if (switchedOn && !started && !asking) owner.wirelessDebugging(false)
+            if (ours && !started && !leaveOn) owner.wirelessDebugging(false)
         }
     }
 
-    private enum class Outcome { STARTED, NEEDS_PAIRING, NOT_FOUND }
-
-    private suspend fun connectAndStart(adb: FiletAdb): Outcome {
-        val at = discover(AdbMdns.SERVICE_TYPE_TLS_CONNECT, 8_000) ?: return Outcome.NOT_FOUND
-        return try {
-            if (!adb.connect(at.host, at.port)) return Outcome.NEEDS_PAIRING
-            val line = ElevatedStart.command(app.applicationInfo.sourceDir, app.packageName, ElevatedStart.Source.WIRELESS)
-            val said = adb.shell(line)
-            if (said.contains("filet-elevated-started")) Outcome.STARTED else Outcome.NOT_FOUND
-        } catch (e: AdbPairingRequiredException) {
-            Outcome.NEEDS_PAIRING
-        } catch (e: io.github.muntashirakon.adb.AdbAuthenticationFailedException) {
-            Outcome.NEEDS_PAIRING
-        } catch (e: Exception) {
-            Outcome.NOT_FOUND
-        } finally {
-            runCatching { adb.disconnect() }
+    /**
+     * Pair by codes typed into Set up or the notification, until one works. Null once paired, else
+     * why it ended. A wrong code, or one typed while Android's pairing box was closed, waits for
+     * the next rather than ending the start.
+     */
+    private suspend fun askForCodes(adb: FiletAdb, step: (String) -> Unit): String? {
+        var wait = WAIT_CODE
+        var tries = 0
+        while (true) {
+            note = if (wait == WAIT_CODE) null else "$wait."
+            step(wait)
+            val code = awaitCode() ?: return "No pairing code came. Press Start to try again."
+            step("Pairing")
+            val pairing = discover(AdbMdns.SERVICE_TYPE_TLS_PAIRING, 15_000)
+            val ok = pairing != null && runCatching { runInterruptible { adb.pair(pairing.host, pairing.port, code) } }.getOrDefault(false)
+            currentCoroutineContext().ensureActive()
+            if (ok) break
+            if (++tries >= MAX_TRIES) {
+                return ElevatedNotices.pairResult(
+                    app,
+                    if (pairing == null) "Open Pair device with pairing code first, then type its code." else "That code didn't pair. Tap Pair device with pairing code again for a new one.",
+                )
+            }
+            wait = if (pairing == null) WAIT_OPEN else WAIT_NEW
         }
+        graph()?.prefs?.putString(KEY_PAIRED, "1")
+        return null
+    }
+
+    private fun forgetPairing() {
+        graph()?.prefs?.putString(KEY_PAIRED, null)
+        graph()?.prefs?.putString(KEY_SELF, null)
+    }
+
+    /**
+     * Connect to adb [at] and run the start line. Null when the service started, else what came of it.
+     *
+     * Bug identified here: the connection and the shell's answer were waited for without a limit, on
+     * a thread a Cancel couldn't reach. An adbd that took the connection and then restarted held the
+     * start for good, and every later start waited behind it.
+     */
+    private suspend fun connectAndStart(adb: FiletAdb, at: Found): WifiPlan.Heard? = try {
+        val line = ElevatedStart.command(app.applicationInfo.sourceDir, app.packageName, ElevatedStart.Source.WIRELESS)
+        val said = withTimeoutOrNull(ANSWER_MS) {
+            // The phone's own loopback: the Wi-Fi address goes away with the Wi-Fi, adbd listens on both.
+            runInterruptible { if (adb.connect(LOOPBACK, at.port)) adb.shell(line) else null }
+        }
+        if (said?.contains("filet-elevated-started") == true) null else WifiPlan.Heard.NO_ANSWER
+    } catch (e: CancellationException) {
+        throw e
+    } catch (e: AdbPairingRequiredException) {
+        WifiPlan.Heard.REFUSED
+    } catch (e: io.github.muntashirakon.adb.AdbAuthenticationFailedException) {
+        WifiPlan.Heard.REFUSED
+    } catch (e: Exception) {
+        // A Cancel can surface as the stream's own error.
+        currentCoroutineContext().ensureActive()
+        WifiPlan.Heard.NO_ANSWER
+    } finally {
+        runCatching { adb.disconnect() }
     }
 
     private suspend fun awaitCode(): String? {
@@ -217,26 +317,31 @@ class WirelessStart(private val app: Context, private val owner: Elevated) {
 
     private class Found(val host: String, val port: Int)
 
-    /** The phone's own adb service of [type], within [timeoutMs]. Other phones on the Wi-Fi are left out. */
-    private suspend fun discover(type: String, timeoutMs: Long): Found? {
+    /**
+     * The phone's own adb service of [type], within [timeoutMs] and only while [stillWorth] it. Other
+     * phones on the Wi-Fi are left out.
+     */
+    private suspend fun discover(type: String, timeoutMs: Long, stillWorth: () -> Boolean = { true }): Found? {
         val found = CompletableDeferred<Found>()
         val mdns = AdbMdns(app, type) { host: InetAddress?, port: Int ->
             if (port > 0) found.complete(Found(host?.hostAddress ?: "127.0.0.1", port))
         }
         mdns.start()
         return try {
-            withTimeoutOrNull(timeoutMs) { found.await() }
+            withTimeoutOrNull(timeoutMs) {
+                while (true) {
+                    withTimeoutOrNull(CHECK_MS) { found.await() }?.let { return@withTimeoutOrNull it }
+                    if (!stillWorth()) return@withTimeoutOrNull null
+                }
+                @Suppress("UNREACHABLE_CODE")
+                null
+            }
         } finally {
             mdns.stop()
         }
     }
 
-    private fun onWifi(): Boolean {
-        val cm = app.getSystemService(ConnectivityManager::class.java) ?: return false
-        return cm.allNetworks.any { n ->
-            cm.getNetworkCapabilities(n)?.hasTransport(NetworkCapabilities.TRANSPORT_WIFI) == true
-        }
-    }
+    private fun onWifi(): Boolean = WifiNow.network(app) != null
 
     private fun identity(): FiletAdb.Identity {
         files().readAdbIdentity()?.let { (key, cert) -> return FiletAdb.Identity(key, cert) }
@@ -263,6 +368,18 @@ class WirelessStart(private val app: Context, private val owner: Elevated) {
 
         /** Codes tried before a start gives up. */
         private const val MAX_TRIES = 5
+
+        /** The Wi-Fis it has started on, as marks ([WifiNow.mark]). */
+        const val KEY_SEEN = "elevated.wifiSeen"
+
+        private const val TAG = "filet-elevated"
+        private const val LOOPBACK = "127.0.0.1"
+        private const val CONNECT_MS = 6_000L
+        private const val ANSWER_MS = 12_000L
+        private const val CHECK_MS = 400L
+        private const val SETTLE_MS = 400L
+        private const val OFF_MS = 700L
+        private const val AGAIN_MS = 600L
         const val KEY_SELF = "elevated.selfWifi"
 
         private const val SUPPORTED = dev.niccc2007.filet.vfs.elevated.ElevatedWire.AdbWifiOp.SUPPORTED
@@ -274,9 +391,5 @@ class WirelessStart(private val app: Context, private val owner: Elevated) {
 
 /** What the boot receiver asks before Elevated access starts again after a restart. */
 object ElevatedBoot {
-    fun onWifi(context: Context): Boolean {
-        val cm = context.getSystemService(ConnectivityManager::class.java) ?: return false
-        val now = cm.activeNetwork ?: return false
-        return cm.getNetworkCapabilities(now)?.hasTransport(NetworkCapabilities.TRANSPORT_WIFI) == true
-    }
+    fun onWifi(context: Context): Boolean = WifiNow.network(context) != null
 }

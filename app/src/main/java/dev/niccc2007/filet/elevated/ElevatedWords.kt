@@ -9,6 +9,16 @@ object ElevatedWords {
     /** What to do when it stopped and Filet can't start it again by itself. */
     const val PLUG_IN = "Plug into your PC to start it again"
 
+    /** When only a Wi-Fi is missing: nothing to do. */
+    const val ON_WIFI = "It starts again by itself once you're on Wi-Fi"
+
+    /** A failed start's note: why in a few words, then what happens next or what to do. */
+    fun note(why: String, waiting: Boolean): String {
+        val said = short(why)
+        val way = if (waiting) ON_WIFI else WifiPlan.Why.of(why)?.way ?: PLUG_IN
+        return if (said == way) "$way." else "$said. $way."
+    }
+
     /** The one short state under the name, or none while it is simply off. */
     fun state(s: Elevated.State): String? = when (s) {
         Elevated.State.Off -> null
@@ -18,7 +28,11 @@ object ElevatedWords {
             ElevatedStart.Source.WIRELESS -> "Wireless debugging"
             ElevatedStart.Source.ROOT -> "root"
         }
-        is Elevated.State.Stopped -> if (s.atRestart) "Stopped at restart" else "Stopped · plug into your PC"
+        is Elevated.State.Stopped -> when {
+            s.waiting -> "Stopped · starts again on Wi-Fi"
+            s.atRestart -> "Stopped at restart"
+            else -> "Stopped · plug into your PC"
+        }
     }
 
     /** Its one button: Set up while never on, Start once stopped, Stop while on, Cancel while starting again. */
@@ -49,7 +63,7 @@ object ElevatedWords {
         (if (afterUnplug) "USB was unplugged; starting it again " else "Starting it again ") + over(route)
 
     /** A start's failure in a few words, for the folder's note and the notification. */
-    fun short(why: String): String = when {
+    fun short(why: String): String = WifiPlan.Why.of(why)?.short ?: when {
         // new wifi, who dis
         why.startsWith("This Wi-Fi isn't set up") -> "Wi-Fi isn't set up on this network"
         why.startsWith("Join a Wi-Fi network") -> "Not on Wi-Fi"

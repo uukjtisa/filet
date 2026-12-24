@@ -6,6 +6,8 @@ import android.content.Context;
 import android.net.nsd.NsdManager;
 import android.net.nsd.NsdServiceInfo;
 import android.os.Build;
+import android.os.Handler;
+import android.os.Looper;
 
 import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
@@ -57,8 +59,11 @@ public class AdbMdns {
     private final NsdManager.DiscoveryListener mDiscoveryListener;
     private final NsdManager mNsdManager;
 
-    private boolean mRegistered;
-    private boolean mRunning;
+    private static final long RETRY_MS = 350;
+
+    private final Handler mRetry = new Handler(Looper.getMainLooper());
+    private volatile boolean mRegistered;
+    private volatile boolean mRunning;
     @Nullable
     private String mServiceName;
 
@@ -93,6 +98,8 @@ public class AdbMdns {
 
     private void onDiscoveryStart() {
         mRegistered = true;
+        // Filet: stopped before it had started, which would otherwise search on for good.
+        if (!mRunning) mNsdManager.stopServiceDiscovery(mDiscoveryListener);
     }
 
     private void onDiscoverStop() {
@@ -100,7 +107,27 @@ public class AdbMdns {
     }
 
     private void onServiceFound(NsdServiceInfo serviceInfo) {
-        mNsdManager.resolveService(serviceInfo, new ResolveListener(this));
+        resolve(serviceInfo);
+    }
+
+    private void resolve(NsdServiceInfo serviceInfo) {
+        if (!mRunning) return;
+        try {
+            mNsdManager.resolveService(serviceInfo, new ResolveListener(this));
+        } catch (RuntimeException e) {
+            resolveAgain(serviceInfo);
+        }
+    }
+
+    /**
+     * Filet: asks for the address again, for as long as the search runs. A found service was resolved
+     * once and never again, and two things made that one time fail: Android 13 and older resolve one
+     * service at a time and refuse a second (another search of the app's own is enough), and an adbd
+     * that has just restarted is still announced under its old port for a moment. Either way the search
+     * then sat silent until its time was up.
+     */
+    private void resolveAgain(NsdServiceInfo serviceInfo) {
+        if (mRunning) mRetry.postDelayed(() -> resolve(serviceInfo), RETRY_MS);
     }
 
     private void onServiceLost(NsdServiceInfo serviceInfo) {
@@ -111,20 +138,25 @@ public class AdbMdns {
 
     private void onServiceResolved(NsdServiceInfo serviceInfo) {
         if (!mRunning) return;
+        boolean own = false;
         try {
             for (NetworkInterface networkInterface : Collections.list(NetworkInterface.getNetworkInterfaces())) {
                 for (InetAddress inetAddress : Collections.list(networkInterface.getInetAddresses())) {
                     String inetHost = inetAddress.getHostAddress();
-                    if (Objects.equals(inetHost, serviceInfo.getHost().getHostAddress())
-                            && isPortAvailable(serviceInfo.getPort())) {
+                    if (!Objects.equals(inetHost, serviceInfo.getHost().getHostAddress())) continue;
+                    own = true;
+                    if (isPortAvailable(serviceInfo.getPort())) {
                         mServiceName = serviceInfo.getServiceName();
                         mAdbDaemonDiscoveredListener.onPortChanged(serviceInfo.getHost(), serviceInfo.getPort());
+                        return;
                     }
                 }
             }
         } catch (SocketException e) {
             e.printStackTrace();
         }
+        // This phone's, with nothing listening on its port any more. Another phone's is left alone.
+        if (own) resolveAgain(serviceInfo);
     }
 
     private boolean isPortAvailable(int port) {
@@ -183,6 +215,7 @@ public class AdbMdns {
 
         @Override
         public void onResolveFailed(NsdServiceInfo serviceInfo, int errorCode) {
+            mAdbMdns.resolveAgain(serviceInfo);
         }
 
         @Override

@@ -29,10 +29,15 @@ object ElevatedRoute {
     /**
      * Whether Wi-Fi pairs on the phone's own Wireless debugging screen. [wirelessRow] null means
      * the Settings app could not be read; on Android 11+ the screen is assumed. [told]: the person
-     * said this phone has the screen, which outweighs a reading that it hasn't.
+     * said this phone has the screen, which outweighs a reading that it hasn't, but not
+     * [selfPaired]: Filet only ever paired by itself where there was no screen to do it on.
+     *
+     * Bug identified here: "It has Wireless debugging" tapped once on a phone without it stayed for
+     * good. From then on the phone was sent down the way with codes, and a start from the PC no
+     * longer set up the Wi-Fi it was on.
      */
-    fun pairsOnScreen(sdk: Int, wirelessRow: Boolean?, told: Boolean = false): Boolean =
-        sdk >= WIRELESS_SDK && (told || wirelessRow != false)
+    fun pairsOnScreen(sdk: Int, wirelessRow: Boolean?, told: Boolean = false, selfPaired: Boolean = false): Boolean =
+        sdk >= WIRELESS_SDK && (wirelessRow != false || (told && !selfPaired))
 
     /**
      * The tab Set up opens on: the one last used, while this phone still has it; the first time,
@@ -82,7 +87,12 @@ object ElevatedRoute {
      * killed doesn't spin, except right after an unplug, which is a cause of its own (a replug and a
      * second unplug inside a minute must not be ignored).
      */
-    fun reviveNow(sinceLastMs: Long, afterUnplug: Boolean): Boolean = afterUnplug || sinceLastMs >= 60_000
+    fun reviveNow(sinceLastMs: Long, afterUnplug: Boolean): Boolean = afterUnplug || sinceLastMs >= REVIVE_MS
+
+    const val REVIVE_MS = 60_000L
+
+    /** From a Wi-Fi turning up to a start on it: Android reads the new connection in the meantime. */
+    const val WIFI_SETTLE_MS = 1_500L
 }
 
 /**

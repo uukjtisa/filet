@@ -197,7 +197,9 @@ public class AdbConnection implements Closeable {
         this.mMaxData = AdbProtocol.getMaxData(api);
         this.mKeyPair = Objects.requireNonNull(keyPair);
         try {
-            this.mSocket = new Socket(host, port);
+            // Filet: with a limit. An address that left with its Wi-Fi is tried over mobile data for minutes.
+            this.mSocket = new Socket();
+            this.mSocket.connect(new java.net.InetSocketAddress(host, port), 5_000);
         } catch (Throwable th) {
             //noinspection UnnecessaryInitCause
             throw (IOException) new IOException().initCause(th);
