@@ -51,8 +51,8 @@ class Elevated(private val app: Context, private val scope: CoroutineScope, priv
         /** [again]: Filet started it by itself, after Android killed the service or the phone restarted. */
         data class Starting(val route: Route, val step: String, val again: Boolean = false) : State
         data class On(val source: ElevatedStart.Source, val root: Boolean, val since: Long = 0) : State
-        /** Turned on, not running: stopped by a restart, or ended some other way. [waiting]: it starts again by itself on Wi-Fi. */
-        data class Stopped(val atRestart: Boolean, val waiting: Boolean = false) : State
+        /** Turned on, not running: stopped by a restart, or ended some other way. [waiting]: it starts again by itself on Wi-Fi. [why] its own start again didn't work. */
+        data class Stopped(val atRestart: Boolean, val waiting: Boolean = false, val why: WifiPlan.Why? = null) : State
     }
 
     private val _state = MutableStateFlow<State>(State.Off)
@@ -107,6 +107,10 @@ class Elevated(private val app: Context, private val scope: CoroutineScope, priv
     @Volatile
     private var failedAt = 0L
 
+    /** What the last start over Wi-Fi ended with, until the next one. */
+    @Volatile
+    private var stopWhy: WifiPlan.Why? = null
+
     private val wifiBack = WifiBack(app) { wifiArrived(it) }
 
     /** Off any Wi-Fi and waiting for one. After a start that failed on a Wi-Fi it waits for another, unsaid. */
@@ -160,6 +164,8 @@ class Elevated(private val app: Context, private val scope: CoroutineScope, priv
                 // Started from outside (Filet Desktop) while Filet thought it off: it is on now.
                 if (!turnedOn) noteOn(source)
                 if (source == ElevatedStart.Source.USB) setUpWifiStart(info.pid)
+                // Started over Wi-Fi before Wi-Fis were noted: the one it is on is one it knows.
+                if (source == ElevatedStart.Source.WIRELESS && !wireless.notedAny) wireless.noteWifi()
                 // Up from the PC or root while a Wi-Fi start was still trying: that one isn't needed.
                 if (source != ElevatedStart.Source.WIRELESS) wifiJob?.takeIf { it.isActive }?.cancel()
                 _wifi.value = Try.Idle
@@ -169,7 +175,7 @@ class Elevated(private val app: Context, private val scope: CoroutineScope, priv
                 stopWaiting()
                 State.On(source, info.root, info.since)
             }
-            turnedOn -> State.Stopped(atRestart = prefs.getString(KEY_BOOT)?.toIntOrNull() != BootMark.bootCount(app), waiting = onlyWifiMissing)
+            turnedOn -> State.Stopped(atRestart = prefs.getString(KEY_BOOT)?.toIntOrNull() != BootMark.bootCount(app), waiting = onlyWifiMissing, why = stopWhy)
             else -> State.Off
         }
         // Wanted and not there, in this boot: adbd took it down (a replug, a USB mode change).
@@ -225,7 +231,7 @@ class Elevated(private val app: Context, private val scope: CoroutineScope, priv
             Route.WIRELESS -> {
                 // A Cancel of Filet's own start again holds it off until the next Start.
                 held = true
-                stopWaiting()
+                stopWaiting(called = true)
                 wifiJob?.cancel()
                 wifiJob = null
                 _wifi.value = Try.Idle
@@ -332,10 +338,12 @@ class Elevated(private val app: Context, private val scope: CoroutineScope, priv
             .apply { setReferenceCounted(false); acquire(WifiPlan.START_LIMIT_MS) }
     }.getOrNull()
 
-    private fun stopWaiting() {
-        if (!waitingWifi) return
+    /** [called] off by hand, or just over because a start begins or the service is up. */
+    private fun stopWaiting(called: Boolean = false) {
+        stopWhy = null
+        if (!waitingWifi && !called) return
         waitingWifi = false
-        wifiBack.stop()
+        wifiBack.stop(called)
     }
 
     /**
@@ -384,7 +392,7 @@ class Elevated(private val app: Context, private val scope: CoroutineScope, priv
 
     /** Stop now. Nothing elevated runs until Start. */
     suspend fun stop() = withContext(Dispatchers.IO) {
-        stopWaiting()
+        stopWaiting(called = true)
         wifiJob?.cancel()
         wifiJob = null
         _wifi.value = Try.Idle
@@ -568,7 +576,9 @@ class Elevated(private val app: Context, private val scope: CoroutineScope, priv
         // Held, except from a Wi-Fi that could change the answer: it stopped by itself, so it comes
         // back by itself. Not after a start of its own that never worked, which is not on yet.
         waitingWifi = route == Route.WIRELESS && turnedOn && WifiPlan.Why.of(why)?.onWifi == true && byItself() == Route.WIRELESS
-        failedOn = WifiNow.network(app)
+        stopWhy = if (route == Route.WIRELESS) WifiPlan.Why.of(why) else null
+        // The one it was on as it ended, not the one there is by now, which may be the next to try.
+        failedOn = if (route == Route.WIRELESS) wireless.lastWifi else null
         failedAt = if (failedOn == null) 0L else android.os.SystemClock.elapsedRealtime()
         if (waitingWifi) wifiBack.watch()
         _problem.value = why

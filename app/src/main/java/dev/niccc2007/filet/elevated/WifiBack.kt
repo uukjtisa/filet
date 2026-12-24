@@ -80,10 +80,11 @@ object WifiNow {
 internal class WifiBack(private val app: Context, private val arrived: (Network) -> Unit) {
     private var callback: ConnectivityManager.NetworkCallback? = null
 
+    /** Registered anew each time: Android then names the Wi-Fi the phone is on already, so one that came meanwhile isn't missed. */
     @Synchronized
     fun watch() {
         if (WifiNow.network(app) == null) enqueue()
-        if (callback != null) return
+        unregister()
         val cm = app.getSystemService(ConnectivityManager::class.java) ?: return
         val c = object : ConnectivityManager.NetworkCallback() {
             override fun onAvailable(network: Network) = arrived(network)
@@ -91,9 +92,18 @@ internal class WifiBack(private val app: Context, private val arrived: (Network)
         if (runCatching { cm.registerNetworkCallback(request(), c) }.isSuccess) callback = c
     }
 
+    /**
+     * No longer waiting. The job is taken back only when it is [called] off: a start stops the waiting,
+     * and one the job itself began would end the very job that keeps the process alive for it. Left
+     * alone it runs once, finds nothing to do and is gone.
+     */
     @Synchronized
-    fun stop() {
-        runCatching { WorkManager.getInstance(app).cancelUniqueWork(WORK) }
+    fun stop(called: Boolean) {
+        if (called) runCatching { WorkManager.getInstance(app).cancelUniqueWork(WORK) }
+        unregister()
+    }
+
+    private fun unregister() {
         val c = callback ?: return
         callback = null
         runCatching { app.getSystemService(ConnectivityManager::class.java)?.unregisterNetworkCallback(c) }

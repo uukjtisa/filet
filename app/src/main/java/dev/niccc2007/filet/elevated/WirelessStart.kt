@@ -99,6 +99,7 @@ class WirelessStart(private val app: Context, private val owner: Elevated) {
                 }
             }
             graph()?.prefs?.putString(KEY_SELF, "1")
+            noteWifi()
             null
         } finally {
             owner.wirelessDebugging(false)
@@ -117,6 +118,20 @@ class WirelessStart(private val app: Context, private val owner: Elevated) {
     }
 
     val waitingForCode: Boolean get() = waiting?.isActive == true
+
+    /** The Wi-Fi the last start was on when it ended, null for none. */
+    @Volatile
+    var lastWifi: android.net.Network? = null
+        private set
+
+    /** Note the Wi-Fi the phone is on as one it starts on. */
+    fun noteWifi() {
+        val mark = WifiNow.network(app)?.let { WifiNow.mark(app, it) } ?: return
+        graph()?.prefs?.let { it.putString(KEY_SEEN, WifiNow.remember(it.getString(KEY_SEEN), mark)) }
+    }
+
+    /** Whether any Wi-Fi was ever noted: none on a phone set up before they were. */
+    val notedAny: Boolean get() = !graph()?.prefs?.getString(KEY_SEEN).isNullOrEmpty()
 
     /**
      * Null when the service was started, else why not, in words to show. [step] names what it is
@@ -145,6 +160,7 @@ class WirelessStart(private val app: Context, private val owner: Elevated) {
         try {
             while (true) {
                 val here = WifiNow.network(app)
+                lastWifi = here
                 if (here != null && here != net) {
                     // Another Wi-Fi than the one it began on: nothing learned there holds here.
                     net = here

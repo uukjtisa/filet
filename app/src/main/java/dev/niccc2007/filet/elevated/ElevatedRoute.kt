@@ -28,16 +28,16 @@ object ElevatedRoute {
 
     /**
      * Whether Wi-Fi pairs on the phone's own Wireless debugging screen. [wirelessRow] null means
-     * the Settings app could not be read; on Android 11+ the screen is assumed. [told]: the person
-     * said this phone has the screen, which outweighs a reading that it hasn't, but not
-     * [selfPaired]: Filet only ever paired by itself where there was no screen to do it on.
+     * the Settings app could not be read; on Android 11+ the screen is then assumed. [told]: the
+     * person said this phone has the screen, which outweighs a reading that it hasn't. Neither
+     * outweighs [selfPaired]: Filet only ever paired by itself where there was no screen to do it on.
      *
      * Bug identified here: "It has Wireless debugging" tapped once on a phone without it stayed for
      * good. From then on the phone was sent down the way with codes, and a start from the PC no
      * longer set up the Wi-Fi it was on.
      */
     fun pairsOnScreen(sdk: Int, wirelessRow: Boolean?, told: Boolean = false, selfPaired: Boolean = false): Boolean =
-        sdk >= WIRELESS_SDK && (wirelessRow != false || (told && !selfPaired))
+        sdk >= WIRELESS_SDK && (wirelessRow == true || (!selfPaired && (told || wirelessRow == null)))
 
     /**
      * The tab Set up opens on: the one last used, while this phone still has it; the first time,

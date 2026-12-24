@@ -29,6 +29,8 @@ class ElevatedRulesTest {
         assertFalse(ElevatedRoute.pairsOnScreen(sdk = 29, wirelessRow = null, told = true))
         // Told so by a mistaken tap, on a phone Filet had to pair by itself: it has none.
         assertFalse(ElevatedRoute.pairsOnScreen(sdk = 31, wirelessRow = false, told = true, selfPaired = true))
+        // And when the Settings app couldn't be read this time.
+        assertFalse(ElevatedRoute.pairsOnScreen(sdk = 31, wirelessRow = null, selfPaired = true))
         // A screen that was found stays found, however it was paired.
         assertTrue(ElevatedRoute.pairsOnScreen(sdk = 34, wirelessRow = true, selfPaired = true))
     }

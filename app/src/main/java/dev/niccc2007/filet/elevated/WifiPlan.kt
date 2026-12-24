@@ -69,20 +69,21 @@ object WifiPlan {
 
     /**
      * Why a start over Wi-Fi ended without the service: [words] for Set up and the Activity line,
-     * [short] for the folder's note and the notification, [way] back when no Wi-Fi will help.
+     * [short] for the folder's note and the notification, [way] back when no Wi-Fi will help, and [row]
+     * the same way in the Settings row's few words.
      */
-    enum class Why(val words: String, val short: String, val onWifi: Boolean, val way: String = ElevatedWords.PLUG_IN) {
+    enum class Why(val words: String, val short: String, val onWifi: Boolean, val way: String = ElevatedWords.PLUG_IN, val row: String = ElevatedWords.PLUG_ROW) {
         OLD_ANDROID("Wireless debugging needs Android 11 or later.", ElevatedWords.PLUG_IN, onWifi = false),
         NO_WIFI("Join a Wi-Fi network first. Android runs Wireless debugging only on Wi-Fi, not on mobile data or the phone's own hotspot.", "Not on Wi-Fi", onWifi = true),
         WIFI_LOST("The Wi-Fi went away while it was starting.", "The Wi-Fi went away", onWifi = true),
         /** Only for a start nobody pressed: switching it on here would put Android's question on the screen. */
-        NEW_WIFI("Android asks before Wireless debugging runs on a new Wi-Fi. Press Start once on this one.", "New Wi-Fi", onWifi = true, way = "Press Start once on this Wi-Fi"),
-        ALLOW_HERE("Android asks once for each new Wi-Fi before Wireless debugging runs on it. Tap Always allow, then press Start.", "Android asks to allow this Wi-Fi", onWifi = true, way = "Press Start and tap Always allow"),
+        NEW_WIFI("Android asks before Wireless debugging runs on a new Wi-Fi. Press Start once on this one.", "New Wi-Fi", onWifi = true, way = "Press Start once on this Wi-Fi", row = "press Start on this Wi-Fi"),
+        ALLOW_HERE("Android asks once for each new Wi-Fi before Wireless debugging runs on it. Tap Always allow, then press Start.", "Android asks to allow this Wi-Fi", onWifi = true, way = "Press Start and tap Always allow", row = "press Start and allow this Wi-Fi"),
         NOT_SET_UP("This Wi-Fi isn't set up yet: start it from Filet Desktop once while on it.", "Wi-Fi isn't set up on this network", onWifi = true),
-        TURN_ON("Turn on Wireless debugging in Developer options, then press Start.", "Wireless debugging is off", onWifi = false, way = "Turn it on in Developer options, then press Start"),
-        PAIR_AGAIN("The phone no longer knows Filet's pairing. Pair it once more in Set up.", "It needs pairing again", onWifi = false, way = "Pair it once more in Set up"),
+        TURN_ON("Turn on Wireless debugging in Developer options, then press Start.", "Wireless debugging is off", onWifi = false, way = "Turn it on in Developer options, then press Start", row = "turn on Wireless debugging"),
+        PAIR_AGAIN("The phone no longer knows Filet's pairing. Pair it once more in Set up.", "It needs pairing again", onWifi = false, way = "Pair it once more in Set up", row = "pair it again in Set up"),
         PAIR_AGAIN_PC("The phone no longer knows Filet's pairing. Start it from Filet Desktop once to pair again.", "It needs pairing again", onWifi = false),
-        NOTHING_HEARD("Wireless debugging didn't answer on this Wi-Fi.", "It couldn't start over Wi-Fi", onWifi = true),
+        NOTHING_HEARD("Wireless debugging didn't answer on this Wi-Fi.", "It couldn't start over Wi-Fi", onWifi = true, way = "Press Start to try again", row = "press Start to try again"),
         ;
 
         companion object {
@@ -109,8 +110,8 @@ object WifiPlan {
         }
         return when {
             f.looks >= LOOKS -> Next.End(gaveUp(f))
-            f.looks == LOOKS / 2 && f.heard == Heard.SILENT && f.ours && f.mayToggle && f.switches < 2 -> Next.SwitchAgain
-            else -> Next.Look(LOOK_MS)
+            f.looks == 1 && f.heard == Heard.SILENT && f.ours && f.mayToggle && f.switches < 2 -> Next.SwitchAgain
+            else -> Next.Look(if (f.looks == 0) FIRST_LOOK_MS else LOOK_MS)
         }
     }
 
@@ -127,6 +128,8 @@ object WifiPlan {
     /** A start nobody pressed is over by now: the search, the service answering, and the look after Wireless debugging goes off. */
     const val START_LIMIT_MS = 70_000L
 
+    /** It usually answers within three seconds; one that hasn't by now is switched off and on. */
+    const val FIRST_LOOK_MS = 5_000L
     const val LOOK_MS = 7_000L
     const val QUESTION_LOOK_MS = 25_000L
     const val LOOKS = 4

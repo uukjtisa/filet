@@ -9,6 +9,9 @@ object ElevatedWords {
     /** What to do when it stopped and Filet can't start it again by itself. */
     const val PLUG_IN = "Plug into your PC to start it again"
 
+    /** The same in the Settings row, after "Stopped". */
+    const val PLUG_ROW = "plug into your PC"
+
     /** When only a Wi-Fi is missing: nothing to do. */
     const val ON_WIFI = "It starts again by itself once you're on Wi-Fi"
 
@@ -31,7 +34,7 @@ object ElevatedWords {
         is Elevated.State.Stopped -> when {
             s.waiting -> "Stopped · starts again on Wi-Fi"
             s.atRestart -> "Stopped at restart"
-            else -> "Stopped · plug into your PC"
+            else -> "Stopped · " + (s.why?.row ?: PLUG_ROW)
         }
     }
 

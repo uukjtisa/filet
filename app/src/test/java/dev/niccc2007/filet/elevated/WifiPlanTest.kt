@@ -16,18 +16,19 @@ class WifiPlanTest {
     private val again = Facts(asked = false)
     private val pressed = Facts(asked = true)
     private val look = Next.Look(WifiPlan.LOOK_MS)
+    private val firstLook = Next.Look(WifiPlan.FIRST_LOOK_MS)
     private fun end(why: Why) = Next.End(why)
 
     @Test
     fun `each case on the way does what its row says`() {
         val rows = listOf(
             Triple("off: it goes on", again, Next.SwitchOn),
-            Triple("on: it is looked for", again.copy(on = true, switches = 1), look),
-            Triple("adbd slow after the unplug: looked for again", again.copy(on = true, switches = 1, heard = Heard.SILENT, looks = 1), look),
-            Triple("still silent half way: off and on", again.copy(on = true, switches = 1, heard = Heard.SILENT, looks = 2), Next.SwitchAgain),
+            Triple("on: it is looked for", again.copy(on = true, switches = 1), firstLook),
+            Triple("adbd down with the unplug: off and on, five seconds in", again.copy(on = true, switches = 1, heard = Heard.SILENT, looks = 1), Next.SwitchAgain),
+            Triple("then looked for again", again.copy(on = true, switches = 2, heard = Heard.SILENT, looks = 1), look),
             Triple("switched twice already: only looks", again.copy(on = true, switches = 2, heard = Heard.SILENT, looks = 2), look),
-            Triple("not Filet's to switch off: only looks", again.copy(on = true, ours = false, heard = Heard.SILENT, looks = 2), look),
-            Triple("announced but restarting: looked for again, not switched", again.copy(on = true, switches = 1, heard = Heard.NO_ANSWER, looks = 2), look),
+            Triple("not Filet's to switch off: only looks", again.copy(on = true, ours = false, heard = Heard.SILENT, looks = 1), look),
+            Triple("announced but restarting: looked for again, not switched", again.copy(on = true, switches = 1, heard = Heard.NO_ANSWER, looks = 1), look),
             Triple("silent to the end", again.copy(on = true, switches = 2, heard = Heard.SILENT, looks = WifiPlan.LOOKS), end(Why.NOTHING_HEARD)),
             Triple("out of time", again.copy(on = true, switches = 1, heard = Heard.NO_ANSWER, looks = 1, spentMs = WifiPlan.LIMIT_MS), end(Why.NOTHING_HEARD)),
 
@@ -44,7 +45,7 @@ class WifiPlanTest {
             Triple("never paired, no screen, pressed", pressed.copy(paired = false, screens = false), end(Why.NOT_SET_UP)),
 
             Triple("a Wi-Fi never used, by itself: Android would ask on the screen", again.copy(knownWifi = false), end(Why.NEW_WIFI)),
-            Triple("the same with it already on: nothing to ask", again.copy(knownWifi = false, on = true, ours = false), look),
+            Triple("the same with it already on: nothing to ask", again.copy(knownWifi = false, on = true, ours = false), firstLook),
             Triple("nothing noted yet: it may try", again.copy(knownWifi = null), Next.SwitchOn),
             Triple("no screen, no question: a new Wi-Fi may be tried", again.copy(knownWifi = false, screens = false), Next.SwitchOn),
             Triple("a new Wi-Fi, pressed: long enough to tap Always allow", pressed.copy(knownWifi = false, on = true, switches = 1), Next.Look(WifiPlan.QUESTION_LOOK_MS)),
@@ -117,6 +118,13 @@ class WifiPlanTest {
         assertEquals("Plug into your PC to start it again.", ElevatedWords.note(Why.OLD_ANDROID.words, waiting = false))
         assertEquals("Stopped · starts again on Wi-Fi", ElevatedWords.state(Elevated.State.Stopped(atRestart = false, waiting = true)))
         assertEquals("Stopped · plug into your PC", ElevatedWords.state(Elevated.State.Stopped(atRestart = false)))
+        // The row and the notification give the same way back, whatever stopped it.
+        for (why in Why.entries) {
+            val row = ElevatedWords.state(Elevated.State.Stopped(atRestart = false, why = why))!!
+            val note = ElevatedWords.note(why.words, waiting = false)
+            assertEquals("$why: $row / $note", "PC" in row, "PC" in note)
+            if (why != Why.TURN_ON) assertEquals("$why: $row / $note", "Start" in row, "Start" in note)
+        }
     }
 
     @Test
