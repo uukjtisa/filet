@@ -146,7 +146,8 @@ class Elevated(private val app: Context, private val scope: CoroutineScope, priv
             while (true) {
                 delay(30_000)
                 // still alive in there?
-                if (turnedOn && _state.value is State.On) runCatching { refresh() }
+                val s = _state.value
+                if (ElevatedRoute.keepsLooking(turnedOn, held, on = s is State.On, stoppedNow = s is State.Stopped && !s.atRestart)) runCatching { refresh() }
             }
         }
         scope.launch(Dispatchers.IO) { refresh() }
