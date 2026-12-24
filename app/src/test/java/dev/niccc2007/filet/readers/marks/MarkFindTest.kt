@@ -19,6 +19,16 @@ class MarkFindTest {
 
     private fun found(text: String, m: Mark) = MarkFind.find(MarkFind.Letters(text), m)?.let { text.substring(it.first, it.last + 1) }
 
+    @Test fun `every case of the table the pages are held to`() {
+        val rows = org.json.JSONArray(javaClass.getResourceAsStream("/marks/table.json")!!.readBytes().toString(Charsets.UTF_8))
+        for (i in 0 until rows.length()) rows.getJSONObject(i).let { r ->
+            val text = r.getString("text")
+            val q = MarkFind.find(MarkFind.Letters(text), Mark("1", r.getString("words"), r.getString("before"), r.getString("after")))
+            if (r.has("from")) assertEquals(r.getString("why"), r.getInt("from"), q?.first)
+            else assertEquals(r.getString("why"), if (r.isNull("found")) null else r.getString("found"), q?.let { text.substring(it.first, it.last + 1) })
+        }
+    }
+
     @Test fun `the same words are found where lines break differently`() {
         val m = mark("The beds along the north wall get the morning light.", "north wall get")
         assertEquals("north\nwall  get", found("The beds along the\tnorth\nwall  get the morn-\ning light.", m))

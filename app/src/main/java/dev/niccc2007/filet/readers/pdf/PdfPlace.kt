@@ -55,6 +55,13 @@ internal class PdfPlace(private val view: PdfPaging.View, private val width: Flo
         )
     }
 
+    /** The box round what is in sight of [boxes], in shares of the screen, or null when none of it is. */
+    fun round(boxes: List<DocReport.Spots.Box>): FloatArray? {
+        val p = picked(DocReport.Spots(false, boxes, null, null, swapped = false, back = false), moving = false)
+        val any = boxes.any { b -> screen(b.page, b.left, b.top)?.let { (x, y) -> x < width && y < height } == true && screen(b.page, b.right, b.bottom)?.let { (x, y) -> x > 0 && y > 0 } == true }
+        return if (any) floatArrayOf(p.left, p.top, p.right, p.bottom) else null
+    }
+
     /** Whether a spot is on the screen, with some room round it. */
     fun sees(b: DocReport.Spots.Box): Boolean {
         val (l, t) = screen(b.page, b.left, b.top) ?: return false

@@ -22,7 +22,15 @@ sealed interface DocReport {
     data class Place(
         val item: Int, val within: Float, val part: Int, val column: Int, val whole: Float,
         val label: String, val mark: String, val top: Boolean, val end: Boolean,
+        /** The number this page has in the printed book, where pages are called by that. */
+        val sheet: String = "",
     ) : DocReport
+
+    /** A tap on the highlight [id], and the box round what is in sight of it. In shares of the page. */
+    data class Marked(val id: String, val left: Float, val top: Float, val right: Float, val bottom: Float) : DocReport
+
+    /** How many pages each chapter of a book has on sheets of one size, in the engine's own words, to be handed back when it is opened again. */
+    data class Sheets(val counts: String) : DocReport
 
     /** Headings, sheets or slides, in order. [more] when they follow on from the ones before. */
     data class Contents(val entries: List<Entry>, val more: Boolean) : DocReport
@@ -33,8 +41,8 @@ sealed interface DocReport {
      */
     data class Entry(val title: String, val depth: Int, val mark: String, val at: Float)
 
-    /** What a book says of itself. [fixed]: its pages are pictures, zoomed and not resized. [backwards]: read from right to left. [single]: never two pages side by side. [language]: its code, or empty. */
-    data class Book(val title: String, val by: String, val fixed: Boolean, val backwards: Boolean, val single: Boolean = false, val language: String = "") : DocReport
+    /** What a book says of itself. [fixed]: its pages are pictures, zoomed and not resized. [backwards]: read from right to left. [single]: never two pages side by side. [language]: its code, or empty. [printed]: it tells the page numbers of its printed edition. */
+    data class Book(val title: String, val by: String, val fixed: Boolean, val backwards: Boolean, val single: Boolean = false, val language: String = "", val printed: Boolean = false) : DocReport
 
     /** The turn asked for as [id] is on the screen. */
     data class Turned(val id: Int) : DocReport
@@ -87,6 +95,9 @@ sealed interface DocReport {
         /** The foot of a line [height] high. */
         data class Spot(val page: Int, val x: Float, val y: Float, val height: Float)
     }
+
+    /** Where the pictures on page [page] of a PDF are, so that another paper leaves them alone. None on a page that is one picture. */
+    data class Pictures(val page: Int, val boxes: List<Spots.Box>) : DocReport
 
     /** Page [page] gives no words: it is a picture of some, or, when not [read], they can't be had. [scan]: there is a picture on it. */
     data class Wordless(val page: Int, val read: Boolean = true, val scan: Boolean = false) : DocReport

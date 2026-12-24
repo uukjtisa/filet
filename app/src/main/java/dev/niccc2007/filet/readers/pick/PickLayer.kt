@@ -50,6 +50,8 @@ import androidx.compose.ui.unit.sp
 import dev.niccc2007.filet.browser.BrowserViewModel
 import dev.niccc2007.filet.browser.FiletIcons
 import dev.niccc2007.filet.readers.engine.DocOrder
+import dev.niccc2007.filet.readers.marks.MarkLayer
+import dev.niccc2007.filet.readers.marks.MarkPad
 import dev.niccc2007.filet.readers.engine.DocReport
 import dev.niccc2007.filet.readers.page.ReaderMail
 import dev.niccc2007.filet.readers.page.ReaderState
@@ -63,7 +65,8 @@ internal enum class PickBar { BESIDE, FOOT }
 internal val PICK_BAR = PickBar.BESIDE
 
 /**
- * What a selection wears in every reader: two handles, and a bar with Copy, Select all and Share.
+ * What a selection wears in every reader: two handles, and a bar with Highlight where the document
+ * takes one, Copy, Select all and Share.
  *
  * Laid over the engine's page, which marks what is selected and says where it is; nothing here knows
  * what kind of document it is. It takes no touch but those on the handles and the bar.
@@ -71,13 +74,32 @@ internal val PICK_BAR = PickBar.BESIDE
  * @param onward an end held at a side of the page brings the next one.
  */
 @Composable
-fun PickLayer(vm: BrowserViewModel, state: ReaderState, modifier: Modifier = Modifier, onward: Boolean = false, all: String = "Select all") {
-    PickLayer(vm, state.picked ?: return, state::ask, state::text, modifier, onward, all)
+fun PickLayer(vm: BrowserViewModel, state: ReaderState, modifier: Modifier = Modifier, onward: Boolean = false, all: String = "Select all", marks: MarkPad? = null) {
+    val p = state.picked
+    if (p != null) {
+        PickLayer(vm, p, state::ask, state::text, modifier, onward, all, onMark = marks?.takeIf { it.ready }?.let { pad ->
+            {
+                val box = floatArrayOf(p.left, p.top, p.right, p.bottom)
+                state.marking { m ->
+                    state.ask(DocOrder.Unpick)
+                    if (m == null) vm.toast("Nothing to highlight") else pad.open = pad.add(m) to box
+                }
+            }
+        })
+    } else if (marks != null) {
+        val hit = state.marked
+        LaunchedEffect(hit) { if (hit != null) marks.open = hit.id to floatArrayOf(hit.left, hit.top, hit.right, hit.bottom) }
+        // Gone once the page moves under it. What it stood at when it came is where it still belongs.
+        val spot = state.place?.let { it.item to it.whole }
+        val came = remember(marks.open?.first) { spot }
+        LaunchedEffect(spot) { if (marks.open != null && spot != came) marks.open = null }
+        MarkLayer(vm, marks, modifier)
+    }
 }
 
 /** The same over pages the app draws itself: where [p] is, who takes the orders, and who has the text. [all]: what the middle button takes, where that is less than everything. */
 @Composable
-fun PickLayer(vm: BrowserViewModel, p: DocReport.Picked, ask: (DocOrder) -> Unit, text: ((String) -> Unit) -> Unit, modifier: Modifier = Modifier, onward: Boolean = false, all: String = "Select all") {
+fun PickLayer(vm: BrowserViewModel, p: DocReport.Picked, ask: (DocOrder) -> Unit, text: ((String) -> Unit) -> Unit, modifier: Modifier = Modifier, onward: Boolean = false, all: String = "Select all", onMark: (() -> Unit)? = null) {
     val context = LocalContext.current
     val touch = LocalHapticFeedback.current
     LaunchedEffect(Unit) { touch.performHapticFeedback(HapticFeedbackType.LongPress) }
@@ -92,8 +114,9 @@ fun PickLayer(vm: BrowserViewModel, p: DocReport.Picked, ask: (DocOrder) -> Unit
             Handle(end, p, room, cells, onward, ask, busy = held == !end, onHeld = { held = if (it) end else null })
         }
         if (held == null && !p.moving) {
-            Bar(p, room, PickText.label(p), all) { act ->
+            Bar(p, room, PickText.label(p), all, marks = onMark != null && !cells) { act ->
                 when (act) {
+                    Act.MARK -> onMark?.invoke()
                     Act.ALL -> ask(DocOrder.PickAll)
                     Act.COPY -> text { t ->
                         if (t.isEmpty()) vm.toast("Nothing to copy") else vm.copyText(t, PickText.copied(t.length, ReaderMail.MOST_PICKED))
@@ -112,7 +135,7 @@ fun PickLayer(vm: BrowserViewModel, p: DocReport.Picked, ask: (DocOrder) -> Unit
 }
 
 private enum class Act(val label: String, val icon: ImageVector) {
-    COPY("Copy", FiletIcons.Copy), ALL("Select all", FiletIcons.SelectAll), SHARE("Share", FiletIcons.Share)
+    MARK("Highlight", FiletIcons.Marker), COPY("Copy", FiletIcons.Copy), ALL("Select all", FiletIcons.SelectAll), SHARE("Share", FiletIcons.Share)
 }
 
 /** One end. It stays for as long as a finger is on it, wherever its end has gone. */
@@ -197,7 +220,7 @@ private fun Handle(end: Boolean, p: DocReport.Picked, room: IntSize, cells: Bool
 }
 
 @Composable
-private fun Bar(p: DocReport.Picked, room: IntSize, label: String, all: String, onAct: (Act) -> Unit) {
+private fun Bar(p: DocReport.Picked, room: IntSize, label: String, all: String, marks: Boolean, onAct: (Act) -> Unit) {
     val colors = Filet.colors
     val density = LocalDensity.current
     val shape = RoundedCornerShape(14.dp)
@@ -217,11 +240,13 @@ private fun Bar(p: DocReport.Picked, room: IntSize, label: String, all: String, 
         verticalAlignment = Alignment.CenterVertically,
     ) {
         if (label.isNotEmpty()) Text(label, fontSize = 11.5.sp, color = colors.accent, maxLines = 1, modifier = Modifier.padding(start = 14.dp))
-        Act.entries.forEachIndexed { i, act ->
+        // Four with their words are wider than a phone, so with Highlight the last one is its icon alone.
+        Act.entries.filter { marks || it != Act.MARK }.forEachIndexed { i, act ->
+            val bare = marks && act == Act.SHARE
             if (i > 0) Box(Modifier.width(1.dp).height(40.dp).background(colors.seam))
-            Row(Modifier.clickable { onAct(act) }.height(40.dp).padding(horizontal = 13.dp), verticalAlignment = Alignment.CenterVertically) {
-                Icon(act.icon, null, Modifier.size(16.dp), tint = colors.accent)
-                Text(if (act == Act.ALL) all else act.label, fontSize = 12.5.sp, color = MaterialTheme.colorScheme.onSurface, maxLines = 1, modifier = Modifier.padding(start = 7.dp))
+            Row(Modifier.clickable { onAct(act) }.height(40.dp).padding(horizontal = if (marks) 10.dp else 13.dp), verticalAlignment = Alignment.CenterVertically) {
+                Icon(act.icon, if (bare) act.label else null, Modifier.size(16.dp), tint = colors.accent)
+                if (!bare) Text(if (act == Act.ALL) all else act.label, fontSize = 12.5.sp, color = MaterialTheme.colorScheme.onSurface, maxLines = 1, modifier = Modifier.padding(start = 7.dp))
             }
         }
     }

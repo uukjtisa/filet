@@ -1937,6 +1937,7 @@ class Prefs(context: Context) : dev.niccc2007.filet.playback.GeneralSound {
         dev.niccc2007.filet.handlers.SaveEditor.TEXT -> K_SAVE_WAY_TEXT
         dev.niccc2007.filet.handlers.SaveEditor.HEX -> K_SAVE_WAY_HEX
         dev.niccc2007.filet.handlers.SaveEditor.PICTURE -> K_SAVE_WAY_PICTURE
+        dev.niccc2007.filet.handlers.SaveEditor.MARKS -> K_SAVE_WAY_MARKS
     }
 
     // ── reading: how every document is read. See `ReadingSettings`. ──
@@ -1989,6 +1990,18 @@ class Prefs(context: Context) : dev.niccc2007.filet.playback.GeneralSound {
     fun setComicTurning(v: dev.niccc2007.filet.readers.book.Turning) {
         _comicTurning.value = v.paged
         sp.edit().putString(K_READ_COMICS, v.paged.name).apply()
+    }
+
+    /** What the pages of Word files, PDFs and slides are on. White is the file as it is. */
+    private val _pagePaper = stored {
+        val kept = sp.getString(K_READ_PAPER, null)
+        dev.niccc2007.filet.readers.book.BookLook.Paper.entries.firstOrNull { it.name == kept } ?: dev.niccc2007.filet.readers.book.BookLook.Paper.WHITE
+    }
+    val pagePaper: StateFlow<dev.niccc2007.filet.readers.book.BookLook.Paper> = _pagePaper.asStateFlow()
+
+    fun setPagePaper(v: dev.niccc2007.filet.readers.book.BookLook.Paper) {
+        _pagePaper.value = v
+        sp.edit().putString(K_READ_PAPER, v.name).apply()
     }
 
     /** Which view a Word document opens in. */
@@ -2616,12 +2629,14 @@ class Prefs(context: Context) : dev.niccc2007.filet.playback.GeneralSound {
         const val K_SAVE_WAY_TEXT = "editor.saveWay.text"
         const val K_SAVE_WAY_HEX = "editor.saveWay.hex"
         const val K_SAVE_WAY_PICTURE = "editor.saveWay.picture"
+        const val K_SAVE_WAY_MARKS = "editor.saveWay.marks"
         const val K_READ_SIZE = "read.size"
         const val K_READ_COLUMN = "read.column"
         const val K_READ_TABLES = "read.tables"
         const val K_READ_WEB_PICTURES = "read.webPictures"
         const val K_READ_BOOK = "read.book"
         const val K_READ_COMICS = "read.comics"
+        const val K_READ_PAPER = "read.paper"
         const val K_READ_WORD = "read.word"
         const val K_READ_SHEETS = "read.sheets"
         const val K_READ_WRONG_WAY = "read.wrongWay"

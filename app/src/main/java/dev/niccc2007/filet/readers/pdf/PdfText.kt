@@ -64,11 +64,11 @@ internal class PdfText(private val context: Context, val state: ReaderState, pri
         val o = if (order is DocOrder.Find) order.copy(from = here()) else order
         if (over) return none(o)
         if (!started) {
-            if (o !is DocOrder.Hold && (o !is DocOrder.Find || o.words.isEmpty())) return
+            if (o !is DocOrder.Hold && o !is DocOrder.Pictures && (o !is DocOrder.Find || o.words.isEmpty())) return
             start()
         }
         if (over) return none(o)
-        if (state.shown) { state.page?.ask(o); open = o } else waiting += o
+        if (state.shown) { state.page?.ask(o); if (o !is DocOrder.Pictures) open = o } else waiting += o
         asked++
     }
 
@@ -79,7 +79,7 @@ internal class PdfText(private val context: Context, val state: ReaderState, pri
 
     private fun start() {
         started = true
-        starting = true
+        starting = waiting.none { it is DocOrder.Pictures }
         runCatching { WebEngine.open(context, state.source(), DocStart.Pdf(password), watch = false, state::take) { giveUp("its process ended") } }
             .onSuccess { state.page = it }
             .onFailure { FiletLog.w("reader", "the words of a pdf could not be asked for", it); giveUp("no page could be made") }

@@ -130,6 +130,8 @@ fun DocReader(
     key: Any? = null,
     place: DocPlace? = null,
     page: DocPageState? = null,
+    /** A tap on a highlight, by its id and where it was tapped. */
+    onMark: ((String) -> Unit)? = null,
 ) {
     val colors = Filet.colors
     if (doc.empty && doc.note == null) {
@@ -239,7 +241,11 @@ fun DocReader(
         }
     }
     val say: (String) -> Unit = { msg -> place?.say?.invoke(msg) }
-    val onLink: (String) -> Unit = { href ->
+    val onLink: (String) -> Unit = link@{ href ->
+        if (href.startsWith(dev.niccc2007.filet.readers.marks.DocMarks.LINK)) {
+            onMark?.invoke(href.removePrefix(dev.niccc2007.filet.readers.marks.DocMarks.LINK))
+            return@link
+        }
         when (val ref = DocRefs.link(href, place?.file)) {
             is Ref.Anchor -> DocOutline.find(doc.anchors, ref.fragment)?.let(jump)
                 ?: say("Nothing in this document is called #${ref.fragment}.")

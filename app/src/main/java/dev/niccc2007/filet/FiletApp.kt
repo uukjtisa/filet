@@ -168,6 +168,7 @@ class FiletGraph(context: Context) {
             ledger.forgetPrivate()
             dev.niccc2007.filet.stream.StreamServer.forgetPrivateIfRunning()
             rangedArchives.forgetPrivate()
+            marks.forgetPrivate()
         },
         notice = { held ->
             dev.niccc2007.filet.locker.LockerNotice.sync(
@@ -454,7 +455,12 @@ class FiletGraph(context: Context) {
     /** What Filet has put on the home screen, so it is manageable from inside the app. */
     val shortcuts = dev.niccc2007.filet.shortcuts.ShortcutStore(app, prefs).also { s ->
         // A rename or move by Filet carries every shortcut on it at once.
-        vfs.onRelocated { from, to, isDir -> s.relocated(from, to, isDir) }
+        vfs.onRelocated { from, to, isDir -> if (!dev.niccc2007.filet.docs.SafeReplace.isStep(from.name, to.name)) s.relocated(from, to, isDir) }
+    }
+    /** Highlights and bookmarks in documents and books, and a Locker file's reading place, which is kept with them. */
+    val marks = dev.niccc2007.filet.readers.marks.MarkStore(app, vfs, lockers, scope).also { m ->
+        vfs.onRelocated { from, to, _ -> if (!dev.niccc2007.filet.docs.SafeReplace.isStep(from.name, to.name)) m.follow(from, to) }
+        dev.niccc2007.filet.docs.ReadingSpots.of(app).inLocker = m.spots
     }
     /** Filet Portal: sending over the internet. Lazy, as nothing of it runs until a send. */
     val portal: dev.niccc2007.filet.portal.Portal by lazy {

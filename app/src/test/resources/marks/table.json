@@ -1,0 +1,10 @@
+[
+ {"why":"plainly","text":"The beds along the north wall get the light.","words":"north wall","before":"Thebedsalongthe","after":"getthelight.","found":"north wall"},
+ {"why":"broken by a line and a hyphen","text":"The beds along the nor-\nth wall get the light.","words":"north wall get","before":"alongthe","after":"thelight.","found":"nor-\nth wall get"},
+ {"why":"a ligature for two letters","text":"the \ufb01rst of\ufb01ce \ufb02oor","words":"first office floor","before":"the","after":"","found":"\ufb01rst of\ufb01ce \ufb02oor"},
+ {"why":"the second of two alike","text":"a cell of two, a cell of three","words":"cell of","before":"acelloftwo,a","after":"three","from":17},
+ {"why":"a no-break space and a soft hyphen","text":"twenty\u00a0five straw\u00adberries","words":"five strawberries","before":"twenty","after":"","found":"five straw\u00adberries"},
+ {"why":"gone","text":"nothing like it here","words":"north wall","before":"x","after":"y","found":null},
+ {"why":"a short word somewhere else","text":"two kinds of lettuce","words":"two","before":"edgeby","after":"millimetres","found":null},
+ {"why":"Arabic","text":"كان في الحديقة شجرة كبيرة","words":"الحديقة شجرة","before":"كانفي","after":"كبيرة","found":"الحديقة شجرة"}
+]

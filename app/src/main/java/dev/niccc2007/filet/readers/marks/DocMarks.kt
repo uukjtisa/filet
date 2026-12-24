@@ -1,0 +1,166 @@
+package dev.niccc2007.filet.readers.marks
+
+import androidx.compose.foundation.layout.Box
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.graphics.toArgb
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.positionInRoot
+import androidx.compose.ui.platform.ClipEntry
+import androidx.compose.ui.platform.Clipboard
+import androidx.compose.ui.platform.ClipboardManager
+import androidx.compose.ui.platform.LocalClipboard
+import androidx.compose.ui.platform.LocalClipboardManager
+import androidx.compose.ui.platform.LocalTextToolbar
+import androidx.compose.ui.platform.TextToolbar
+import androidx.compose.ui.platform.TextToolbarStatus
+import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.unit.IntSize
+import dev.niccc2007.filet.browser.BrowserViewModel
+import dev.niccc2007.filet.docs.Block
+import dev.niccc2007.filet.docs.Doc
+import dev.niccc2007.filet.docs.Span
+import dev.niccc2007.filet.readers.engine.DocMarking
+import dev.niccc2007.filet.readers.engine.DocReport
+
+/**
+ * Highlights in a document drawn as plain text: Word's Reading view. The same highlights as on its pages,
+ * found by the same words, so one made in either is in both.
+ */
+internal class DocMarks(private val doc: Doc) {
+    /** [row] and [cell]: of a table, or -1. */
+    private class Piece(val block: Int, val at: Int, val length: Int, val row: Int = -1, val cell: Int = -1)
+
+    private val pieces = ArrayList<Piece>()
+    private val text = buildString {
+        doc.blocks.forEachIndexed { i, b ->
+            if (b is Block.Table) {
+                b.rows.forEachIndexed { r, cells -> cells.forEachIndexed { c, t -> pieces += Piece(i, length, t.length, r, c); append(t).append('\n') } }
+                return@forEachIndexed
+            }
+            val t = textOf(b) ?: return@forEachIndexed
+            pieces += Piece(i, length, t.length)
+            append(t).append('\n')
+        }
+    }
+    private val letters = MarkFind.Letters(text)
+
+    /** [doc] with [marks] on it, and none of the file's own that were taken off: those are drawn again from [marks]. */
+    fun with(marks: List<Mark>, dark: Boolean): Doc {
+        val out = doc.blocks.toMutableList()
+        // One of the five is ours to draw; a grey one, say, is only a look the author gave it.
+        val own: (List<Span>) -> List<Span> = { it.filterNot { s -> s.style == dev.niccc2007.filet.docs.Mark.HIGHLIGHT && dev.niccc2007.filet.docs.OfficeMarks.hueOf((s.argb and 0xFFFFFF).toInt()) != null } }
+        for ((i, b) in doc.blocks.withIndex()) out[i] = if (b is Block.Table) b.copy(rich = b.rich.map { row -> row.map { it.copy(spans = own(it.spans)) } }) else spanned(b, own)
+        for (m in marks) {
+            val r = MarkFind.find(letters, m) ?: continue
+            for (p in pieces) {
+                val a = maxOf(r.first, p.at) - p.at
+                val b = minOf(r.last + 1, p.at + p.length) - p.at
+                if (b <= a) continue
+                val ink = MarkInk.of(m.hue, m.under, dark).toArgb().toLong() and 0xFFFFFFFFL
+                val more: (List<Span>) -> List<Span> = { was ->
+                    was + (if (m.under) Span(a, b, dev.niccc2007.filet.docs.Mark.UNDERLINE) else Span(a, b, dev.niccc2007.filet.docs.Mark.HIGHLIGHT, argb = ink)) + Span(a, b, dev.niccc2007.filet.docs.Mark.LINK, href = LINK + m.id)
+                }
+                val now = out[p.block]
+                out[p.block] = if (now is Block.Table) now.copy(rich = now.rows.mapIndexed { r, cells ->
+                    cells.indices.map { c -> (now.rich.getOrNull(r)?.getOrNull(c) ?: dev.niccc2007.filet.docs.Rich()).let { if (r == p.row && c == p.cell) it.copy(spans = more(it.spans)) else it } }
+                }) else spanned(now, more)
+            }
+        }
+        return doc.copy(blocks = out)
+    }
+
+    /** What was selected, as a highlight keeps it: found in the text again, nearest to block [near]. */
+    fun marking(selected: String, near: Int, marks: List<Mark>): DocMarking? {
+        val here = pieces.firstOrNull { it.block >= near }?.at ?: 0
+        val share = here.toFloat() / text.length.coerceAtLeast(1)
+        val r = MarkFind.find(letters, Mark("", selected.take(Mark.MOST_WORDS), share = share)) ?: return null
+        val (before, after) = MarkFind.contextOf(letters, r)
+        val over = marks.filter { m -> MarkFind.find(letters, m)?.let { it.first <= r.last && it.last >= r.first } == true }.map { it.id }
+        return DocMarking(text.substring(r.first, r.last + 1), before, after, 0, r.first.toFloat() / text.length.coerceAtLeast(1), "", "", over)
+    }
+
+    /** The block a highlight begins in, or null when its words aren't in this text. */
+    fun blockOf(m: Mark): Int? = MarkFind.find(letters, m)?.let { r -> pieces.lastOrNull { it.at <= r.first }?.block }
+
+    private fun textOf(b: Block): String? = when (b) {
+        is Block.Para -> b.text
+        is Block.Item -> b.text
+        else -> null
+    }
+
+    private fun spanned(b: Block, with: (List<Span>) -> List<Span>): Block = when (b) {
+        is Block.Para -> b.copy(spans = with(b.spans))
+        is Block.Item -> b.copy(spans = with(b.spans))
+        else -> b
+    }
+
+    companion object {
+        /** What the link under a highlight leads to: the bar over it. */
+        const val LINK = "filet-mark:"
+    }
+}
+
+/**
+ * Round a text that is selected Android's way: its own menu gives way to the bar every reader has, with
+ * Highlight on it. The menu knows only how to copy, so what is selected is learnt by copying it to a
+ * clipboard that is ours alone.
+ */
+@Composable
+internal fun MarkedText(vm: BrowserViewModel, pad: MarkPad, onMark: (String) -> DocMarking?, modifier: Modifier = Modifier, content: @Composable () -> Unit) {
+    class Asked(val at: Rect, val copy: () -> Unit, val all: (() -> Unit)?)
+    var asked by remember { mutableStateOf<Asked?>(null) }
+    var size by remember { mutableStateOf(IntSize.Zero) }
+    var left by remember { mutableStateOf(androidx.compose.ui.geometry.Offset.Zero) }
+    // Who waits for the words. Android's own copying hands them over at once in one way and later in the other.
+    val waiting = remember { arrayOfNulls<(String) -> Unit>(1) }
+    fun came(words: String) { waiting[0]?.let { waiting[0] = null; it(words) } }
+    @Suppress("DEPRECATION") val real = LocalClipboardManager.current
+    @Suppress("DEPRECATION") val board = remember(real) {
+        object : ClipboardManager by real {
+            override fun setText(annotatedString: AnnotatedString) = came(annotatedString.text)
+        }
+    }
+    val later = LocalClipboard.current
+    val clip = remember(later) {
+        object : Clipboard by later {
+            override suspend fun setClipEntry(clipEntry: ClipEntry?) = came(clipEntry?.clipData?.takeIf { it.itemCount > 0 }?.getItemAt(0)?.text?.toString().orEmpty())
+        }
+    }
+    val bar = remember {
+        object : TextToolbar {
+            override val status get() = if (asked == null) TextToolbarStatus.Hidden else TextToolbarStatus.Shown
+            override fun hide() { asked = null }
+            override fun showMenu(rect: Rect, onCopyRequested: (() -> Unit)?, onPasteRequested: (() -> Unit)?, onCutRequested: (() -> Unit)?, onSelectAllRequested: (() -> Unit)?) {
+                asked = onCopyRequested?.let { Asked(rect, it, onSelectAllRequested) }
+            }
+        }
+    }
+    Box(modifier.onSizeChanged { size = it }.onGloballyPositioned { left = it.positionInRoot() }) {
+        @Suppress("DEPRECATION")
+        CompositionLocalProvider(LocalTextToolbar provides bar, LocalClipboardManager provides board, LocalClipboard provides clip, content = content)
+        val now = asked
+        if (now != null && size.width > 0) {
+            fun share(v: Float, of: Int) = (v / of).coerceIn(0f, 1f)
+            val box = floatArrayOf(share(now.at.left - left.x, size.width), share(now.at.top - left.y, size.height), share(now.at.right - left.x, size.width), share(now.at.bottom - left.y, size.height))
+            fun words(then: (String) -> Unit) { waiting[0] = then; now.copy(); asked = null }
+            dev.niccc2007.filet.readers.pick.PickLayer(
+                vm, DocReport.Picked(DocReport.Picked.Kind.TEXT, null, null, box[0], box[1], box[2], box[3], swapped = false, back = false, moving = false, DocReport.Picked.Cells(0, 0, 0, 0)),
+                ask = { if (it is dev.niccc2007.filet.readers.engine.DocOrder.PickAll) now.all?.invoke() }, text = ::words,
+                onMark = if (!pad.ready) null else ({
+                    words { w ->
+                        val m = onMark(w)
+                        if (m == null) vm.toast("Nothing to highlight") else pad.open = pad.add(m) to box
+                    }
+                }),
+            )
+        } else MarkLayer(vm, pad)
+    }
+}

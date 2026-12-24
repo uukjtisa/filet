@@ -60,6 +60,12 @@ internal object SafeReplace {
 
     fun asideName(name: String) = ".filet-original-$name"
 
+    /**
+     * Whether a rename is a step of a save, and not a file somebody moved. Bug identified here: whatever follows
+     * a file by its renames followed the original aside, and was left with a name that is deleted a moment later.
+     */
+    fun isStep(from: String, to: String): Boolean = to == asideName(from) || from == asideName(to) || from == tempName(to)
+
     suspend fun replace(store: SiblingStore, name: String, bytes: ByteArray, verify: (ByteArray) -> Unit) {
         val temp = tempName(name)
         val aside = asideName(name)

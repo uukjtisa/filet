@@ -47,9 +47,30 @@ interface DocPage {
     /** Hands over what is selected, as text, on the main thread. Empty when nothing is. */
     fun picked(then: (String) -> Unit)
 
+    /** Hands over what is selected as a highlight keeps it, on the main thread. Null when nothing is. */
+    fun marking(then: (DocMarking?) -> Unit)
+
     /** Lets go of the document and all it holds. Called more than once, it does nothing more. */
     fun close()
 }
+
+/**
+ * What a selection would be as a highlight: its words, the letters on either side, where it is, and
+ * the highlights it lies on. The words of a document, so they are checked and cut before they get here.
+ */
+data class DocMarking(
+    val words: String, val before: String, val after: String, val item: Int, val share: Float,
+    val spot: String, val label: String, val over: List<String>,
+)
+
+/** A highlight as a page draws it. [inFile]: the document has it itself, so it is in the picture already and is only felt for. */
+data class DocInk(
+    val id: String, val words: String, val before: String, val after: String, val item: Int, val spot: String,
+    val onLight: Color, val onDark: Color, val dark: Boolean, val under: Boolean, val note: Boolean, val dot: Color, val inFile: Boolean,
+)
+
+/** The paper a document's pages are drawn on instead of white, and the ink for black. */
+data class DocPaper(val ground: Color, val ink: Color, val dark: Boolean)
 
 /** How a document begins. */
 sealed interface DocStart {
@@ -58,10 +79,10 @@ sealed interface DocStart {
      * @param maths whether there is any, so that what draws it is only loaded when needed.
      * @param first a cut copy with the first pages in it, to show while the whole is laid out.
      */
-    class Word(val password: String?, val ground: Color, val maths: Boolean, val first: ByteArray?) : DocStart
+    class Word(val password: String?, val ground: Color, val maths: Boolean, val first: ByteArray?, val paper: DocPaper? = null) : DocStart
 
     /** @param bare the slide alone, without its notes or the strip under it. @param still nothing moves by itself. */
-    class Slides(val password: String?, val slide: Int, val bare: Boolean, val still: Boolean, val colours: Colours, val notes: String, val each: String) : DocStart {
+    class Slides(val password: String?, val slide: Int, val bare: Boolean, val still: Boolean, val colours: Colours, val notes: String, val each: String, val paper: DocPaper? = null) : DocStart {
         class Colours(val ground: Color, val well: Color, val ink: Color, val quiet: Color, val accent: Color)
     }
 
@@ -78,8 +99,11 @@ sealed interface DocStart {
     /** The words of a PDF, for the pages Android draws. Nothing of it is ever seen. */
     class Pdf(val password: String?) : DocStart
 
-    /** @param ending what kind of book it is, as the end of a name: ".epub". @param onward the words of the way into the next chapter. */
-    class Book(val ending: String, val dress: BookDress, val mark: String, val onward: String) : DocStart
+    /**
+     * @param ending what kind of book it is, as the end of a name: ".epub". @param onward the words of the way into the next chapter.
+     * @param sheets what [DocReport.Sheets] told the last time, or empty.
+     */
+    class Book(val ending: String, val dress: BookDress, val mark: String, val onward: String, val sheets: String = "") : DocStart
 }
 
 /** How a book's pages are dressed. */
@@ -91,6 +115,8 @@ data class BookDress(
     val turning: String,
     /** Kept clear at the top, for a camera. */
     val top: Int,
+    /** `text`, `fixed` or `print`: what a page number counts. */
+    val pages: String = "text",
 )
 
 /** What a screen asks of an open document. */
@@ -150,6 +176,21 @@ sealed interface DocOrder {
 
     /** The page after or before, with the selection kept. */
     data class Onward(val way: Int) : DocOrder
+
+    /** The highlights there are, in place of the ones before. */
+    data class Marks(val all: List<DocInk>) : DocOrder
+
+    /** To the highlight [id]. */
+    data class See(val id: String) : DocOrder
+
+    /** To page [number] of a book, from 0, as its pages are counted now. */
+    data class Sheet(val number: Int) : DocOrder
+
+    /** To the page the printed book calls [name]. */
+    data class Paper(val name: String) : DocOrder
+
+    /** Where the pictures on [page] of a PDF are, answered with [DocReport.Pictures]. */
+    data class Pictures(val page: Int) : DocOrder
 
     /** Selects the chapter, the slide, or every cell in use. */
     data object PickAll : DocOrder

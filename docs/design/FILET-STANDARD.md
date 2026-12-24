@@ -763,6 +763,25 @@ No Material `Card`. [M material] Four kinds:
     where there is a picture on it, else "No words to select on this page", or "The words on this page
     can't be read". A PDF's words are only fetched at the first hold or search, with an 18 dp ring at
     the top right meanwhile.
+- **Highlighting in a reader** (`readers/marks/`) is one set of parts over Word pages and Reading, PDFs,
+  slides and books. A comic has bookmarks only.
+  - **Highlight** is the first button of the selection bar, with the marker. The bar then has four, so
+    Share is its icon alone. It marks at once in the colour used last.
+  - **The bar over a highlight**: the selection bar's box, with five 21 dp dots (the chosen one ringed in
+    `onSurface`), a seam, then Underline, Note, Copy and Remove as 16 dp `accent` icons. It comes with
+    a new highlight and with a tap on an old one, and goes when the page moves.
+  - **The five colours** are `MarkInk`'s: Yellow, Green, Blue, Pink, Orange, the same in every palette. Light
+    behind dark words, deep behind light ones, laid on with multiply or screen so the words stay as they
+    are. Underline is a line at the foot of the words. A note shows as a 4 dp dot at their end.
+  - **The list** is a tab of the Contents sheet: a 4 dp bar in the colour, the words, the note, the page. Copy
+    all and Share as text stand under it. A PDF, which lists no contents, has the marker on its bar once
+    there is a highlight.
+  - **Save** is on the bar only while there is something the file doesn't have.
+- **A bookmark** is a ribbon beside the page number, filled in `accent` when the page has one. Bookmarks are
+  the last tab of the Contents sheet.
+- **Paper** is one choice for Word files, PDFs and slides, and another for books, with the same five papers.
+  White is the file as it is. On any other the page is drawn again in the paper and its ink, and pictures
+  keep their colours.
 - **A page still being drawn** has a 28 dp `accent` ring in its middle after 250 ms, never sooner. One
   that takes over 3 s is said once for each opening, in a toast.
 - **A pinch is live**: what it sizes follows the fingers, words that flow included. A number may stand

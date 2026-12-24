@@ -484,6 +484,13 @@ object FiletIcons {
     val Grey = stroke("grey", "M4 6h16v12H4z", "M9 6v12M14 6v12")
     val Stretch = stroke("stretch", "M4 9V4h5", "M20 15v5h-5", "m4 4 6 6", "m20 20-6-6")
     val Save = stroke("save", "M5 4h11l3 3v13H5z", "M8.5 4v5h6.5V4", "M8.5 13h7v7h-7z")
+    /** A marker over its line: highlight the words. */
+    val Marker = stroke("marker", "m14 4 6 6-8.5 8.5H7L5.5 17v-4.5z", "M4 21.2h16")
+    val Underline = stroke("underline", "M7 4v7a5 5 0 0 0 10 0V4", "M5 20.5h14")
+    val NotePaper = stroke("notepaper", "M5 4h14v10l-6 6H5z", "M13 20v-6h6")
+    /** A page's ribbon, and the same once the page has one. */
+    val Ribbon = stroke("ribbon", "M7 4h10v16l-5-4-5 4z")
+    val RibbonOn = filled("ribbonon", "M6.2 3.2h11.6v18.4L12 17l-5.8 4.6z")
     val Undo = stroke("undo", "M4.5 10h10a5 5 0 0 1 0 10H8.5", "m4.5 10 4-4M4.5 10l4 4")
     /** [Undo] turned round, so the two read as a pair. */
     val Redo = stroke("redo", "M19.5 10h-10a5 5 0 0 0 0 10h6", "m19.5 10-4-4M19.5 10l-4 4")

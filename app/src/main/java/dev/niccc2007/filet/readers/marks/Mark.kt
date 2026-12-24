@@ -41,6 +41,8 @@ data class Mark(
     val under: Boolean = false,
     val note: String = "",
     val at: Long = 0L,
+    /** The chapter it is in, where the document says. */
+    val label: String = "",
 ) {
     /** The same words at the same place, whatever they are marked with. */
     fun sameWords(o: Mark): Boolean =
@@ -48,7 +50,7 @@ data class Mark(
 
     fun json(): JSONObject = JSONObject()
         .put("id", id).put("w", words).put("b", before).put("a", after).put("i", item).put("s", share.toDouble())
-        .put("p", spot).put("h", hue.tag).put("u", under).put("n", note).put("t", at)
+        .put("p", spot).put("h", hue.tag).put("u", under).put("n", note).put("t", at).put("l", label)
 
     companion object {
         /** The most a highlight holds. Longer is a chapter, and the page's own answer is cut there too. */
@@ -65,7 +67,7 @@ data class Mark(
                 item = o.optInt("i").coerceAtLeast(0),
                 share = o.optDouble("s", 0.0).toFloat().takeIf { it.isFinite() }?.coerceIn(0f, 1f) ?: 0f,
                 spot = o.optString("p").takeIf { it.length <= MOST_SPOT }.orEmpty(), hue = Hue.of(o.optString("h")), under = o.optBoolean("u"),
-                note = o.optString("n").take(MOST_NOTE), at = o.optLong("t"),
+                note = o.optString("n").take(MOST_NOTE), at = o.optLong("t"), label = o.optString("l").take(200),
             )
         }
     }
@@ -83,8 +85,10 @@ data class MarkBook(
     /** Highlights in the file that were removed, or changed, which is one removed and one of ours. */
     val gone: List<Mark> = emptyList(),
     val pages: List<PageMark> = emptyList(),
+    /** A book's pages on sheets of one size, a line for each way it was laid out, newest last. */
+    val sheets: String = "",
 ) {
-    val empty: Boolean get() = mine.isEmpty() && gone.isEmpty() && pages.isEmpty()
+    val empty: Boolean get() = mine.isEmpty() && gone.isEmpty() && pages.isEmpty() && sheets.isEmpty()
 
     /** Whether Save has anything to do. */
     val unsaved: Boolean get() = mine.isNotEmpty() || gone.isNotEmpty()
@@ -111,12 +115,18 @@ data class MarkBook(
 
     fun paged(p: PageMark): MarkBook = copy(pages = if (pages.any { it.same(p) }) pages.filterNot { it.same(p) } else pages + p)
 
+    /** With one more counting of its sheets: upright and sideways are two, and a change of the look another. */
+    fun counted(counts: String): MarkBook {
+        val key = counts.substringBefore(':')
+        return copy(sheets = (sheets.split('|').filter { it.isNotEmpty() && it.substringBefore(':') != key } + counts).takeLast(4).joinToString("|"))
+    }
+
     /** After Save put them in the file: only the bookmarks are left to keep here. */
     fun saved(): MarkBook = copy(mine = emptyList(), gone = emptyList())
 
     fun write(): String = JSONObject()
         .put("mine", JSONArray(mine.map { it.json() })).put("gone", JSONArray(gone.map { it.json() }))
-        .put("pages", JSONArray(pages.map { it.json() })).toString()
+        .put("pages", JSONArray(pages.map { it.json() })).put("sheets", sheets).toString()
 
     companion object {
         private const val MARK_OURS = "m:"
@@ -125,7 +135,7 @@ data class MarkBook(
             val o = runCatching { JSONObject(raw.orEmpty()) }.getOrNull() ?: return MarkBook()
             fun <T : Any> list(name: String, one: (JSONObject) -> T?): List<T> =
                 o.optJSONArray(name)?.let { a -> (0 until a.length()).mapNotNull { i -> a.optJSONObject(i)?.let(one) } }.orEmpty()
-            return MarkBook(list("mine", Mark::read), list("gone", Mark::read), list("pages", PageMark::read))
+            return MarkBook(list("mine", Mark::read), list("gone", Mark::read), list("pages", PageMark::read), o.optString("sheets"))
         }
     }
 }

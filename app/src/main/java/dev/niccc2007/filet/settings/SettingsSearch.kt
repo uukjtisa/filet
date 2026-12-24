@@ -89,6 +89,7 @@ internal val WORDS: Map<String, String> = mapOf(
     ViewerOption.BOOK_EVEN.key to "epub ebook justify justified align",
     ViewerOption.BOOK_VOLUME.key to "epub ebook comic buttons next page",
     ViewerOption.COMIC_TURNING.key to "cbz cbr manga page curl slide instant animation",
+    ViewerOption.PAGE_PAPER.key to "dark black sepia cream night background docx pdf pptx",
     ViewerOption.WORD_OPENS.key to "docx pages reading view default",
     ViewerOption.SHEET_OPENS.key to "excel xlsx csv zoom fit screen default size",
     Prefs.K_INDEX to "search index database fast",

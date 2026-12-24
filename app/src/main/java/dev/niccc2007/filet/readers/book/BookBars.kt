@@ -79,6 +79,8 @@ internal fun SeekPanel(
     onSeek: (Float) -> Unit,
     onPage: () -> Unit,
     scrolls: Boolean,
+    ribbon: Boolean,
+    onRibbon: () -> Unit,
     modifier: Modifier,
 ) {
     val colors = Filet.colors
@@ -146,12 +148,17 @@ internal fun SeekPanel(
                 drawRoundRect(scheme.background, Offset(thumb - 5.dp.toPx(), y - 7.dp.toPx()), Size(10.dp.toPx(), tall + 14.dp.toPx()), CornerRadius(4.dp.toPx()))
                 drawRoundRect(colors.accent, Offset(thumb - 2.dp.toPx(), y - 7.dp.toPx()), Size(4.dp.toPx(), tall + 14.dp.toPx()), CornerRadius(2.dp.toPx()))
             }
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                 Text(
-                    "Page ${place.item + 1} of ${state.pages}", fontSize = 10.5.sp, color = colors.accent,
+                    if (place.sheet.isEmpty()) "Page ${place.item + 1} of ${state.pages}" else "Page ${place.sheet}", fontSize = 10.5.sp, color = colors.accent,
                     modifier = Modifier.clip(RoundedCornerShape(6.dp)).clickable(onClick = onPage).padding(vertical = 4.dp),
                 )
+                Spacer(Modifier.weight(1f))
                 if (!scrolls && state.book?.fixed != true) Text(BookPlace.left(place.column), fontSize = 10.5.sp, color = colors.fg3, modifier = Modifier.padding(vertical = 4.dp))
+                Icon(
+                    if (ribbon) FiletIcons.RibbonOn else FiletIcons.Ribbon, if (ribbon) "Remove bookmark" else "Bookmark this page", tint = if (ribbon) colors.accent else colors.fg2,
+                    modifier = Modifier.padding(start = 8.dp).clip(RoundedCornerShape(8.dp)).clickable(onClick = onRibbon).padding(6.dp).size(18.dp),
+                )
             }
         }
     }
@@ -191,7 +198,7 @@ internal fun BackPill(page: Int, onGo: () -> Unit, onStay: () -> Unit, modifier:
 
 /** The Reading sheet of a book: the same for every book, and each choice seen behind it as it is made. */
 @Composable
-internal fun ReadingSheet(look: BookLook, onDismiss: () -> Unit, onLook: (BookLook) -> Unit) {
+internal fun ReadingSheet(look: BookLook, printed: Boolean, onDismiss: () -> Unit, onLook: (BookLook) -> Unit) {
     val colors = Filet.colors
     Dlg(onDismiss = onDismiss) {
         DlgHeader(DocIcons.TextSize, "Reading", sub = "For every book", onClose = onDismiss)
@@ -218,6 +225,12 @@ internal fun ReadingSheet(look: BookLook, onDismiss: () -> Unit, onLook: (BookLo
                     repeat(3 - row.size) { Spacer(Modifier.weight(1f)) }
                 }
             }
+            DlgSection("Pages")
+            DlgSegments(BookLook.Pages.entries.map { it.label }, look.pages.ordinal) { onLook(look.copy(pages = BookLook.Pages.entries[it])) }
+            when {
+                look.pages == BookLook.Pages.PRINT && !printed -> Aside("This book doesn't tell its printed page numbers.")
+                look.pages == BookLook.Pages.FIXED && look.turning == Turning.SCROLL -> Aside("Not while scrolling: a scroll has no pages.")
+            }
             DlgSection("Turning pages")
             DlgSegments(Turning.entries.map { it.label }, look.turning.ordinal) { onLook(look.copy(turning = Turning.entries[it])) }
             Spacer(Modifier.height(10.dp))
@@ -229,6 +242,9 @@ internal fun ReadingSheet(look: BookLook, onDismiss: () -> Unit, onLook: (BookLo
         }
     }
 }
+
+@Composable
+private fun Aside(text: String) = Text(text, fontSize = 11.sp, color = Filet.colors.fg3, modifier = Modifier.padding(top = 5.dp))
 
 /** What a page of this paper is coloured. */
 @Composable

@@ -7049,6 +7049,13 @@ class BrowserViewModel(private val graph: FiletGraph) : ViewModel() {
         }
     }
 
+    /** [bytes] as the new file [target], or over the one there as any save goes. The file as it then stands. */
+    suspend fun writeNew(target: VPath, bytes: ByteArray, verify: (ByteArray) -> Unit): VNode {
+        writePicture(target, bytes, verify)
+        refreshPanes()
+        return kotlinx.coroutines.withContext(Dispatchers.IO) { graph.vfs.stat(target) } ?: error("The new file could not be found after writing it.")
+    }
+
     /** [path] with a name ending in what the bytes are, for a new file; an original keeps its name. */
     private fun named(path: VPath, extension: String, isNew: Boolean): VPath {
         if (!isNew) return path

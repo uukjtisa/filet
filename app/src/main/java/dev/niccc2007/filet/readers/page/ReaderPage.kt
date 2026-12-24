@@ -1,6 +1,7 @@
 package dev.niccc2007.filet.readers.page
 
 import dev.niccc2007.filet.log.FiletLog
+import dev.niccc2007.filet.readers.engine.DocMarking
 import dev.niccc2007.filet.readers.engine.DocOrder
 import dev.niccc2007.filet.readers.engine.DocPage
 import dev.niccc2007.filet.readers.engine.DocReport
@@ -134,6 +135,22 @@ class ReaderPage(
     override fun picked(then: (String) -> Unit) {
         if (closed) return then("")
         view.evaluateJavascript("window.filet&&window.filet.taken?window.filet.taken():''") { then(ReaderMail.text(it)) }
+    }
+
+    override fun marking(then: (DocMarking?) -> Unit) {
+        if (closed) return then(null)
+        // One of them has to look something up first, and a promise is nothing to hand over: it is waited for.
+        view.evaluateJavascript("window.filet&&window.filet.marking?window.filet.marking():null") { now ->
+            if (now != "{}") return@evaluateJavascript then(ReaderMail.marking(now))
+            view.evaluateJavascript("(window.filetMarking=null,window.filet.marking().then(m=>window.filetMarking=m??0),true)") { }
+            fun look(left: Int) {
+                view.postDelayed({
+                    if (closed || left == 0) then(null)
+                    else view.evaluateJavascript("window.filetMarking") { m -> if (m == null || m == "null") look(left - 1) else then(ReaderMail.marking(m)) }
+                }, 40)
+            }
+            look(40)
+        }
     }
 
     /** Calls [name] of the page's own `filet` object. Arguments travel as JSON, never as script. */

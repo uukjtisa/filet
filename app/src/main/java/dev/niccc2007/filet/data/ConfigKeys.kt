@@ -134,6 +134,7 @@ object ConfigKeys {
         act("editor.saveWay.text", ConfigType.STRING, names(dev.niccc2007.filet.handlers.SaveWay.entries)),
         act("editor.saveWay.hex", ConfigType.STRING, names(dev.niccc2007.filet.handlers.SaveWay.entries)),
         act("editor.saveWay.picture", ConfigType.STRING, names(dev.niccc2007.filet.handlers.SaveWay.entries)),
+        act("editor.saveWay.marks", ConfigType.STRING, names(dev.niccc2007.filet.handlers.SaveWay.entries)),
         // The editor's suggestions: on or off, what they learn from, and the other folders they
         // learn from - storage paths, which read the same on the next phone.
         act("editor.suggest", ConfigType.BOOL),
@@ -146,6 +147,7 @@ object ConfigKeys {
         // How books look: the Reading sheet of a book (readers/book/BookLook.kt).
         look("read.book", ConfigType.JSON),
         look("read.comics", ConfigType.STRING, names(dev.niccc2007.filet.readers.book.Turning.PAGED)),
+        look("read.paper", ConfigType.STRING, names(dev.niccc2007.filet.readers.book.BookLook.Paper.entries)),
         look("read.word", ConfigType.STRING, names(dev.niccc2007.filet.readers.word.WordOpens.entries)),
         look("read.sheets", ConfigType.STRING, names(dev.niccc2007.filet.readers.sheet.SheetOpens.entries)),
         look("drawer.hidden", ConfigType.STRING_SET),

@@ -717,6 +717,15 @@ internal val SETTINGS_INDEX: List<SettingsEntry> = listOf(
         part = SettingsPart.DOCUMENTS,
     ),
     SettingsEntry(
+        key = ViewerOption.PAGE_PAPER.key,
+        title = "Paper",
+        tab = SettingsGroup.VIEWERS,
+        section = "Documents",
+        text = "Paper For the pages of Word files, PDFs and slides. White is the file as it " +
+            "is; pictures keep their colours on any.",
+        part = SettingsPart.DOCUMENTS,
+    ),
+    SettingsEntry(
         key = ViewerOption.SHEET_OPENS.key,
         title = "Sheets open at",
         tab = SettingsGroup.VIEWERS,

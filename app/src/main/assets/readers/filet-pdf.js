@@ -87,6 +87,21 @@ page(async options => {
     return all.length > less.length && all.includes(OPS.transform) && !all.includes(OPS.showText)
   })(), READS).catch(() => false)
 
+  /**
+   * Where the pictures of a page are. They are refused here, so what is left of one is the place it was put at with
+   * nothing drawn there: a move, and at once the end of it. One that is all of the page is the page, a scan, and is told as none.
+   */
+  const pictures = async i => {
+    const p = await doc.getPage(i + 1), v = p.getViewport({ scale: 1 }), l = await p.getOperatorList(), out = [], kept = []; let m = v.transform
+    l.fnArray.forEach((op, n) => { const a = l.argsArray[n]
+      if (op === OPS.save) kept.push(m); else if (op === OPS.transform) { m = Util.transform(m, a); let k = n + 1; while (l.fnArray[k] === OPS.dependency) k++
+        if (l.fnArray[k] === OPS.restore) { const c = [[0, 0], [1, 0], [0, 1], [1, 1]].map(([x, y]) => [m[0] * x + m[2] * y + m[4], m[1] * x + m[3] * y + m[5]]), b = [Math.min(...c.map(q => q[0])) / v.width, Math.min(...c.map(q => q[1])) / v.height, Math.max(...c.map(q => q[0])) / v.width, Math.max(...c.map(q => q[1])) / v.height].map(num)
+          if ((b[2] - b[0]) * (b[3] - b[1]) < .85 && b[2] > b[0] && b[3] > b[1] && out.length < 200) out.push([i, ...b]) } }
+      else if (op === OPS.restore) m = kept.pop() ?? v.transform
+      else if (op === OPS.paintFormXObjectBegin) { kept.push(m); if (a?.[0]) m = Util.transform(m, a[0]) } else if (op === OPS.paintFormXObjectEnd) m = kept.pop() ?? v.transform })
+    p.cleanup(); return out
+  }
+
   // ---- selecting. What is copied is as the PDF lays it out: its lines stay lines.
 
   const num = v => +clamp(v, 0, 1).toFixed(5)
@@ -115,6 +130,7 @@ page(async options => {
     hold: async (x, y, i) => { pick.drop(); if (gone || !(i >= 0 && i < doc.numPages)) return; let o; try { o = await exact(i) } catch { return say('spots', { what: 'none', page: i, unread: true }) }
       if (!o.words) return say('spots', { what: 'none', page: i, scan: await scanned(i) })
       return pick.hold(x, y, i) },
+    pictures: async i => { if (gone || !(i >= 0 && i < doc.numPages)) return; say('pictures', { page: i, rects: await within(pictures(i), READS).catch(() => []) }) },
     reach: pick.reach, unpick: () => pick.drop(), taken: pick.taken, all: () => pick.all(0),
     /** What is selected, with its lines on the pages: the app draws those, and a PDF keeps a highlight as them. */
     marking: () => { const e = pick.ends; if (!e) return null; const [a, b] = e, rects = []; for (let i = a[0]; i <= b[0]; i++) for (const q of pick.lines(i, a, b)) if (rects.length < SPOTS) rects.push([i, ...q.map(num)]); return { words: pick.taken(), item: a[0], share: a[0] / Math.max(1, doc.numPages), spot: rects.map(r => r.join(',')).join(';'), over: [] } },

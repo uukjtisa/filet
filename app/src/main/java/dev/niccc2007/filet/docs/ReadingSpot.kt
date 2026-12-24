@@ -112,15 +112,37 @@ class ReadingSpots private constructor(context: Context) {
 
     private val sp = context.getSharedPreferences("filet.reading", Context.MODE_PRIVATE)
 
+    /**
+     * Where the places of a Locker's files are kept: inside it. A place names the file, and a chapter or a
+     * page of it, so in these settings it would be the Locker's outside the Locker.
+     */
+    interface Private {
+        fun read(path: String): String?
+        fun write(path: String, text: String?)
+    }
+
+    /** Set once by the app. With none, a Locker file's place is not kept at all. */
+    @Volatile var inLocker: Private? = null
+
+    private fun isPrivate(path: String) = dev.niccc2007.filet.locker.LockerPaths.isPrivate(path)
+
+    private fun sealed(path: String, now: Long): List<ReadingSpot> = decode(inLocker?.read(path)).filter { it.path == path && fresh(it, now) }
+
     /** The parsed rows, newest first, or null before the first read. Guarded by `this`. */
     private var rows: List<ReadingSpot>? = null
 
     private fun current(now: Long): List<ReadingSpot> =
-        rows ?: prune(decode(sp.getString(KEY, null)), now).also { rows = it }
+        rows ?: decode(sp.getString(KEY, null)).let { all ->
+            // Kept here before a Locker's own were kept inside it: gone for good at the first read.
+            val open = all.filterNot { isPrivate(it.path) }
+            if (open.size != all.size) sp.edit().putString(KEY, encode(open)).apply()
+            prune(open, now)
+        }.also { rows = it }
 
     /** The spot for one file on one kind of screen, or null when there is none worth offering. */
     fun spotOf(path: String, kind: SpotKind, now: Long = System.currentTimeMillis()): ReadingSpot? =
-        synchronized(this) {
+        if (isPrivate(path)) sealed(path, now).firstOrNull { it.kind == kind }
+        else synchronized(this) {
             current(now).firstOrNull { it.path == path && it.kind == kind && fresh(it, now) }
         }
 
@@ -159,6 +181,8 @@ class ReadingSpots private constructor(context: Context) {
         synchronized(this) { lastLeft[path + '\u0000' + kind.name] }
 
     fun put(spot: ReadingSpot) {
+        // One row, the place it was last read to: the kinds of one file are the same file opened two ways.
+        if (isPrivate(spot.path)) { inLocker?.write(spot.path, encode(listOf(spot.copy(at = System.currentTimeMillis())))); return }
         synchronized(this) {
             val now = System.currentTimeMillis()
             val row = spot.copy(at = now)
@@ -167,6 +191,8 @@ class ReadingSpots private constructor(context: Context) {
     }
 
     fun forget(path: String, kind: SpotKind) {
+        // Not read first to see which kind it was: this runs as a screen closes. Told of the other kind, it stays.
+        if (isPrivate(path)) { if (synchronized(this) { lastLeft.containsKey(path + '\u0000' + kind.name) }) inLocker?.write(path, null); return }
         synchronized(this) {
             val before = current(System.currentTimeMillis())
             if (before.none { it.path == path && it.kind == kind }) return

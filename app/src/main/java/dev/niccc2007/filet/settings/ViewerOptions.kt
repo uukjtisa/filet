@@ -25,6 +25,7 @@ data class ViewerSettings(
     val word: WordOpens = WordOpens.PAGES,
     val sheets: SheetOpens = SheetOpens.FIT,
     val reading: ReadingSettings = ReadingSettings(),
+    val paper: BookLook.Paper = BookLook.Paper.WHITE,
 )
 
 /** The sizes offered. A pinch, or a book's own steps, may leave it between two of them. */
@@ -54,6 +55,7 @@ enum class ViewerOption(val key: String, val label: String, val hint: String?, v
     BOOK_EVEN(Prefs.K_READ_BOOK + ".even", "Straight right edge", "Lines stretch to fill the page."),
     BOOK_VOLUME(Prefs.K_READ_BOOK + ".volume", "Volume keys turn pages", "In comics too."),
     COMIC_TURNING(Prefs.K_READ_COMICS, "Turning pages", "Only for comics. Books keep their own.", Turning.PAGED.map { it.label }),
+    PAGE_PAPER(Prefs.K_READ_PAPER, "Paper", "For the pages of Word files, PDFs and slides. White is the file as it is; pictures keep their colours on any.", BookLook.Paper.entries.map { it.label }),
     WORD_OPENS(Prefs.K_READ_WORD, "Word opens in", "Reading is the text alone, and opens fastest.", WordOpens.entries.map { it.label }),
     SHEET_OPENS(Prefs.K_READ_SHEETS, "Sheets open at", "100% is the file's own size, as in Excel.", SheetOpens.entries.map { it.label }),
     DOC_SIZE(Prefs.K_READ_SIZE, "Text size", "How large Markdown, Word and slide text is drawn. Pinching a page moves this too.", SIZES.map { "$it%" }),
@@ -76,6 +78,7 @@ enum class ViewerOption(val key: String, val label: String, val hint: String?, v
         BOOK_EVEN -> of(s.book.even)
         BOOK_VOLUME -> of(s.book.volumeKeys)
         COMIC_TURNING -> Turning.PAGED.indexOf(s.comics)
+        PAGE_PAPER -> s.paper.ordinal
         WORD_OPENS -> s.word.ordinal
         SHEET_OPENS -> s.sheets.ordinal
         DOC_SIZE -> SIZES.indexOf(s.reading.size)
@@ -96,6 +99,7 @@ enum class ViewerOption(val key: String, val label: String, val hint: String?, v
         BOOK_EVEN -> s.copy(book = s.book.copy(even = i == 1))
         BOOK_VOLUME -> s.copy(book = s.book.copy(volumeKeys = i == 1))
         COMIC_TURNING -> s.copy(comics = Turning.PAGED[i])
+        PAGE_PAPER -> s.copy(paper = BookLook.Paper.entries[i])
         WORD_OPENS -> s.copy(word = WordOpens.entries[i])
         SHEET_OPENS -> s.copy(sheets = SheetOpens.entries[i])
         DOC_SIZE -> s.copy(reading = s.reading.copy(size = SIZES[i]))
@@ -129,7 +133,10 @@ enum class ViewerOption(val key: String, val label: String, val hint: String?, v
         /** A book whose pages are pictures has no text to size and no paper of ours. */
         val PICTURE_BOOK = listOf(BOOK_TURNING, BOOK_VOLUME)
         val COMIC = listOf(COMIC_TURNING, BOOK_VOLUME)
-        val WORD = listOf(WORD_OPENS, DOC_SIZE)
+        val WORD = listOf(WORD_OPENS, PAGE_PAPER, DOC_SIZE)
+
+        /** A PDF and a deck: their pages are as they were made, but for what they are on. */
+        val PAGES = listOf(PAGE_PAPER)
         val SHEET = listOf(SHEET_OPENS)
         val DOCUMENT = listOf(DOC_SIZE, DOC_COLUMN, DOC_TABLES, DOC_PICTURES)
     }
@@ -143,15 +150,17 @@ internal fun viewerSettings(prefs: Prefs): ViewerSettings {
     val word by prefs.wordOpens.collectAsState()
     val sheets by prefs.sheetOpens.collectAsState()
     val reading by prefs.reading.collectAsState()
-    return ViewerSettings(book, comics, word, sheets, reading)
+    val paper by prefs.pagePaper.collectAsState()
+    return ViewerSettings(book, comics, word, sheets, reading, paper)
 }
 
 /** Keeps choice [i] of [o]. What stands now is read here and not where the row was drawn, or a quick second change would undo the first. */
 private fun keep(prefs: Prefs, o: ViewerOption, i: Int) {
-    val was = ViewerSettings(prefs.bookLook.value, prefs.comicTurning.value, prefs.wordOpens.value, prefs.sheetOpens.value, prefs.reading.value)
+    val was = ViewerSettings(prefs.bookLook.value, prefs.comicTurning.value, prefs.wordOpens.value, prefs.sheetOpens.value, prefs.reading.value, prefs.pagePaper.value)
     val now = o.with(was, i)
     if (now.book != was.book) prefs.setBookLook(now.book)
     if (o == ViewerOption.COMIC_TURNING) prefs.setComicTurning(now.comics)
+    if (now.paper != was.paper) prefs.setPagePaper(now.paper)
     if (now.word != was.word) prefs.setWordOpens(now.word)
     if (now.sheets != was.sheets) prefs.setSheetOpens(now.sheets)
     if (now.reading.size != was.reading.size) prefs.setReadSize(now.reading.size)
@@ -198,4 +207,4 @@ internal fun ColumnScope.ViewerOptionEntries(prefs: Prefs, list: List<ViewerOpti
 
 /** The colour of each choice, for the papers of a book. */
 @Composable
-private fun swatches(o: ViewerOption) = if (o == ViewerOption.BOOK_PAPER) BookLook.Paper.entries.map { it.colours().ground } else null
+private fun swatches(o: ViewerOption) = if (o == ViewerOption.BOOK_PAPER || o == ViewerOption.PAGE_PAPER) BookLook.Paper.entries.map { it.colours().ground } else null

@@ -18,7 +18,11 @@ data class BookLook(
     val edges: Boolean = true,
     val even: Boolean = true,
     val volumeKeys: Boolean = false,
+    val pages: Pages = Pages.TEXT,
 ) {
+    /** What a page number counts. [TEXT]: a stretch of letters, whatever a turn shows. [FIXED]: sheets of one size, so a page is always the same words. [PRINT]: the printed book's own. */
+    enum class Pages(val label: String, val tag: String) { TEXT("Follow the text", "text"), FIXED("Fixed", "fixed"), PRINT("Printed book", "print") }
+
     enum class Font(val label: String, val tag: String) { OWN("Book's own", "own"), SERIF("Serif", "serif"), SANS("Sans", "sans") }
 
     enum class Lines(val label: String, val height: Double) { CLOSE("Close", 1.32), NORMAL("Normal", 1.5), OPEN("Open", 1.72) }
@@ -33,7 +37,7 @@ data class BookLook(
 
     fun write(): String = JSONObject()
         .put("size", size).put("font", font.name).put("lines", lines.name).put("margins", margins.name).put("paper", paper.name)
-        .put("turning", turning.name).put("edges", edges).put("even", even).put("volume", volumeKeys).toString()
+        .put("turning", turning.name).put("edges", edges).put("even", even).put("volume", volumeKeys).put("pages", pages.name).toString()
 
     companion object {
         val SIZES = (80..160 step 10).toList()
@@ -52,6 +56,7 @@ data class BookLook(
                 font = one(o, "font", d.font), lines = one(o, "lines", d.lines), margins = one(o, "margins", d.margins),
                 paper = one(o, "paper", d.paper), turning = one(o, "turning", d.turning),
                 edges = o.optBoolean("edges", d.edges), even = o.optBoolean("even", d.even), volumeKeys = o.optBoolean("volume", d.volumeKeys),
+                pages = one(o, "pages", d.pages),
             )
         }
 

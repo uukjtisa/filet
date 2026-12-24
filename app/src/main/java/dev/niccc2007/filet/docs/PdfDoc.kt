@@ -305,6 +305,12 @@ class PdfDoc private constructor(
             }
         }
 
+        /** [read] given [node]'s bytes where they lie, or null when they can't be had. */
+        suspend fun <T> source(copy: dev.niccc2007.filet.ops.LocalCopy, node: dev.niccc2007.filet.vfs.VNode, read: (PdfSource) -> T): T? {
+            val file = copy.of(node) ?: return null
+            return kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { java.io.RandomAccessFile(file, "r").use { read(FileSource(it)) } }
+        }
+
         /**
          * The largest PDF whose password is changed. The new file is built in memory, read back
          * and checked before it replaces the original, so this is about the heap, not the disk.

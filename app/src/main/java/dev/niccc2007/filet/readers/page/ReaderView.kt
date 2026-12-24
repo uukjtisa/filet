@@ -39,7 +39,7 @@ import kotlinx.coroutines.runBlocking
  * The same for every kind. A screen reads what its engine reports and leaves the rest alone.
  */
 @Stable
-class ReaderState internal constructor(private val bytes: DocBytes, internal val clock: ReaderClock? = null) {
+class ReaderState internal constructor(internal val bytes: DocBytes, internal val clock: ReaderClock? = null) {
     /** Something can be seen. */
     var shown by mutableStateOf(false)
         private set
@@ -68,6 +68,15 @@ class ReaderState internal constructor(private val bytes: DocBytes, internal val
     /** What is selected on the page, or null. */
     var picked by mutableStateOf<DocReport.Picked?>(null)
         internal set
+
+    /** The highlight that was tapped, until something else is. */
+    var marked by mutableStateOf<DocReport.Marked?>(null)
+
+    /** Where the pictures of a PDF's pages are, by page, as far as they were asked for. */
+    val pictures = androidx.compose.runtime.mutableStateMapOf<Int, List<DocReport.Spots.Box>>()
+
+    /** Told by a book once its sheets are counted. */
+    var onSheets: (String) -> Unit = {}
 
     var cell by mutableStateOf<DocReport.Cell?>(null)
     var book by mutableStateOf<DocReport.Book?>(null)
@@ -106,6 +115,9 @@ class ReaderState internal constructor(private val bytes: DocBytes, internal val
     /** Hands over what is selected, as text. */
     fun text(then: (String) -> Unit) { page?.picked(then) ?: then("") }
 
+    /** Hands over what is selected, as a highlight keeps it. */
+    fun marking(then: (dev.niccc2007.filet.readers.engine.DocMarking?) -> Unit) { page?.marking(then) ?: then(null) }
+
     /** What is on screen, for a picture of it. */
     val view: android.view.View? get() = page?.view
 
@@ -115,6 +127,7 @@ class ReaderState internal constructor(private val bytes: DocBytes, internal val
         shown = false
         counted = false
         picked = null
+        marked = null
         failed = null
         attempt++
     }
@@ -123,13 +136,17 @@ class ReaderState internal constructor(private val bytes: DocBytes, internal val
         when (mail) {
             is DocReport.Shown -> { pages = mail.pages; shown = true }
             is DocReport.Count -> { if (mail.pages > 0) pages = mail.pages; counted = mail.all; working = !mail.all }
-            is DocReport.Place -> place = mail
+            // The page moved under it: the bar over a highlight has nothing to stand by any more.
+            is DocReport.Place -> { if (place?.let { it.item != mail.item || it.whole != mail.whole } == true) marked = null; place = mail }
+            is DocReport.Marked -> marked = mail
+            is DocReport.Sheets -> onSheets(mail.counts)
             is DocReport.Contents -> contents = if (mail.more) (contents + mail.entries).take(ReaderMail.MOST_ENTRIES) else mail.entries
             is DocReport.Found -> found = mail
             is DocReport.Cell -> cell = mail
-            is DocReport.Picked -> { picked = if (mail.moving) picked?.copy(moving = true) else mail; if (mail.kind != DocReport.Picked.Kind.TEXT) cell = null }
+            is DocReport.Picked -> { marked = null; picked = if (mail.moving) picked?.copy(moving = true) else mail; if (mail.kind != DocReport.Picked.Kind.TEXT) cell = null }
             is DocReport.Unpicked -> picked = null
             is DocReport.Spots -> { val s = mail.takeIf { it.boxes.isNotEmpty() }; if (mail.found) hit = s else spots = s }
+            is DocReport.Pictures -> pictures[mail.page] = mail.boxes
             is DocReport.Wordless -> onWordless(mail)
             is DocReport.Book -> book = mail
             is DocReport.Link -> link = mail.address

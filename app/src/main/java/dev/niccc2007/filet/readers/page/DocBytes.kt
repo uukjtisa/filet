@@ -18,9 +18,12 @@ class DocBytes private constructor(private val of: Lazy<Of>) {
 
     constructor(length: Long, openAt: (Long) -> InputStream) : this(lazyOf(Of(length, openAt)))
 
-    val length: Long get() = of.value.length
+    /** Given in place of the document from the next opening on: the same one with something of it changed, not yet saved. */
+    @Volatile var instead: ByteArray? = null
 
-    fun openAt(from: Long): InputStream = of.value.openAt(from)
+    val length: Long get() = instead?.size?.toLong() ?: of.value.length
+
+    fun openAt(from: Long): InputStream = instead?.let { ByteArrayInputStream(it, from.toInt(), it.size - from.toInt()) } ?: of.value.openAt(from)
 
     companion object {
         /** The size of the whole document, beside a piece of it. Left out where nobody knows it. */

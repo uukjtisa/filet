@@ -266,7 +266,8 @@ internal fun annotateRich(text: String, spans: List<Span>, pictures: List<Pictur
                 addLink(
                     LinkAnnotation.Clickable(
                         tag = span.href,
-                        styles = TextLinkStyles(SpanStyle(color = LINK, textDecoration = TextDecoration.Underline)),
+                        // A highlight is felt for like a link and looks like none.
+                        styles = if (span.href.startsWith(dev.niccc2007.filet.readers.marks.DocMarks.LINK)) null else TextLinkStyles(SpanStyle(color = LINK, textDecoration = TextDecoration.Underline)),
                         linkInteractionListener = { onLink(span.href) },
                     ),
                     span.from,

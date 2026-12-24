@@ -1,5 +1,8 @@
 package dev.niccc2007.filet.readers
 
+import dev.niccc2007.filet.ui.dialogs.DlgSegments
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Row
@@ -56,11 +59,11 @@ fun PagePill(text: String, modifier: Modifier = Modifier, onClick: () -> Unit) {
 
 /** Ask for a page or a slide by number, by the rule the PDF reader's own question has. */
 @Composable
-fun GoToDialog(what: String, count: Int, onGo: (Int) -> Unit, onDismiss: () -> Unit) {
+fun GoToDialog(what: String, count: Int, onGo: (Int) -> Unit, onDismiss: () -> Unit, open: Boolean = false) {
     var entry by remember { mutableStateOf("") }
     val target = PdfPaging.pageIndex(entry, count)
     Dlg(onDismiss = onDismiss) {
-        DlgHeader(FiletIcons.Doc, "Go to $what", sub = "1 to $count", onClose = onDismiss)
+        DlgHeader(FiletIcons.Doc, "Go to $what", sub = if (open) "As the printed book numbers them" else "1 to $count", onClose = onDismiss)
         DlgBody { DlgField(what.replaceFirstChar(Char::uppercase), entry, { entry = it.filter(Char::isDigit).take(7) }, numeric = true) }
         DlgFooter {
             DlgSpacer()
@@ -73,16 +76,29 @@ fun GoToDialog(what: String, count: Int, onGo: (Int) -> Unit, onDismiss: () -> U
 /** One line of [ContentsDialog]. [detail] is where it is: "page 12". */
 data class ContentsRow(val title: String, val depth: Int, val detail: String)
 
+/** Another list in the Contents sheet, beside the document's own: its highlights, or the pages bookmarked. */
+class ContentsTab(val title: String, val sub: String, val foot: @Composable androidx.compose.foundation.layout.ColumnScope.() -> Unit = {}, val body: @Composable () -> Unit) {
+    internal companion object { var last: String? = null }
+}
+
 /** The document's own list of what is in it, with the place being read marked. */
 @Composable
-fun ContentsDialog(sub: String, rows: List<ContentsRow>, here: Int, onPick: (Int) -> Unit, onDismiss: () -> Unit) {
+fun ContentsDialog(sub: String, rows: List<ContentsRow>, here: Int, onPick: (Int) -> Unit, onDismiss: () -> Unit, more: List<ContentsTab> = emptyList()) {
     val colors = Filet.colors
+    // The tab left last, for as long as Filet runs: somebody going through their highlights comes back to them.
+    var tab by remember { mutableStateOf(more.indexOfFirst { it.title == ContentsTab.last } + 1) }
+    val shown = more.getOrNull(tab - 1)
     // start a few rows up so you see where you are
     val list = rememberLazyListState(initialFirstVisibleItemIndex = (here - 3).coerceAtLeast(0))
     Dlg(onDismiss = onDismiss) {
-        DlgHeader(DocIcons.Contents, "Contents", sub = sub, onClose = onDismiss)
+        DlgHeader(DocIcons.Contents, shown?.title ?: "Contents", sub = shown?.sub ?: sub, onClose = onDismiss)
         // Its own scroller: a book can list two thousand headings, and only those on screen are built.
         DlgBody(scroll = false) {
+            if (more.isNotEmpty()) {
+                DlgSegments(listOf("Contents") + more.map { it.title }, tab) { tab = it; ContentsTab.last = more.getOrNull(it - 1)?.title }
+                Spacer(Modifier.height(10.dp))
+            }
+            if (shown != null) { shown.body(); return@DlgBody }
             if (rows.isEmpty()) Text("This one lists no contents.", fontSize = 12.5.sp, color = colors.fg3)
             LazyColumn(Modifier.fillMaxWidth().heightIn(max = 460.dp).downCue(list), state = list) {
                 itemsIndexed(rows) { i, r ->
@@ -109,5 +125,6 @@ fun ContentsDialog(sub: String, rows: List<ContentsRow>, here: Int, onPick: (Int
                 }
             }
         }
+        shown?.foot?.invoke(this)
     }
 }

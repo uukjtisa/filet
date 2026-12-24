@@ -1,5 +1,13 @@
 package dev.niccc2007.filet.docs
 
+import dev.niccc2007.filet.settings.ViewerOptionEntries
+import dev.niccc2007.filet.readers.marks.MarkFoot
+import dev.niccc2007.filet.readers.marks.paperFilter
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.graphics.ClipOp
+import androidx.compose.ui.graphics.BlendMode
+import androidx.compose.ui.graphics.drawscope.clipRect
+import androidx.compose.runtime.rememberUpdatedState
 import android.graphics.Bitmap
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
@@ -200,6 +208,10 @@ fun PdfScreen(vm: BrowserViewModel, node: VNode) {
     val current = doc
     val words = rememberPdfText(node, rewritten, password)
     val find = rememberDocFind(words.state)
+    val prefs = remember { dev.niccc2007.filet.FiletApp.graphOf(vm.appContext).prefs }
+    val pad = dev.niccc2007.filet.readers.marks.rememberMarks(vm, node, dev.niccc2007.filet.readers.marks.MarkHome.PDF, password)
+    var listed by remember(node.path) { mutableStateOf(false) }
+    var goTo by remember(node.path) { mutableStateOf<dev.niccc2007.filet.readers.marks.Mark?>(null) }
     // Bug identified here: this reader drew no bar. Every other viewer wears `ViewerBar`, so the
     // PDF was the one screen with no name on it and no Close button - only the system Back - and
     // its first page sat under the clock, because the bar is also what keeps a viewer clear of
@@ -210,6 +222,10 @@ fun PdfScreen(vm: BrowserViewModel, node: VNode) {
             // known then. The file's own rows are there either way - a PDF that will not open
             // can still be sent, moved or deleted.
             val tint = Filet.colors.accent
+            if (current != null) {
+                dev.niccc2007.filet.readers.marks.MarkSave(vm, pad, password)
+                if (pad.shown.isNotEmpty()) dev.niccc2007.filet.handlers.ViewerAction(FiletIcons.Marker, "Highlights") { listed = true }
+            }
             ViewerMore(
                 vm,
                 node,
@@ -220,6 +236,7 @@ fun PdfScreen(vm: BrowserViewModel, node: VNode) {
                 } else {
                     { close ->
                         PanelRow("Search", tint, on = null, icon = FiletIcons.Search) { close(); if (!find.open) find.toggle() }
+                        ViewerOptionEntries(prefs, dev.niccc2007.filet.settings.ViewerOption.PAGES, close, vm::toast)
                         if (password == null) {
                             PanelRow("Lock with a password", tint, on = null, icon = FiletIcons.Lock) {
                                 close()
@@ -246,7 +263,7 @@ fun PdfScreen(vm: BrowserViewModel, node: VNode) {
                     CircularProgressIndicator(strokeWidth = 2.dp)
                 }
 
-                current != null -> PdfPages(vm, current, node, clock, words) { page -> missing = page; if (page == null) seen = true }
+                current != null -> PdfPages(vm, current, node, clock, words, pad, goTo, onGone = { goTo = null }) { page -> missing = page; if (page == null) seen = true }
 
                 else -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                     Column(horizontalAlignment = Alignment.CenterHorizontally) {
@@ -276,6 +293,14 @@ fun PdfScreen(vm: BrowserViewModel, node: VNode) {
         }
     }
 
+    if (listed) {
+        Dlg(onDismiss = { listed = false }) {
+            DlgHeader(FiletIcons.Marker, "Highlights", sub = if (pad.shown.size == 1) "1 highlight" else "${pad.shown.size} highlights", onClose = { listed = false })
+            DlgBody(scroll = false) { dev.niccc2007.filet.readers.marks.MarkRows(pad, { "Page ${it.item + 1}" }) { listed = false; goTo = it } }
+            MarkFoot(vm, pad) { listed = false }
+        }
+    }
+
     val locked = problem as? PdfDoc.Opened.Locked
     if (asking && locked != null && locked.canAsk && !loading) {
         PasswordDialog(
@@ -300,8 +325,8 @@ fun PdfScreen(vm: BrowserViewModel, node: VNode) {
                 working = true
                 failed = null
                 scope.launch {
-                    val r = PdfDoc.rewrite(vm.localCopy, node, password, next) { bytes, verify ->
-                        vm.replaceVerified(node, bytes, verify)
+                    val r = PdfDoc.rewrite(vm.localCopy, pad.node, password, next) { bytes, verify ->
+                        vm.replaceVerified(pad.node, bytes, verify)
                     }
                     working = false
                     when (r) {
@@ -381,6 +406,27 @@ private fun GoToPageDialog(pages: Int, onGo: (Int) -> Unit, onDismiss: () -> Uni
     }
 }
 
+/** The highlights a new one lies on. */
+private fun overlapping(spot: String, all: List<Pair<dev.niccc2007.filet.readers.marks.Mark, List<DocReport.Spots.Box>>>): List<String> {
+    val mine = PdfMarks.boxes(spot)
+    return all.filter { (_, b) -> b.any { x -> mine.any { it.page == x.page && it.left < x.right && it.right > x.left && it.top + 0.002f < x.bottom && it.bottom - 0.002f > x.top } } }.map { it.first.id }
+}
+
+/** The pictures of a page drawn over it once more, without what another paper does to the rest. */
+private fun Modifier.asTheyAre(page: androidx.compose.ui.graphics.ImageBitmap, pictures: List<DocReport.Spots.Box>): Modifier = if (pictures.isEmpty()) this else drawWithContent {
+    drawContent()
+    for (b in pictures) clipRect(b.left * size.width, b.top * size.height, b.right * size.width, b.bottom * size.height) { drawImage(page, dstSize = IntSize(size.width.roundToInt(), size.height.roundToInt())) }
+}
+
+/** The sharp part of a zoomed page leaves out the pictures: what is under it has them as they are. */
+private fun Modifier.cutOut(pictures: List<DocReport.Spots.Box>): Modifier = if (pictures.isEmpty()) this else drawWithContent {
+    fun out(i: Int) {
+        val b = pictures.getOrNull(i) ?: return drawContent()
+        clipRect(b.left * size.width, b.top * size.height, b.right * size.width, b.bottom * size.height, ClipOp.Difference) { out(i + 1) }
+    }
+    out(0)
+}
+
 /** A rendered slice of a page and the zoom it was rendered for. */
 private class SliceBitmap(val slice: PdfPaging.Slice, val scale: Float, val bitmap: Bitmap)
 
@@ -406,7 +452,10 @@ private val PICKED = Color(0x6B7FA8B8) // STANDARD OK: a mark on the document's 
 private val FOUND = Color(0x85FF7800) // STANDARD OK: a mark on the document's own paper, the same in every reader
 
 @Composable
-private fun PdfPages(vm: BrowserViewModel, doc: PdfDoc, node: VNode, clock: ReaderClock, words: PdfText, onMissing: (Int?) -> Unit) {
+private fun PdfPages(
+    vm: BrowserViewModel, doc: PdfDoc, node: VNode, clock: ReaderClock, words: PdfText,
+    pad: dev.niccc2007.filet.readers.marks.MarkPad, goTo: dev.niccc2007.filet.readers.marks.Mark?, onGone: () -> Unit, onMissing: (Int?) -> Unit,
+) {
     val colors = Filet.colors
     val context = LocalContext.current
     val state = rememberLazyListState()
@@ -528,6 +577,29 @@ private fun PdfPages(vm: BrowserViewModel, doc: PdfDoc, node: VNode, clock: Read
         words.here = { page }
         words.state.onWordless = { vm.toast(if (it.scan) "This page is a scan, so its text can't be selected" else if (it.read) "No words to select on this page" else "The words on this page can't be read") }
     }
+    // Highlights lie on the pages by their lines, so they need nothing of the page that reads the words.
+    val marks = pad.shown
+    val lines = remember(marks) { marks.map { m -> m to PdfMarks.boxes(m.spot).map { DocReport.Spots.Box(it.page, it.left, it.top, it.right, it.bottom) } } }
+    val paper = dev.niccc2007.filet.readers.marks.pagePaper(remember { dev.niccc2007.filet.FiletApp.graphOf(vm.appContext).prefs })
+    val filter = remember(paper) { paper?.let { paperFilter(it) } }
+    // Another paper leaves the pictures alone, and only the page that reads the words knows where they are.
+    LaunchedEffect(paper, page, words) { if (paper?.dark == true) for (i in page..minOf(page + 2, doc.pages - 1)) if (i !in words.state.pictures) words.state.ask(DocOrder.Pictures(i)) }
+    LaunchedEffect(state.isScrollInProgress, view.value) { if (state.isScrollInProgress) pad.open = null }
+    LaunchedEffect(goTo) {
+        val box = lines.firstOrNull { it.first.id == goTo?.id }?.second?.firstOrNull()
+        if (goTo != null) onGone()
+        if (box == null || place().sees(box)) return@LaunchedEffect
+        state.scrollToItem(box.page)
+        val high = state.layoutInfo.visibleItemsInfo.firstOrNull { it.index == box.page }?.size ?: return@LaunchedEffect
+        state.scrollBy(box.top * high - viewport.height / view.value.scale / 3)
+    }
+    val linesNow by rememberUpdatedState(lines)
+    fun touched(x: Float, y: Float): Boolean {
+        val at = place().page(x, y) ?: return false
+        val (m, boxes) = linesNow.lastOrNull { (_, b) -> b.any { it.page == at.page && at.x in it.left - 0.005f..it.right + 0.005f && at.y in it.top..it.bottom } } ?: return false
+        pad.open = m.id to (place().round(boxes) ?: return false)
+        return true
+    }
     // What was found is brought on screen, unless it is there.
     LaunchedEffect(hit) {
         val box = hit?.boxes?.firstOrNull() ?: return@LaunchedEffect
@@ -634,7 +706,7 @@ private fun PdfPages(vm: BrowserViewModel, doc: PdfDoc, node: VNode, clock: Read
             .pointerInput(doc) {
                 // A slide is never a tap here: see TapRule for the zoom-out that a pan followed by a quick
                 // touch used to set off.
-                detectSteadyTaps(onTap = { if (words.state.spots != null) words.state.ask(DocOrder.Unpick) }, onDoubleTap = { p ->
+                detectSteadyTaps(onTap = { p -> if (words.state.spots != null) words.state.ask(DocOrder.Unpick) else if (!touched(p.x, p.y)) pad.open = null }, onDoubleTap = { p ->
                     val step = PdfPaging.doubleTap(view.value, size.width.toFloat(), p.x, p.y)
                     view.value = step.view
                     if (step.scroll != 0f) state.dispatchRawDelta(step.scroll)
@@ -677,15 +749,17 @@ private fun PdfPages(vm: BrowserViewModel, doc: PdfDoc, node: VNode, clock: Read
                         // degenerate size from a broken page.
                         .aspectRatio(1f / doc.aspect(index).coerceIn(0.05f, 20f))
                         .clip(RoundedCornerShape(3.dp))
-                        .background(colors.sunken),
+                        .background(paper?.ground ?: colors.sunken),
                     contentAlignment = Alignment.Center,
                 ) {
+                    val pictures = if (paper?.dark == true) words.state.pictures[index].orEmpty() else emptyList()
                     if (bitmap != null) {
                         Image(
                             bitmap = bitmap.asImageBitmap(),
                             contentDescription = "Page ${index + 1}",
                             contentScale = ContentScale.FillBounds,
-                            modifier = Modifier.fillMaxSize(),
+                            colorFilter = filter,
+                            modifier = Modifier.fillMaxSize().asTheyAre(bitmap.asImageBitmap(), pictures),
                         )
                     } else {
                         // Not for one that is there in a blink: a ring that only flashes looks like a fault.
@@ -697,7 +771,8 @@ private fun PdfPages(vm: BrowserViewModel, doc: PdfDoc, node: VNode, clock: Read
                             bitmap = slice.bitmap.asImageBitmap(),
                             contentDescription = null,
                             contentScale = ContentScale.FillBounds,
-                            modifier = Modifier.layout { measurable, constraints ->
+                            colorFilter = filter,
+                            modifier = Modifier.cutOut(pictures).layout { measurable, constraints ->
                                 // Placed by the fractions it was cut at, so it stays on the
                                 // right part of the page however the list has moved since.
                                 val pw = constraints.maxWidth
@@ -711,6 +786,19 @@ private fun PdfPages(vm: BrowserViewModel, doc: PdfDoc, node: VNode, clock: Read
                                 layout(pw, ph) { placeable.place(x, y) }
                             },
                         )
+                    }
+                    val here = lines.filter { (_, b) -> b.any { it.page == index } }
+                    if (here.isNotEmpty()) Canvas(Modifier.fillMaxSize()) {
+                        val dark = paper?.dark == true
+                        for ((m, all) in here) {
+                            val ink = dev.niccc2007.filet.readers.marks.MarkInk.of(m.hue, m.under, dark)
+                            for (b in all) if (b.page == index) {
+                                val high = (b.bottom - b.top) * size.height
+                                val from = Offset(b.left * size.width, if (m.under) b.bottom * size.height - maxOf(1.5f, high * 0.09f) else b.top * size.height)
+                                drawRect(ink, from, Size((b.right - b.left) * size.width, if (m.under) maxOf(1.5f, high * 0.09f) else high), blendMode = if (m.under) BlendMode.SrcOver else if (dark) BlendMode.Screen else BlendMode.Multiply)
+                            }
+                            if (m.note.isNotBlank()) all.lastOrNull { it.page == index }?.let { drawCircle(dev.niccc2007.filet.readers.marks.MarkInk.of(m.hue, under = true, dark), 2.5.dp.toPx() / view.value.scale.coerceAtLeast(1f), Offset(it.right * size.width + 1.dp.toPx(), it.top * size.height)) }
+                        }
                     }
                     if (spots?.boxes?.any { it.page == index } == true || hit?.boxes?.any { it.page == index } == true) {
                         Canvas(Modifier.fillMaxSize()) {
@@ -752,6 +840,13 @@ private fun PdfPages(vm: BrowserViewModel, doc: PdfDoc, node: VNode, clock: Read
         val picked by remember(spots) { derivedStateOf { place().picked(spots, moving = state.isScrollInProgress && creep == null) } }
         PickLayer(
             vm, picked, text = words.state::text, all = "Select page",
+            onMark = if (!pad.ready) null else ({
+                val box = floatArrayOf(picked.left, picked.top, picked.right, picked.bottom)
+                words.state.marking { m ->
+                    words.state.ask(DocOrder.Unpick)
+                    if (m == null) vm.toast("Nothing to highlight") else pad.open = pad.add(m.copy(over = overlapping(m.spot, linesNow))) to box
+                }
+            }),
             ask = { o ->
                 if (o !is DocOrder.Reach) words.state.ask(o)
                 else {
@@ -761,6 +856,8 @@ private fun PdfPages(vm: BrowserViewModel, doc: PdfDoc, node: VNode, clock: Read
             },
         )
     }
+
+    if (spots == null) dev.niccc2007.filet.readers.marks.MarkLayer(vm, pad)
 
     if (jumping) {
         GoToPageDialog(

@@ -1,6 +1,9 @@
 package dev.niccc2007.filet.readers.page
 
+import dev.niccc2007.filet.readers.engine.DocMarking
 import dev.niccc2007.filet.readers.engine.DocReport
+import dev.niccc2007.filet.readers.marks.Mark
+import dev.niccc2007.filet.readers.marks.MarkFind
 import org.json.JSONArray
 import org.json.JSONObject
 import org.json.JSONTokener
@@ -31,14 +34,16 @@ object ReaderMail {
             "count" -> DocReport.Count(o.int("pages", 0, MOST_PAGES), o.flag("all"))
             "place" -> DocReport.Place(
                 o.int("item", 0, MOST_PAGES * 2), o.share("within"), o.int("part", 0, 10_000), o.int("column", 0, 20_000),
-                o.share("whole"), o.words("label", LABEL), o.exact("mark", MARK), o.flag("top"), o.flag("end"),
+                o.share("whole"), o.words("label", LABEL), o.exact("mark", MARK), o.flag("top"), o.flag("end"), o.words("sheet", 20),
             )
+            "marked" -> DocReport.Marked(o.exact("id", 80), o.share("left"), o.share("top"), o.share("right"), o.share("bottom")).takeIf { it.id.isNotEmpty() }
+            "sheets" -> DocReport.Sheets(o.exact("counts", 40_000)).takeIf { SHEETS.matches(it.counts) }
             "contents" -> {
                 val a = o.opt("entries") as? JSONArray ?: return null
                 if (a.length() > MOST_ENTRIES) return null
                 DocReport.Contents((0 until a.length()).map { i -> (a.opt(i) as? JSONObject ?: return null).let { DocReport.Entry(it.words("title", LABEL), it.int("depth", 0, 12), it.exact("mark", MARK), it.share("at")) } }, o.flag("more"))
             }
-            "book" -> DocReport.Book(o.words("title", LABEL), o.words("by", LABEL), o.flag("fixed"), o.flag("backwards"), o.flag("single"), if (o.has("language")) o.words("language", 35) else "")
+            "book" -> DocReport.Book(o.words("title", LABEL), o.words("by", LABEL), o.flag("fixed"), o.flag("backwards"), o.flag("single"), if (o.has("language")) o.words("language", 35) else "", o.flag("printed"))
             "turned" -> DocReport.Turned(o.int("id", 0, Int.MAX_VALUE))
             "jumped" -> DocReport.Jumped(o.exact("mark", MARK))
             "peek" -> DocReport.Peek(o.words("text", 240))
@@ -50,6 +55,7 @@ object ReaderMail {
             "stopped" -> DocReport.Stopped(o.int("ms", 0, HOUR_MS), o.int("at", 0, HOUR_MS), DocReport.Stopped.Work.entries.firstOrNull { it.name.lowercase() == o.opt("doing") } ?: return null)
             "picked" -> if (o.opt("kind") == "none") DocReport.Unpicked else picked(o)
             "spots" -> spots(o)
+            "pictures" -> DocReport.Pictures(o.int("page", 0, MOST_PAGES), boxes(o.opt("rects") as? JSONArray) ?: return null)
             "tap" -> DocReport.Tap(o.share("x"), o.share("y"))
             "cell" -> DocReport.Cell(
                 o.int("part", 0, 10_000), o.int("row", 0, MOST_PAGES * 2), o.int("column", 0, 20_000),
@@ -70,25 +76,30 @@ object ReaderMail {
         )
     }
 
+    private fun numbers(a: Any?, size: Int): FloatArray? {
+        if (a == null) return null
+        if (a !is JSONArray || a.length() != size) throw Bad()
+        return FloatArray(size) { i ->
+            val d = (a.opt(i) as? Number)?.toDouble() ?: throw Bad()
+            if (d.isNaN() || d < 0.0 || d > if (i == 0) MOST_PAGES.toDouble() else 1.0) throw Bad()
+            d.toFloat()
+        }
+    }
+
+    private fun boxes(a: JSONArray?): List<DocReport.Spots.Box>? {
+        if (a != null && a.length() > MOST_BOXES) return null
+        return (0 until (a?.length() ?: 0)).map { i -> numbers(a!!.opt(i) ?: throw Bad(), 5)!!.let { DocReport.Spots.Box(it[0].toInt(), it[1], it[2], it[3], it[4]) } }
+    }
+
     private fun spots(o: JSONObject): DocReport? {
         val what = o.opt("what")
         if (what == "none") return DocReport.Wordless(o.int("page", 0, MOST_PAGES), read = !o.flag("unread"), scan = o.flag("scan"))
         if (what != "pick" && what != "find") return null
-        fun numbers(a: Any?, size: Int): FloatArray? {
-            if (a == null) return null
-            if (a !is JSONArray || a.length() != size) throw Bad()
-            return FloatArray(size) { i ->
-                val d = (a.opt(i) as? Number)?.toDouble() ?: throw Bad()
-                if (d.isNaN() || d < 0.0 || d > if (i == 0) MOST_PAGES.toDouble() else 1.0) throw Bad()
-                d.toFloat()
-            }
-        }
-        val a = o.opt("rects") as? JSONArray
-        if (a != null && a.length() > MOST_BOXES) return null
+        val all = boxes(o.opt("rects") as? JSONArray) ?: return null
         fun spot(name: String) = numbers(o.opt(name), 4)?.let { DocReport.Spots.Spot(it[0].toInt(), it[1], it[2], it[3]) }
         return DocReport.Spots(
             what == "find",
-            (0 until (a?.length() ?: 0)).map { i -> numbers(a!!.opt(i) ?: throw Bad(), 5)!!.let { DocReport.Spots.Box(it[0].toInt(), it[1], it[2], it[3], it[4]) } },
+            all,
             spot("a"), spot("b"), o.flag("swapped"), o.flag("back"),
         )
     }
@@ -98,6 +109,19 @@ object ReaderMail {
 
     /** What is selected, as it came out of the page: any text, but text only, and no more than [MOST_PICKED] of it. */
     fun text(answer: String?): String = runCatching { JSONTokener(answer ?: "").nextValue() as? String }.getOrNull().orEmpty().replace("\u0000", "").take(MOST_PICKED)
+
+    /** What a selection would be as a highlight, or null for nothing, or for anything that isn't exactly one. */
+    fun marking(answer: String?): DocMarking? = runCatching {
+        val o = JSONTokener(answer ?: "").nextValue() as? JSONObject ?: return null
+        fun string(name: String, most: Int) = (o.opt(name) as? String).orEmpty().filterNot { it.isISOControl() && it != '\n' && it != '\t' }.take(most)
+        val over = (o.opt("over") as? JSONArray)?.let { a -> (0 until minOf(a.length(), 200)).mapNotNull { (a.opt(it) as? String)?.take(80) } }.orEmpty()
+        // A PDF's lines or a book's address: whole or not at all, since half of one leads somewhere else.
+        val spot = string("spot", Mark.MOST_SPOT + 1).takeIf { it.length <= Mark.MOST_SPOT }.orEmpty()
+        DocMarking(string("words", Mark.MOST_WORDS), string("before", MarkFind.CONTEXT), string("after", MarkFind.CONTEXT), o.int("item", 0, MOST_PAGES * 2), o.share("share"), spot, o.words("label", LABEL), over)
+            .takeIf { MarkFind.plain(it.words).isNotEmpty() }
+    }.getOrNull()
+
+    private val SHEETS = Regex("""[\w. ]{1,80}:\d{1,6}(,\d{1,6}){0,5000}""")
 
     /** The clipboard goes through a channel that takes a megabyte for all of Android: the page hands over no more than this either. */
     const val MOST_PICKED = 300_000

@@ -53,6 +53,9 @@ class ComicShelfTest {
     @Test fun `pages come out as they went in, in one pass, and only a few ahead`() {
         val s = shelf(50)
         assertArrayEquals(bytes(0), s.read(0))
+        // However long a busy computer takes to get there, and then a while to see that it goes no further.
+        val until = System.nanoTime() + 5_000_000_000L
+        while (passed.toList().size < 4 && System.nanoTime() < until) Thread.sleep(5)
         Thread.sleep(150)
         assertEquals("it rests a few pages on", listOf(0, 1, 2, 3), passed.toList())
         for (i in 1 until 20) assertArrayEquals(bytes(i), s.read(i))

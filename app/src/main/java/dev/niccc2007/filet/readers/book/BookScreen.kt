@@ -1,5 +1,12 @@
 package dev.niccc2007.filet.readers.book
 
+import dev.niccc2007.filet.readers.marks.MarkHome
+import dev.niccc2007.filet.readers.marks.PageMark
+import dev.niccc2007.filet.readers.marks.SendMarks
+import dev.niccc2007.filet.readers.marks.marksTab
+import dev.niccc2007.filet.readers.marks.pagesTab
+import dev.niccc2007.filet.readers.marks.rememberMarks
+import androidx.compose.ui.graphics.luminance
 import android.app.Activity
 import android.os.SystemClock
 import androidx.compose.foundation.Canvas
@@ -121,6 +128,7 @@ fun BookScreen(vm: BrowserViewModel, node: VNode) {
     // A comic turns its own way. What is written back is always [kept], never this.
     val look = if (comic != null) kept.copy(turning = comics) else kept
     val state = rememberReader(node, bytes = comic?.bytes)
+    val pad = rememberMarks(vm, node, MarkHome.FILET)
     val find = rememberDocFind(state)
     val turner = remember(state) { PageTurner(state, context as? Activity, scope) }
     val paper = look.paper.colours()
@@ -129,6 +137,8 @@ fun BookScreen(vm: BrowserViewModel, node: VNode) {
     val backwards = state.book?.backwards == true
     val scrolls = look.turning == Turning.SCROLL && !fixed
     val turning = if (still) Turning.INSTANT else if (fixed) look.turning.paged else look.turning
+    // On sheets of one size a pinch looks nearer at the page, as in a comic, and never lays it out again.
+    val sheeted = !fixed && !scrolls && look.pages == BookLook.Pages.FIXED
     val two = screen.screenWidthDp > screen.screenHeightDp && !fixed && !scrolls && state.book?.single != true
 
     var bars by remember(state) { mutableStateOf(false) }
@@ -146,8 +156,9 @@ fun BookScreen(vm: BrowserViewModel, node: VNode) {
     val top = with(density) { WindowInsets.displayCutout.getTop(this).toDp() }
     val asked = BookDress(
         look.size, look.font.tag, look.lines.height, look.margins.width, paper.ground, paper.ink, colors.accent, look.even, look.edges,
-        turning = if (look.turning == Turning.INSTANT) "none" else look.turning.name.lowercase(), top = top.value.toInt(),
+        turning = if (look.turning == Turning.INSTANT) "none" else look.turning.name.lowercase(), top = top.value.toInt(), pages = look.pages.tag,
     )
+    SendMarks(state, pad, dark = paper.ground.luminance() < 0.3f)
     val sent = remember(state) { arrayOf(asked) }
     LaunchedEffect(asked, state.shown) {
         if (!state.shown || sent[0] == asked) return@LaunchedEffect
@@ -158,6 +169,8 @@ fun BookScreen(vm: BrowserViewModel, node: VNode) {
 
     val place = state.place
     val page = place?.item ?: 0
+    // A bookmark is on this page when its place is, however the pages are counted now.
+    val onPage: (PageMark) -> Boolean = { p -> place != null && if (fixed) p.item == place.item else p.spot == place.mark || BookPlace.pageAt(p.share, state.pages) == place.item }
     fun jump(to: DocOrder) {
         place?.let { back = BookPlace.Back(it.mark, it.item) }
         turner.finish()
@@ -174,16 +187,18 @@ fun BookScreen(vm: BrowserViewModel, node: VNode) {
     }
     fun step(way: Int) {
         if (state.picked != null) state.ask(DocOrder.Unpick)
+        if (sheeted) zoom = Zoom()
         turner.go(way, turning, two)
         back = back?.turned()
     }
     SideEffect {
         state.onTurned = turner::turned
         state.onPeek = { peeked = it }
+        state.onSheets = { pad.counted(it) }
         state.onJumped = { mark -> back = BookPlace.Back(mark, page) }
         state.onTap = { x, _ ->
             val way = if (scrolls) 0 else TurnRule.tap(x, backwards)
-            if (state.picked != null) state.ask(DocOrder.Unpick) else if (way == 0) bars = !bars else { tried(way); step(way) }
+            if (state.picked != null) state.ask(DocOrder.Unpick) else if (pad.open != null) pad.open = null else if (way == 0) bars = !bars else { tried(way); step(way) }
         }
     }
 
@@ -252,14 +267,15 @@ fun BookScreen(vm: BrowserViewModel, node: VNode) {
                 translationY = zoom.y * size.height
             }
             if (turn != null && under) Canvas(Modifier.fillMaxSize().then(along)) { drawImage(turn.shot) }
-            ReaderView(
+            // Its highlights and the count of its sheets go in with it, and are there in a blink.
+            if (pad.ready) ReaderView(
                 state, DocEngines.Draw.BOOK, paper.ground,
                 Modifier.fillMaxSize().graphicsLayer {
                     val t = turner.turn
                     translationX = if (t != null && t.way < 0 && t.turning == Turning.SLIDE && t.arrived) (turner.over - 1) * size.width * (if (backwards) -1 else 1) else 0f
                 },
             ) {
-                DocStart.Book(DocEngines.bookKind(node.name).orEmpty(), asked, mark = state.place?.mark.orEmpty(), onward = "Next chapter")
+                DocStart.Book(DocEngines.bookKind(node.name).orEmpty(), asked, mark = state.place?.mark.orEmpty(), onward = "Next chapter", sheets = pad.book.sheets)
             }
             if (turn != null && !under) Canvas(Modifier.fillMaxSize().then(along)) {
                 // Until the next page has come, an empty one lies under the turn, never the one being left.
@@ -269,14 +285,14 @@ fun BookScreen(vm: BrowserViewModel, node: VNode) {
             if (state.shown && !scrolls) {
                 Box(
                     Modifier.fillMaxSize().fingers(
-                        turner, turning, two, backwards, fixed,
+                        turner, turning, two, backwards, fixed || sheeted,
                         zoom = { zoom },
                         onZoom = { zoom = it; state.ask(DocOrder.Zoom(it.scale, it.x, it.y)) },
                         onTap = { x, y -> state.ask(if (state.picked != null) DocOrder.Unpick else DocOrder.Tap(x, y)) },
                         // Pages that are pictures have no words to hold.
                         onHold = { x, y -> if (!fixed) state.ask(DocOrder.Hold(x, y)) },
                         onBegin = { if (state.picked != null) state.ask(DocOrder.Unpick) },
-                        onTurned = { back = back?.turned() },
+                        onTurned = { back = back?.turned(); if (sheeted) zoom = Zoom() },
                         onTry = ::tried,
                         size = { look.size },
                         onSize = { percent, done ->
@@ -288,7 +304,7 @@ fun BookScreen(vm: BrowserViewModel, node: VNode) {
                     ),
                 )
             }
-            if (turn == null) PickLayer(vm, state, onward = !scrolls)
+            if (turn == null) PickLayer(vm, state, onward = !scrolls, marks = pad.takeIf { !fixed })
         }
         // A comic that couldn't be taken out of its archive says so itself: the engine only knows that nothing came.
         val trouble = comic?.trouble?.collectAsState()?.value
@@ -323,6 +339,12 @@ fun BookScreen(vm: BrowserViewModel, node: VNode) {
                 onSeek = { jump(DocOrder.ToShare(it.toDouble())) },
                 onPage = { going = true },
                 scrolls = scrolls,
+                ribbon = pad.book.pages.any(onPage),
+                onRibbon = {
+                    val there = pad.book.pages.filter(onPage)
+                    if (there.isNotEmpty()) there.forEach(pad::page)
+                    else pad.page(PageMark(place.item, if (fixed) "" else place.mark, place.label, place.whole))
+                },
                 modifier = aside.align(Alignment.BottomCenter),
             )
         }
@@ -349,20 +371,33 @@ fun BookScreen(vm: BrowserViewModel, node: VNode) {
 
     if (contents) {
         val list = state.contents
+        val close = { contents = false }
+        fun named(share: Float, item: Int) = if (look.pages == BookLook.Pages.PRINT && state.book?.printed == true) "" else "Page ${(if (fixed) item else BookPlace.pageAt(share, state.pages)) + 1}"
         ContentsDialog(
             sub = if (list.size == 1) "1 chapter" else "${list.size} chapters",
             rows = list.map { ContentsRow(it.title, it.depth, "page ${BookPlace.pageAt(it.at, state.pages) + 1}") },
             here = BookPlace.entryAt(list, place?.whole ?: 0f),
             onPick = { jump(DocOrder.ToMark(list[it].mark)) },
-            onDismiss = { contents = false },
+            onDismiss = close,
+            more = listOfNotNull(
+                if (fixed) null else marksTab(vm, pad, close, where = { m -> listOf(m.label, named(m.share, m.item)).filter { it.isNotEmpty() }.joinToString(" · ") }) { jump(DocOrder.See(it.id)) },
+                pagesTab(pad, close, name = { named(it.share, it.item) }) { jump(if (it.spot.isEmpty()) DocOrder.ToShare((it.item + 0.02) / state.pages.coerceAtLeast(1)) else DocOrder.ToMark(it.spot)) },
+            ),
         )
     }
-    if (reading) ReadingSheet(kept, onDismiss = { reading = false }) { prefs.setBookLook(it) }
+    if (reading) ReadingSheet(kept, printed = state.book?.printed == true, onDismiss = { reading = false }) { prefs.setBookLook(it) }
     if (going) {
-        GoToDialog("page", state.pages, onGo = { going = false; jump(DocOrder.ToShare((it + 0.02) / state.pages.coerceAtLeast(1))) }, onDismiss = { going = false })
+        val print = look.pages == BookLook.Pages.PRINT && state.book?.printed == true
+        GoToDialog("page", if (print) MOST_PRINTED else state.pages, onGo = {
+            going = false
+            jump(if (print) DocOrder.Paper("${it + 1}") else if (sheeted) DocOrder.Sheet(it) else DocOrder.ToShare((it + 0.02) / state.pages.coerceAtLeast(1)))
+        }, onDismiss = { going = false }, open = print)
     }
     state.link?.let { url -> LinkSheet(url, onDismiss = { state.link = null }, say = { vm.toast(it) }) }
 }
+
+/** The largest number a printed page is asked for by. */
+private const val MOST_PRINTED = 99_999
 
 /** A page of pictures seen larger: [scale] times, moved by shares of the screen. */
 internal data class Zoom(val scale: Float = 1f, val x: Float = 0f, val y: Float = 0f) {

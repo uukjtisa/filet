@@ -2083,6 +2083,8 @@ fun SettingsPage(vm: BrowserViewModel) {
         item { SettingsSection("Documents", "") }
         anchor(ViewerOption.WORD_OPENS.key)
         item { ViewerOptionRow(prefs, ViewerOption.WORD_OPENS) }
+        anchor(ViewerOption.PAGE_PAPER.key)
+        item { ViewerOptionRow(prefs, ViewerOption.PAGE_PAPER) }
         anchor(ViewerOption.SHEET_OPENS.key)
         item { ViewerOptionRow(prefs, ViewerOption.SHEET_OPENS) }
         anchor(ViewerOption.DOC_SIZE.key)

@@ -3,7 +3,9 @@ package dev.niccc2007.filet.readers.page
 import androidx.compose.ui.graphics.Color
 import dev.niccc2007.filet.readers.DocEngines
 import dev.niccc2007.filet.readers.engine.BookDress
+import dev.niccc2007.filet.readers.engine.DocInk
 import dev.niccc2007.filet.readers.engine.DocOrder
+import dev.niccc2007.filet.readers.engine.DocPaper
 import dev.niccc2007.filet.readers.engine.DocStart
 import java.util.Base64
 import org.json.JSONArray
@@ -38,10 +40,10 @@ object WebTalk {
 
     fun options(start: DocStart): JSONObject = when (start) {
         is DocStart.Word -> JSONObject().put("ground", start.ground.css()).put("maths", start.maths).put("worker", true)
-            .put("password", start.password).put("first", start.first?.let { Base64.getEncoder().encodeToString(it) })
+            .put("password", start.password).put("first", start.first?.let { Base64.getEncoder().encodeToString(it) }).paper(start.paper)
         is DocStart.Slides -> JSONObject().put("password", start.password).put("slide", start.slide).put("bare", start.bare).put("still", start.still)
             .put("colours", start.colours.run { colours("ground" to ground, "well" to well, "ink" to ink, "quiet" to quiet, "accent" to accent) })
-            .put("words", JSONObject().put("notes", start.notes).put("slide", start.each))
+            .put("words", JSONObject().put("notes", start.notes).put("slide", start.each)).paper(start.paper)
         is DocStart.Sheet -> JSONObject().put("password", start.password).put("plain", start.table).put("still", start.still).put("whole", start.whole)
             .put("first", start.first?.let { Base64.getEncoder().encodeToString(it) })
             .put("colours", start.colours.run { colours("paper" to paper, "head" to head, "line" to line, "quiet" to quiet, "chosen" to chosen, "accent" to accent, "ink" to ink, "raised" to raised) })
@@ -50,7 +52,7 @@ object WebTalk {
         is DocStart.Book -> JSONObject()
             // It tells a comic from a book of the same bytes by its name, and needs no more of it.
             .put("name", "book" + start.ending).put("look", dress(start.dress)).put("mark", start.mark)
-            .put("words", JSONObject().put("onward", start.onward))
+            .put("words", JSONObject().put("onward", start.onward)).put("sheets", start.sheets)
     }
 
     // turning orders into javascript. forgive me
@@ -80,14 +82,26 @@ object WebTalk {
         is DocOrder.Hold -> Call("hold", order.x.toDouble(), order.y.toDouble(), order.page)
         is DocOrder.Reach -> Call("reach", order.end, order.x.toDouble(), order.y.toDouble(), order.done, order.page)
         is DocOrder.Onward -> Call("onward", order.way)
+        is DocOrder.Marks -> Call("marks", JSONArray(order.all.map(::ink)))
+        is DocOrder.See -> Call("see", order.id)
+        is DocOrder.Sheet -> Call("sheet", order.number)
+        is DocOrder.Paper -> Call("paper", order.name)
+        is DocOrder.Pictures -> Call("pictures", order.page)
         DocOrder.PickAll -> Call("all")
         DocOrder.Unpick -> Call("unpick")
     }
 
+    private fun JSONObject.paper(p: DocPaper?): JSONObject = if (p == null) this else put("paper", p.ground.css()).put("ink", p.ink.css()).put("dark", p.dark)
+
+    private fun ink(m: DocInk): JSONObject = JSONObject()
+        .put("id", m.id).put("words", m.words).put("before", m.before).put("after", m.after).put("item", m.item).put("spot", m.spot)
+        .put("fill", (if (m.dark) m.onDark else m.onLight).css()).put("inks", JSONArray(listOf(m.onLight.css(), m.onDark.css())))
+        .put("line", m.under).put("note", m.note).put("dot", m.dot.css()).put("file", m.inFile)
+
     private fun dress(d: BookDress): JSONObject = JSONObject()
         .put("size", d.size).put("font", d.font).put("line", d.line).put("margin", d.margin)
         .put("paper", d.paper.css()).put("ink", d.ink.css()).put("link", d.link.css())
-        .put("even", d.even).put("edges", d.edges).put("turning", d.turning).put("top", d.top).put("bottom", 0)
+        .put("even", d.even).put("edges", d.edges).put("turning", d.turning).put("pages", d.pages).put("top", d.top).put("bottom", 0)
 
     private fun colours(vararg of: Pair<String, Color?>): JSONObject = JSONObject().also { o -> of.forEach { (name, c) -> if (c != null) o.put(name, c.css()) } }
 }

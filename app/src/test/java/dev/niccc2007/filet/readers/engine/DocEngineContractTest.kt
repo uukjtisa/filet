@@ -74,17 +74,18 @@ class DocEngineContractTest {
     private val pdf = DocStart.Pdf("p")
     private val book = DocStart.Book(".cbz", dress, mark = "", onward = "Next chapter")
     private val pick = listOf(DocOrder.Hold(.1f, .2f), DocOrder.Reach(end = true, .3f, .4f, done = false), DocOrder.PickAll, DocOrder.Unpick)
+    private val marks = listOf(DocOrder.Marks(listOf(DocInk("a", "words", "", "", 0, "", c, c, dark = false, under = false, note = true, dot = c, inFile = false))), DocOrder.See("a"))
     private val search = listOf(DocOrder.Find("a"), DocOrder.Next, DocOrder.Previous)
 
     private fun state() = ReaderState(DocBytes(0) { ByteArrayInputStream(ByteArray(0)) })
 
     @Test fun `every order a screen gives is known to the engine it is given to`() = each { rig ->
         val orders = mapOf(
-            word to search + pick - DocOrder.Hold(.1f, .2f) + listOf(DocOrder.To(3), DocOrder.ToShare(.5), DocOrder.Headings(listOf("One"))),
-            slides to search + pick + listOf(DocOrder.To(3), DocOrder.Full(true), DocOrder.Over(false)),
+            word to search + pick - DocOrder.Hold(.1f, .2f) + listOf(DocOrder.To(3), DocOrder.ToShare(.5), DocOrder.Headings(listOf("One"))) + marks,
+            slides to search + pick + listOf(DocOrder.To(3), DocOrder.Full(true), DocOrder.Over(false)) + marks,
             sheet to search + pick + listOf(DocOrder.Tab(1), DocOrder.Size(1.2f, true), DocOrder.Columns(.1f), DocOrder.Rows(-.1f), DocOrder.AsExcel(true), DocOrder.Visit(0, 1, 2, ""), DocOrder.Clear, DocOrder.Under(132)),
-            pdf to search + pick,
-            book to search + pick + listOf(DocOrder.Onward(1), DocOrder.ToShare(.5), DocOrder.ToMark("m"), DocOrder.Turn(1, 1), DocOrder.Dress(dress), DocOrder.Tap(.5f, .5f), DocOrder.Peek(.5), DocOrder.Zoom(2f, 0f, 0f)),
+            pdf to search + pick + DocOrder.Pictures(0),
+            book to search + pick + listOf(DocOrder.Onward(1), DocOrder.ToShare(.5), DocOrder.ToMark("m"), DocOrder.Turn(1, 1), DocOrder.Dress(dress), DocOrder.Tap(.5f, .5f), DocOrder.Peek(.5), DocOrder.Zoom(2f, 0f, 0f), DocOrder.Sheet(4), DocOrder.Paper("57")) + marks,
         )
         for ((start, asked) in orders) {
             rig.open(start) { }
@@ -115,6 +116,19 @@ class DocEngineContractTest {
         assertEquals("where it was, while the page moves", p.copy(moving = true), s.picked)
         rig.report(DocReport.Unpicked)
         assertNull(s.picked)
+    }
+
+    @Test fun `a tapped highlight is there until the page moves or something is selected`() = each { rig ->
+        val s = state()
+        rig.open(word, s::take)
+        rig.report(place)
+        val m = DocReport.Marked("a", .1f, .2f, .3f, .4f)
+        rig.report(m)
+        assertEquals(m, s.marked)
+        rig.report(place)
+        assertEquals("the same place said again", m, s.marked)
+        rig.report(place.copy(whole = .6f))
+        assertNull(s.marked)
     }
 
     @Test fun `a document it fails on opens in the plain view, and a book says so`() = each { rig ->
@@ -190,6 +204,7 @@ class DocEngineContractTest {
                 is DocReport.Count -> put("is", "count").put("pages", r.pages).put("all", r.all)
                 is DocReport.Place -> put("is", "place").put("item", r.item).put("within", r.within.toDouble()).put("whole", r.whole.toDouble()).put("label", r.label).put("mark", r.mark)
                 is DocReport.Picked -> put("is", "picked").put("kind", r.kind.name.lowercase()).put("left", r.left.toDouble()).put("top", r.top.toDouble()).put("right", r.right.toDouble()).put("bottom", r.bottom.toDouble()).put("moving", r.moving).put("r0", r.cells.top).put("c0", r.cells.left).put("r1", r.cells.bottom).put("c1", r.cells.right)
+                is DocReport.Marked -> put("is", "marked").put("id", r.id).put("left", r.left.toDouble()).put("top", r.top.toDouble()).put("right", r.right.toDouble()).put("bottom", r.bottom.toDouble())
                 is DocReport.Unpicked -> put("is", "picked").put("kind", "none")
                 is DocReport.Failed -> put("is", "failed").put("why", r.why.name.lowercase()).put("detail", r.detail).put("whole", r.whole)
                 else -> error("$r")

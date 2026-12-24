@@ -1,5 +1,18 @@
 package dev.niccc2007.filet.readers.word
 
+import dev.niccc2007.filet.readers.marks.AfterSave
+import dev.niccc2007.filet.readers.marks.DocMarks
+import dev.niccc2007.filet.readers.marks.MarkedText
+import dev.niccc2007.filet.readers.marks.OnPaper
+import androidx.compose.ui.graphics.luminance
+import dev.niccc2007.filet.readers.marks.AgainOn
+import dev.niccc2007.filet.readers.marks.MarkHome
+import dev.niccc2007.filet.readers.marks.MarkSave
+import dev.niccc2007.filet.readers.marks.SendMarks
+import dev.niccc2007.filet.readers.marks.marksTab
+import dev.niccc2007.filet.readers.marks.pagePaper
+import dev.niccc2007.filet.readers.marks.rememberMarks
+import dev.niccc2007.filet.readers.marks.takenOff
 import dev.niccc2007.filet.FiletApp
 import android.app.ActivityManager
 import androidx.compose.foundation.background
@@ -120,6 +133,12 @@ private fun WordViews(vm: BrowserViewModel, node: VNode, changed: Boolean, onEdi
 
     // Opened for its text alone, the engine isn't started and the file isn't looked into until the pages are asked for.
     val prefs = remember { FiletApp.graphOf(context).prefs }
+    val pad = rememberMarks(vm, node, MarkHome.WORD)
+    val paper = pagePaper(prefs)
+    SendMarks(state, pad, paper?.dark == true)
+    AfterSave(state, pad)
+    AgainOn(state, paper to takenOff(state, pad))
+    LaunchedEffect(Unit) { state.onTap = { _, _ -> pad.open = null } }
     val textFirst = remember { prefs.wordOpens.value == WordOpens.READING }
     val pagesToo = !textFirst || asked || noText
 
@@ -227,6 +246,7 @@ private fun WordViews(vm: BrowserViewModel, node: VNode, changed: Boolean, onEdi
 
     Column(Modifier.fillMaxSize()) {
         ViewerBar(title = node.name, subtitle = node.path.parent?.path.orEmpty(), onClose = { vm.closeHandler() }) {
+            MarkSave(vm, pad)
             if (vm.canWriteHere(node.path.parent)) ViewerAction(FiletIcons.Rename, "Edit text", enabled = doc != null, onClick = onEdit)
             if (view == View.PAGES) {
                 ViewerAction(DocIcons.Contents, "Contents") { contents = true }
@@ -252,7 +272,7 @@ private fun WordViews(vm: BrowserViewModel, node: VNode, changed: Boolean, onEdi
             if (ready != null && !held && !failed) {
                 // Laid out at its real size under the text, so it is right the moment it is shown.
                 ReaderView(state, DocEngines.Draw.WORD, colors.sunken, Modifier.fillMaxSize()) {
-                    DocStart.Word(state.password, colors.sunken, maths = ready.look?.maths ?: true, first = ready.look?.first)
+                    DocStart.Word(state.password, colors.sunken, maths = ready.look?.maths ?: true, first = ready.look?.first.takeIf { state.bytes.instead == null }, paper = paper)
                 }
             }
             val current = doc
@@ -262,7 +282,16 @@ private fun WordViews(vm: BrowserViewModel, node: VNode, changed: Boolean, onEdi
                 view == View.TEXT -> Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
                     if (current != null) {
                         val place = remember(node.path) { DocPlace(file = node.path, open = { vm.followLink(it) }, say = { vm.toast(it) }, stamp = node.mtime) }
-                        DocReader(current, key = node.path, place = place, page = text)
+                        val found = remember(current) { DocMarks(current) }
+                        val ground = MaterialTheme.colorScheme.background
+                        val dark = paper?.dark ?: (ground.luminance() < 0.3f)
+                        val shown = pad.shown
+                        val drawn = remember(found, shown, dark) { found.with(shown, dark) }
+                        MarkedText(vm, pad, onMark = { words -> found.marking(words, text.topBlock, shown) }, Modifier.fillMaxSize()) {
+                            OnPaper(paper) {
+                                DocReader(drawn, key = node.path, place = place, page = text, onMark = { id -> pad.open = id to floatArrayOf(0.1f, 0.42f, 0.9f, 0.46f) })
+                            }
+                        }
                     } else if (noText) {
                         Text("The text could not be read. The pages can.", fontSize = 12.sp, color = colors.fg3, modifier = Modifier.align(Alignment.Center).padding(28.dp))
                     } else {
@@ -277,7 +306,7 @@ private fun WordViews(vm: BrowserViewModel, node: VNode, changed: Boolean, onEdi
                     }
                 }
                 else -> {
-                    PickLayer(vm, state, all = "Select page")
+                    PickLayer(vm, state, all = "Select page", marks = pad)
                     val at = state.place?.item ?: 0
                     PagePill(
                         if (state.counted) "${at + 1} / ${state.pages}" else "${at + 1} / ${state.pages}…",
@@ -304,6 +333,7 @@ private fun WordViews(vm: BrowserViewModel, node: VNode, changed: Boolean, onEdi
                 if (page != null) state.ask(DocOrder.To(page)) else state.ask(DocOrder.ToShare(WordSwap.shareAt(letters, outline[i].index).toDouble()))
             },
             onDismiss = { contents = false },
+            more = listOf(marksTab(vm, pad, { contents = false }, where = { if (it.id.startsWith("f:")) "" else "Page ${it.item + 1}" }) { state.ask(DocOrder.See(it.id)) }),
         )
     }
     if (going) GoToDialog("page", state.pages, onGo = { going = false; state.ask(DocOrder.To(it)) }, onDismiss = { going = false })

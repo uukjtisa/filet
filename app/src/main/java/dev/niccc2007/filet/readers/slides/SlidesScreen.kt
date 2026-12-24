@@ -1,5 +1,16 @@
 package dev.niccc2007.filet.readers.slides
 
+import dev.niccc2007.filet.readers.marks.AfterSave
+import dev.niccc2007.filet.readers.marks.AgainOn
+import dev.niccc2007.filet.readers.marks.MarkHome
+import dev.niccc2007.filet.readers.marks.MarkSave
+import dev.niccc2007.filet.readers.marks.SendMarks
+import dev.niccc2007.filet.readers.marks.marksTab
+import dev.niccc2007.filet.readers.marks.pagePaper
+import dev.niccc2007.filet.readers.marks.rememberMarks
+import dev.niccc2007.filet.readers.marks.takenOff
+import dev.niccc2007.filet.settings.ViewerOption
+import dev.niccc2007.filet.settings.ViewerOptionEntries
 import android.app.Activity
 import android.content.pm.ActivityInfo
 import androidx.compose.foundation.background
@@ -98,6 +109,12 @@ private fun Deck(vm: BrowserViewModel, node: VNode, state: ReaderState, first: I
     val still = reduceMotion()
     val ground = MaterialTheme.colorScheme.background
     val find = rememberDocFind(state)
+    val prefs = remember { dev.niccc2007.filet.FiletApp.graphOf(context).prefs }
+    val pad = rememberMarks(vm, node, MarkHome.SLIDES)
+    val paper = pagePaper(prefs)
+    SendMarks(state, pad, paper?.dark == true)
+    AfterSave(state, pad)
+    AgainOn(state, paper to takenOff(state, pad))
     var bars by remember { mutableStateOf(false) }
     var contents by remember { mutableStateOf(false) }
     var going by remember { mutableStateOf(false) }
@@ -121,7 +138,7 @@ private fun Deck(vm: BrowserViewModel, node: VNode, state: ReaderState, first: I
     val slide = state.place?.item ?: first
     SideEffect {
         onAt(slide)
-        state.onTap = { _, _ -> if (full) bars = !bars }
+        state.onTap = { _, _ -> if (pad.open != null) pad.open = null else if (full) bars = !bars }
         state.onAsk = { going = true }
     }
     val saved = rememberSavedSpot(node.path.toString(), SpotKind.PAGE, offer)
@@ -137,11 +154,13 @@ private fun Deck(vm: BrowserViewModel, node: VNode, state: ReaderState, first: I
 
     val top: @Composable () -> Unit = {
         ViewerBar(title = node.name, subtitle = node.path.parent?.path.orEmpty(), onClose = { vm.closeHandler() }) {
+            MarkSave(vm, pad)
             if (vm.canWriteHere(node.path.parent)) ViewerAction(FiletIcons.Rename, "Edit text", enabled = state.shown, onClick = onEdit)
             ViewerAction(DocIcons.Contents, "Contents", enabled = state.shown) { contents = true }
             ViewerAction(FiletIcons.Expand, if (full) "Leave full screen" else "Full screen", active = full) { fill(!full) }
             ViewerMore(vm, node, ViewerKind.DOCUMENT, viewHeading = "Slides", view = { close ->
                 PanelRow("Search", colors.accent, on = null, icon = FiletIcons.Search) { close(); if (!find.open) find.toggle() }
+                ViewerOptionEntries(prefs, ViewerOption.PAGES, close, vm::toast)
             })
         }
         FindBar(find, state)
@@ -153,9 +172,9 @@ private fun Deck(vm: BrowserViewModel, node: VNode, state: ReaderState, first: I
             if (!full) top()
             Box(Modifier.weight(1f).fillMaxWidth()) {
                 ReaderView(state, DocEngines.Draw.SLIDES, ground, Modifier.fillMaxSize()) {
-                    DocStart.Slides(state.password, state.place?.item ?: first, bare = false, still = still, slideColours(colors, ground), notes = "SPEAKER NOTES", each = "Slide")
+                    DocStart.Slides(state.password, state.place?.item ?: first, bare = false, still = still, slideColours(colors, ground), notes = "SPEAKER NOTES", each = "Slide", paper = paper)
                 }
-                PickLayer(vm, state)
+                PickLayer(vm, state, marks = pad)
                 ReaderNotes(vm, node, state, plain = DocEngines.Draw.SLIDES.plainly)
             }
         }
@@ -170,6 +189,7 @@ private fun Deck(vm: BrowserViewModel, node: VNode, state: ReaderState, first: I
             here = slide,
             onPick = { state.ask(DocOrder.To(it)) },
             onDismiss = { contents = false },
+            more = listOf(marksTab(vm, pad, { contents = false }, where = { "Slide ${it.item + 1}" }) { state.ask(DocOrder.See(it.id)) }),
         )
     }
     if (going) GoToDialog("slide", state.pages, onGo = { going = false; state.ask(DocOrder.To(it)) }, onDismiss = { going = false })

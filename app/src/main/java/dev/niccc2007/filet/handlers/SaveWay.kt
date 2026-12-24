@@ -15,6 +15,7 @@ enum class SaveEditor(val key: String, val word: String) {
     TEXT("text", "Text editor"),
     HEX("hex", "Hex editor"),
     PICTURE("picture", "Picture editor"),
+    MARKS("marks", "Highlights"),
 }
 
 /** What Save does in an editor. [ASK] is the menu, and the default. */
