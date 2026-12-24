@@ -558,8 +558,11 @@ class Elevated(private val app: Context, private val scope: CoroutineScope, priv
     fun wirelessDebuggingOn(): Boolean =
         runCatching { Settings.Global.getInt(app.contentResolver, ADB_WIFI_ENABLED) == 1 }.getOrDefault(false)
 
-    private suspend fun awaitUp(): Boolean {
-        repeat(40) {
+    private suspend fun awaitUp(): Boolean = upWithin(8_000)
+
+    /** Whether the service answers within [ms]. */
+    internal suspend fun upWithin(ms: Long): Boolean {
+        repeat((ms / 200).toInt()) {
             if (client.ping() != null) return true
             delay(200)
         }
@@ -587,9 +590,11 @@ class Elevated(private val app: Context, private val scope: CoroutineScope, priv
         _stoppedWhy.value = ElevatedWords.short(why)
         _state.value = State.Off
         settle()
-        refresh()
+        val now = refresh()
+        if (again) ElevatedNotices.clearRestarting(app)
+        // It came up all the same, a moment too late for the start that gave up on it: nothing stopped.
+        if (now is State.On) return why
         if (again) {
-            ElevatedNotices.clearRestarting(app)
             ElevatedNotices.stoppedNow(app, ElevatedWords.note(why, onlyWifiMissing), onlyWifiMissing)
         }
         record(if (again) "Elevated access didn't start again" else "Elevated access did not start", why, true)
