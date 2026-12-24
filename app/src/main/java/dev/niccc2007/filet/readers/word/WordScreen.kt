@@ -263,7 +263,7 @@ private fun WordViews(vm: BrowserViewModel, node: VNode, changed: Boolean, onEdi
                 if (view == View.PAGES) 0 else 1,
                 modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 6.dp),
                 marks = listOf(if (coming && view == View.TEXT) SegMark.RUNNING else null, null),
-            ) { show(if (it == 0) View.PAGES else View.TEXT) }
+            ) { pad.open = null; show(if (it == 0) View.PAGES else View.TEXT) }
         }
         if (view == View.PAGES) FindBar(find, state)
         if (failed && view == View.TEXT && !noText) FellBack("The pages could not be drawn, so this is the text.")
@@ -287,7 +287,7 @@ private fun WordViews(vm: BrowserViewModel, node: VNode, changed: Boolean, onEdi
                         val dark = paper?.dark ?: (ground.luminance() < 0.3f)
                         val shown = pad.shown
                         val drawn = remember(found, shown, dark) { found.with(shown, dark) }
-                        MarkedText(vm, pad, onMark = { words -> found.marking(words, text.topBlock, shown) }, Modifier.fillMaxSize()) {
+                        MarkedText(vm, pad, onMark = { words -> found.marking(words, text.topBlock, shown) }, Modifier.fillMaxSize(), onSelect = { picked = true }) {
                             OnPaper(paper) {
                                 DocReader(drawn, key = node.path, place = place, page = text, onMark = { id -> pad.open = id to floatArrayOf(0.1f, 0.42f, 0.9f, 0.46f) })
                             }

@@ -1,26 +1,30 @@
 package dev.niccc2007.filet.readers.marks
 
+import androidx.compose.foundation.text.contextmenu.data.TextContextMenuItem
+import androidx.compose.foundation.text.contextmenu.data.TextContextMenuKeys
+import androidx.compose.foundation.text.contextmenu.data.TextContextMenuSession
+import androidx.compose.foundation.text.contextmenu.provider.LocalTextContextMenuToolbarProvider
+import androidx.compose.foundation.text.contextmenu.provider.TextContextMenuDataProvider
+import androidx.compose.foundation.text.contextmenu.provider.TextContextMenuProvider
+import androidx.compose.ui.layout.LayoutCoordinates
+import kotlinx.coroutines.CompletableDeferred
 import androidx.compose.foundation.layout.Box
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.layout.onGloballyPositioned
-import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.platform.ClipEntry
 import androidx.compose.ui.platform.Clipboard
 import androidx.compose.ui.platform.ClipboardManager
 import androidx.compose.ui.platform.LocalClipboard
 import androidx.compose.ui.platform.LocalClipboardManager
-import androidx.compose.ui.platform.LocalTextToolbar
-import androidx.compose.ui.platform.TextToolbar
-import androidx.compose.ui.platform.TextToolbarStatus
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.unit.IntSize
 import dev.niccc2007.filet.browser.BrowserViewModel
@@ -110,15 +114,17 @@ internal class DocMarks(private val doc: Doc) {
 
 /**
  * Round a text that is selected Android's way: its own menu gives way to the bar every reader has, with
- * Highlight on it. The menu knows only how to copy, so what is selected is learnt by copying it to a
+ * Highlight on it. It is asked for through the toolbar provider; the older text toolbar is never asked. The menu knows only how to copy, so what is selected is learnt by copying it to a
  * clipboard that is ours alone.
  */
 @Composable
-internal fun MarkedText(vm: BrowserViewModel, pad: MarkPad, onMark: (String) -> DocMarking?, modifier: Modifier = Modifier, content: @Composable () -> Unit) {
-    class Asked(val at: Rect, val copy: () -> Unit, val all: (() -> Unit)?)
+internal fun MarkedText(vm: BrowserViewModel, pad: MarkPad, onMark: (String) -> DocMarking?, modifier: Modifier = Modifier, onSelect: () -> Unit = {}, content: @Composable () -> Unit) {
+    class Asked(val data: TextContextMenuDataProvider, val session: TextContextMenuSession) {
+        fun press(key: Any) { data.data().components.filterIsInstance<TextContextMenuItem>().firstOrNull { it.key == key }?.onClick?.invoke(session) }
+    }
     var asked by remember { mutableStateOf<Asked?>(null) }
     var size by remember { mutableStateOf(IntSize.Zero) }
-    var left by remember { mutableStateOf(androidx.compose.ui.geometry.Offset.Zero) }
+    var here by remember { mutableStateOf<LayoutCoordinates?>(null) }
     // Who waits for the words. Android's own copying hands them over at once in one way and later in the other.
     val waiting = remember { arrayOfNulls<(String) -> Unit>(1) }
     fun came(words: String) { waiting[0]?.let { waiting[0] = null; it(words) } }
@@ -134,26 +140,33 @@ internal fun MarkedText(vm: BrowserViewModel, pad: MarkPad, onMark: (String) -> 
             override suspend fun setClipEntry(clipEntry: ClipEntry?) = came(clipEntry?.clipData?.takeIf { it.itemCount > 0 }?.getItemAt(0)?.text?.toString().orEmpty())
         }
     }
-    val bar = remember {
-        object : TextToolbar {
-            override val status get() = if (asked == null) TextToolbarStatus.Hidden else TextToolbarStatus.Shown
-            override fun hide() { asked = null }
-            override fun showMenu(rect: Rect, onCopyRequested: (() -> Unit)?, onPasteRequested: (() -> Unit)?, onCutRequested: (() -> Unit)?, onSelectAllRequested: (() -> Unit)?) {
-                asked = onCopyRequested?.let { Asked(rect, it, onSelectAllRequested) }
+    // Android asks for its menu here and waits for as long as it is up. Cancelled is how it takes it down.
+    val selecting by rememberUpdatedState(onSelect)
+    val menu = remember {
+        object : TextContextMenuProvider {
+            override suspend fun showTextContextMenu(dataProvider: TextContextMenuDataProvider) {
+                val done = CompletableDeferred<Unit>()
+                val mine = Asked(dataProvider, object : TextContextMenuSession { override fun close() { done.complete(Unit) } })
+                pad.open = null
+                asked = mine
+                selecting()
+                try { done.await() } finally { if (asked === mine) asked = null }
             }
         }
     }
-    Box(modifier.onSizeChanged { size = it }.onGloballyPositioned { left = it.positionInRoot() }) {
+    Box(modifier.onSizeChanged { size = it }.onGloballyPositioned { here = it }) {
         @Suppress("DEPRECATION")
-        CompositionLocalProvider(LocalTextToolbar provides bar, LocalClipboardManager provides board, LocalClipboard provides clip, content = content)
+        CompositionLocalProvider(LocalTextContextMenuToolbarProvider provides menu, LocalClipboardManager provides board, LocalClipboard provides clip, content = content)
         val now = asked
-        if (now != null && size.width > 0) {
+        val on = here?.takeIf { it.isAttached }
+        if (now != null && on != null && size.width > 0) {
             fun share(v: Float, of: Int) = (v / of).coerceIn(0f, 1f)
-            val box = floatArrayOf(share(now.at.left - left.x, size.width), share(now.at.top - left.y, size.height), share(now.at.right - left.x, size.width), share(now.at.bottom - left.y, size.height))
-            fun words(then: (String) -> Unit) { waiting[0] = then; now.copy(); asked = null }
+            val at = now.data.contentBounds(on)
+            val box = floatArrayOf(share(at.left, size.width), share(at.top, size.height), share(at.right, size.width), share(at.bottom, size.height))
+            fun words(then: (String) -> Unit) { waiting[0] = then; now.press(TextContextMenuKeys.CopyKey); now.session.close() }
             dev.niccc2007.filet.readers.pick.PickLayer(
                 vm, DocReport.Picked(DocReport.Picked.Kind.TEXT, null, null, box[0], box[1], box[2], box[3], swapped = false, back = false, moving = false, DocReport.Picked.Cells(0, 0, 0, 0)),
-                ask = { if (it is dev.niccc2007.filet.readers.engine.DocOrder.PickAll) now.all?.invoke() }, text = ::words,
+                ask = { if (it is dev.niccc2007.filet.readers.engine.DocOrder.PickAll) now.press(TextContextMenuKeys.SelectAllKey) }, text = ::words,
                 onMark = if (!pad.ready) null else ({
                     words { w ->
                         val m = onMark(w)

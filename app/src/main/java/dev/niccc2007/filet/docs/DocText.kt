@@ -297,7 +297,7 @@ private fun styleOf(span: Span, all: List<Span>, ground: Long?): SpanStyle? = wh
     Mark.STRIKE, Mark.UNDERLINE -> SpanStyle(textDecoration = decorationFor(span, all))
     // Underlined and in the link colour. Clickable only where the screen says what a tap does -
     // see [annotateRich] - and a web address there asks before anything opens.
-    Mark.LINK -> SpanStyle(
+    Mark.LINK -> if (span.href.startsWith(dev.niccc2007.filet.readers.marks.DocMarks.LINK)) SpanStyle() else SpanStyle(
         textDecoration = TextDecoration.Underline,
         color = LINK,
     )
