@@ -116,6 +116,8 @@ page(async options => {
       if (!o.words) return say('spots', { what: 'none', page: i, scan: await scanned(i) })
       return pick.hold(x, y, i) },
     reach: pick.reach, unpick: () => pick.drop(), taken: pick.taken, all: () => pick.all(0),
+    /** What is selected, with its lines on the pages: the app draws those, and a PDF keeps a highlight as them. */
+    marking: () => { const e = pick.ends; if (!e) return null; const [a, b] = e, rects = []; for (let i = a[0]; i <= b[0]; i++) for (const q of pick.lines(i, a, b)) if (rects.length < SPOTS) rects.push([i, ...q.map(num)]); return { words: pick.taken(), item: a[0], share: a[0] / Math.max(1, doc.numPages), spot: rects.map(r => r.join(',')).join(';'), over: [] } },
     /** From the page being read on, then round from the first. */
     find: async (words, from = 0) => { const mine = ++looked, q = words.toLowerCase().trim(); hits = []; hit = -1; saySoon('spots', { what: 'find' }, 40); if (!q || gone) return found()
       const per = [], total = doc.numPages, begin = clamp(from, 0, total - 1); let n = 0

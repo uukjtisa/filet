@@ -1,6 +1,8 @@
 // A presentation, one slide at a time: the slide centred at its largest, dragged to the next one, pinched larger.
 import { fontFiles, PptxPresentation } from './silurus/pptx.mjs'
 import { office } from './filet-fonts.js'
+import { wearAll } from './filet-ink.js'
+import { around, letters, onPage, strip as line } from './filet-marks.js'
 import { failed, page, prepare, say, sayContents, saySoon, stamp, whole } from './filet-page.js'
 import { HOLD, MOST as LETTERS, moving, picked, STRAY, unpicked, wordAt } from './filet-pick.js'
 
@@ -11,6 +13,7 @@ const MOST = 5, SIDE = 8, WIDEST = 4096
 page(async options => {
   const deck = $('#deck'), stage = $('#stage'), strip = $('#strip'), notes = $('#notes')
   for (const [k, v] of Object.entries(options.colours)) document.documentElement.style.setProperty('--' + k, v)
+  if (options.paper) { wearAll(options.paper, options.ink); deck.classList.toggle('dark', !!options.dark); document.documentElement.style.setProperty('--page', options.paper) }
   const p = await PptxPresentation.load(await whole(), { password: options.password || undefined, fonts: office(fontFiles), progressiveLayout: true }); stamp('parsed')
   const shape = p.slideHeight / p.slideWidth, dpr = Math.min(3, devicePixelRatio)
   let i = clamp(options.slide ?? 0, 0, Math.max(0, p.slideCount - 1)), z = 1, x = 0, y = 0, now = null, open = false, turn = 0
@@ -54,7 +57,19 @@ page(async options => {
   /** What is selected: a line for each of the slide's, unless one only ran out of room. */
   const taken = () => { if (!sel) return ''; let s = '', was = null; for (const [r, f, t] of pieces()) { if (was) { const same = was.shapeId === r.shapeId && was.elementIndex === r.elementIndex; s += same && Math.abs(was.inShapeY - r.inShapeY) < r.h * .6 ? '' : same && was.inShapeX === r.inShapeX && was.inShapeX + was.w > r.shapeW * .82 ? ' ' : '\n' } s += r.text.slice(f, t); was = r } return s.replace(/ {2,}/g, ' ').trim().slice(0, LETTERS) }
 
-  const mark = el => { el.querySelectorAll('i').forEach(e => e.remove()); hits.forEach((h, n) => { if (h.slide !== el.k) return; for (const r of h.at) { const m = document.createElement('i'); m.style.cssText = `left:${r[0]}%;top:${r[1]}%;width:${r[2]}%;height:${r[3]}%`; m.className = n === at ? 'now' : ''; el.append(m) } }) }
+  // ---- highlights, found on a slide by their words
+
+  let marks = []
+  const said = async k => { const r = (await text(k)).filter(q => q.text.trim()), at = []; let s = ''; for (const q of r) { at.push(s.length); s += q.text + '\n' } return { r, at, l: letters(s) } }
+  const laid = new Map(), lying = async k => { const was = laid.get(k); if (was?.marks === marks) return was.all; const o = await said(k), all = []
+    for (const m of marks) { if (m.item !== k) continue; const q = onPage(o.l, m); if (!q) continue; const lines = []; o.r.forEach((r, n) => { const a = Math.max(0, q[0] - o.at[n]), b = Math.min(r.text.length, q[1] - o.at[n]); if (b > a) { const e = spot(r, a, b - a); lines.push([e[0] / 100, e[1] / 100, (e[0] + e[2]) / 100, (e[1] + e[3]) / 100]) } }); all.push({ m, q, lines }) }
+    laid.set(k, { marks, all }); return all }
+  const inked = async el => { const all = marks.length ? await lying(el.k) : []; el.querySelector('.inks')?.remove(); const own = all.filter(e => !e.m.file); if (!own.length) return; const d = document.createElement('div'); d.className = 'inks'; for (const { m, lines } of own) lines.forEach((q, n) => d.append(line(q, m, n === lines.length - 1))); el.append(d) }
+  const markAt = (px, py) => { const [a, b] = onSlide(px, py).map(v => v / 100), e = laid.get(i)?.marks === marks && laid.get(i).all.findLast(e => e.lines.some(q => a >= q[0] - .005 && a <= q[2] + .005 && b >= q[1] - .005 && b <= q[3] + .005)); if (!e) return false
+    const f = onStage(Math.min(...e.lines.map(q => q[0])) * 100, Math.min(...e.lines.map(q => q[1])) * 100), t = onStage(Math.max(...e.lines.map(q => q[2])) * 100, Math.max(...e.lines.map(q => q[3])) * 100), W = stage.clientWidth, H = deck.clientHeight
+    say('marked', { id: e.m.id, left: clamp(f[0] / W, 0, 1), top: clamp(f[1] / H, 0, 1), right: clamp(t[0] / W, 0, 1), bottom: clamp(t[1] / H, 0, 1) }); return true }
+
+  const mark = el => { inked(el).catch(failed); el.querySelectorAll('i').forEach(e => e.remove()); hits.forEach((h, n) => { if (h.slide !== el.k) return; for (const r of h.at) { const m = document.createElement('i'); m.style.cssText = `left:${r[0]}%;top:${r[1]}%;width:${r[2]}%;height:${r[3]}%`; m.className = n === at ? 'now' : ''; el.append(m) } }) }
   const pill = $('#at'); pill.onclick = () => say('ask'); const pin = () => { pill.style.top = stage.offsetHeight + 'px' }; new ResizeObserver(pin).observe(stage)
   const tell = () => { pill.hidden = !!options.bare; pill.textContent = `${i + 1} / ${p.slideCount}`; pin();  const n = options.bare ? '' : p.getNotes(i)?.trim() ?? ''; notes.hidden = !n; notes.querySelector('b').textContent = `${options.words.notes}  ${open ? '▾' : '▸'}`; notes.querySelector('p').textContent = n; notes.querySelector('p').hidden = !open
     saySoon('place', { item: i, whole: p.slideCount > 1 ? i / (p.slideCount - 1) : 0, top: i === 0, end: p.slideCount > 1 && i === p.slideCount - 1 }) }
@@ -84,6 +99,7 @@ page(async options => {
   stage.onpointerup = stage.onpointercancel = e => { clearTimeout(holding); if (!down.delete(e.pointerId) || !g) return; const last = g, r = stage.getBoundingClientRect(), px = e.clientX - r.left, py = e.clientY - r.top; if (down.size) return begin(); g = null
     if (last.moved) { if (z <= 1.01) { const dx = px - last.mx, k = dx < 0 ? 1 : -1; if (e.type === 'pointerup' && !last.many && Math.abs(dx) > 45 && i + k >= 0 && i + k < p.slideCount) show(i + k, k); else { z = 1; x = y = 0; set(now) } } if (sel) settle(); return }
     if (e.type !== 'pointerup') return; if (sel) return drop()
+    if (marks.length && !tapped && markAt(px, py)) return
     if (tapped) { clearTimeout(tapped); tapped = null; return zoomAt(z < 1.25 ? 2.5 : 1, px, py) }
     tapped = setTimeout(() => { tapped = null; const q = px / stage.clientWidth; if (deck.classList.contains('full') && z <= 1.01 && q < .25) step(-1); else if (deck.classList.contains('full') && z <= 1.01 && q > .75) step(1); else say('tap', { x: clamp(q, 0, 1), y: clamp(py / stage.clientHeight, 0, 1) }) }, 240) }
   const step = k => { if (i + k >= 0 && i + k < p.slideCount) show(i + k, k) }
@@ -119,6 +135,10 @@ page(async options => {
     next: () => { if (hits.length) { at = (at + 1) % hits.length; goHit() } }, previous: () => { if (hits.length) { at = (at - 1 + hits.length) % hits.length; goHit() } },
     hold: (a, b) => holdAt(a * stage.clientWidth, b * deck.clientHeight), reach: (end, a, b, done) => reach(end, a * stage.clientWidth, b * deck.clientHeight, done),
     all: async () => { const k = i; await load(k); if (k !== i || !runs.length) return; sel = { a: [0, 0], b: [runs.length - 1, runs.at(-1).text.length] }; showPick() }, unpick: () => drop(), taken,
+    marks: list => { marks = list; if (now) mark(now) },
+    marking: async () => { if (!sel) return null; const o = await said(i); await lying(i); if (!sel) return null; const [a, b] = ends(), from = o.at[a[0]] + a[1], to = o.at[b[0]] + b[1]
+      return { words: taken(), before: around(o.l, from, from)[0], after: around(o.l, to, to)[1], item: i, share: p.slideCount > 1 ? i / (p.slideCount - 1) : 0, over: (laid.get(i)?.all ?? []).filter(e => e.q[0] < to && e.q[1] > from).map(e => e.m.id) } },
+    see: id => { const m = marks.find(m => m.id === id); if (m) return show(clamp(m.item, 0, p.slideCount - 1)) },
     close: () => { near.clear(); now = null; p.destroy?.() },
   }
 })

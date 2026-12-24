@@ -2,6 +2,8 @@
 // decides whether that is safe for this file), and the whole document takes their place when it is laid out.
 import { DocxDocument, DocxScrollViewer, fontFiles } from './silurus/docx.mjs'
 import { office } from './filet-fonts.js'
+import { wearAll } from './filet-ink.js'
+import { around, letters, onPage, strip } from './filet-marks.js'
 import { at as doing, failed, page, prepare, say, sayContents, saySoon, stamp, warm, whole } from './filet-page.js'
 import { HOLD, moving, picked, STRAY, unpicked } from './filet-pick.js'
 import { chooser, inOrder } from './filet-runs.js'
@@ -12,6 +14,7 @@ const clamp = (v, a, b) => Math.max(a, Math.min(b, v)), MOST = 5, GAP = 6, TOP =
 
 page(async options => {
   const box = document.querySelector('#pages')
+  if (options.paper) { wearAll(options.paper, options.ink); box.classList.toggle('dark', !!options.dark) }
   document.documentElement.style.setProperty('--ground', options.ground)
   let now = null, count = 0, gone = false, tapped = null, two = null
 
@@ -76,6 +79,25 @@ page(async options => {
   // The marks lie on the pages themselves, so they scroll and stretch with them. A page brought back gets its own again.
   const marked = () => { const e = pick.ends; for (const [i, t] of slots(now)) { const old = t.wrapper.querySelector(':scope > .marks'), on = e && i >= e[0][0] && i <= e[1][0] && now.read.get(i)?.done, key = on ? JSON.stringify([i, e]) : ''; if (old?.dataset.key === key) continue; old?.remove(); if (!on) continue
     const m = document.createElement('div'); m.className = 'marks'; m.dataset.key = key; for (const q of pick.lines(i, ...e)) { const b = document.createElement('i'); Object.assign(b.style, { left: q[0] * 100 + '%', top: q[1] * 100 + '%', width: (q[2] - q[0]) * 100 + '%', height: (q[3] - q[1]) * 100 + '%' }); m.append(b) } t.wrapper.append(m) } }
+
+  // ---- highlights. Each page's own words are looked through for them once they are read, and what is found stays with the page.
+
+  let marks = [], drawn_ = 0
+  /** A page's text without its head and foot, its letters, and which run each came from. */
+  const body = o => o.body ??= (() => { const at = []; let s = ''; o.runs.forEach((r, n) => { if (!r.body) return; const p = at.at(-1); if (p && o.runs[p[0]].key !== r.key) s += '\n'; at.push([n, s.length]); s += r.text }); return { s, at, l: letters(s) } })()
+  const inRun = (b, k, last) => { let a = 0, z = b.at.length - 1; while (a < z) { const m = a + z + 1 >> 1; (last ? b.at[m][1] < k : b.at[m][1] <= k) ? a = m : z = m - 1 } return [b.at[a][0], k - b.at[a][1]] }
+  const inText = (b, [run, n]) => { const q = b.at.find(e => e[0] >= run); return q ? q[0] === run ? q[1] + n : q[1] : b.s.length }
+  /** The highlights on page [i], each with its lines there. */
+  const lying = i => { const o = now?.read.get(i)?.done; if (!o) return []; if (o.lay === marks) return o.laid; const b = body(o); o.lay = marks
+    return o.laid = b.at.length ? marks.flatMap(m => { const q = onPage(b.l, m); return q ? [{ m, q, lines: pick.lines(i, [i, ...inRun(b, q[0])], [i, ...inRun(b, q[1], true)]) }] : [] }) : [] }
+  const inked = () => { if (!now) return; for (const [i, t] of slots(now)) { const read = now.read.get(i)?.done; if (!read) continue; const old = t.wrapper.querySelector(':scope > .inks'), key = String(drawn_); if (old?.dataset.key === key) continue; old?.remove()
+    // the file's own are in the engine's picture already
+    const all = lying(i).filter(e => !e.m.file); if (!all.length) continue
+    const d = document.createElement('div'); d.className = 'inks'; d.dataset.key = key; for (const { m, lines } of all) lines.forEach((q, n) => d.append(strip(q, m, n === lines.length - 1))); t.wrapper.append(d) } }
+  const boxOf = (e, b) => [Math.min(...e.lines.map(q => q[0])) * b.width + b.left, Math.min(...e.lines.map(q => q[1])) * b.height + b.top, Math.max(...e.lines.map(q => q[2])) * b.width + b.left, Math.max(...e.lines.map(q => q[3])) * b.height + b.top]
+  const tellMark = (m, [l, t, r, d]) => say('marked', { id: m.id, left: clamp(l / innerWidth, 0, 1), top: clamp(t / innerHeight, 0, 1), right: clamp(r / innerWidth, 0, 1), bottom: clamp(d / innerHeight, 0, 1) })
+  const markAt = (x, y) => { const p = spot(x, y); if (!p) return false; const b = slots(now).find(e => e[0] === p.i)[2], e = lying(p.i).findLast(e => e.lines.some(q => p.x >= q[0] - .005 && p.x <= q[2] + .005 && p.y >= q[1] && p.y <= q[3])); if (e) tellMark(e.m, boxOf(e, b)); return !!e }
+
   let swap = false; const showPick = () => { marked(); const e = pick.ends, W = innerWidth, H = innerHeight; if (!e) return unpicked()
     const at = new Map(slots(now).map(([i, , b]) => [i, b])), end = p => { const b = at.get(p[0]), f = pick.foot(p); if (!b || !f) return null; const x = b.left + f[0] * b.width, y = b.top + f[1] * b.height; return x < -1 || x > W + 1 || y < 0 || y > H ? null : [x, y, f[2] * b.height] }
     let l = W, t = H, r = 0, d = 0; for (const [i, b] of at) if (i >= e[0][0] && i <= e[1][0]) for (const q of pick.lines(i, ...e)) { const y0 = b.top + q[1] * b.height, y1 = b.top + q[3] * b.height; if (y1 < 0 || y0 > H) continue; l = Math.min(l, b.left + q[0] * b.width); r = Math.max(r, b.left + q[2] * b.width); t = Math.min(t, y0); d = Math.max(d, y1) }
@@ -87,7 +109,7 @@ page(async options => {
     show: (a, b, swapped) => { swap = !!swapped; showPick() },
   })
   /** The words of the pages in sight, once they rest: a finger that comes down finds them read. */
-  let resting; const rested = () => { clearTimeout(resting); resting = setTimeout(async () => { if (gone || !now) return; if (pick.on) showPick(); for (const [i] of slots(now)) { if (gone || !calm(100)) return; await get(now, i).catch(() => {}) } }, 160) }
+  let resting; const rested = () => { clearTimeout(resting); resting = setTimeout(async () => { if (gone || !now) return; if (pick.on) showPick(); for (const [i] of slots(now)) { if (gone || !calm(100)) return; await get(now, i).catch(() => {}) } if (!gone && now) inked() }, 160) }
   const linkAt = (x, y) => { const p = spot(x, y), o = p && now.read.get(p.i)?.done, n = o && pick.near(o, p.x, p.y); return n && n.d < .5 ? o.runs[n.run].link : null }
   // an end held at the top or the foot brings more of the document, for as long as it is there
   let last = null, creep = 0; const crawl = () => { creep = 0; if (!pick.on || !last || gone) return; const [end, x, y] = last, by = y < innerHeight * .07 ? -9 : y > innerHeight * .93 ? 9 : 0; if (by) { const s = scroller(now), was = s.scrollTop; s.scrollTop += by; if (s.scrollTop !== was) { const p = spot(x, y); if (p) pick.reach(end, p.x, p.y, false, p.i) } creep = requestAnimationFrame(crawl) } }
@@ -129,11 +151,11 @@ page(async options => {
   const lift = e => { if (!two || both(e).every(Boolean)) return; const t = two; two = null; now.at.style.transform = ''; zoomTo(t.scale * t.k, t.x, t.y); if (e.touches.length > 1) begin(e); else if (e.touches.length) { const [q] = e.touches; alone = { id: q.identifier, x: q.clientX, y: q.clientY } } }
   box.addEventListener('touchend', lift); box.addEventListener('touchcancel', lift)
   // one click, five possible meanings
-  box.addEventListener('click', e => { if (!now) return; const x = e.clientX, y = e.clientY; if (pick.on) return pick.drop(); if (tapped) { clearTimeout(tapped); tapped = null; return zoomTo(now.v.getScale() < now.fit * 1.25 ? now.fit * 2.5 : now.fit, x, y) } const link = linkAt(x, y); if (link) { if (link.kind === 'external') say('link', { address: link.url }); else jump(link.ref); return } tapped = setTimeout(() => { tapped = null; say('tap', { x: clamp(x / innerWidth, 0, 1), y: clamp(y / innerHeight, 0, 1) }) }, 240) })
+  box.addEventListener('click', e => { if (!now) return; const x = e.clientX, y = e.clientY; if (pick.on) return pick.drop(); if (tapped) { clearTimeout(tapped); tapped = null; return zoomTo(now.v.getScale() < now.fit * 1.25 ? now.fit * 2.5 : now.fit, x, y) } if (marks.length && markAt(x, y)) return; const link = linkAt(x, y); if (link) { if (link.kind === 'external') say('link', { address: link.url }); else jump(link.ref); return } tapped = setTimeout(() => { tapped = null; say('tap', { x: clamp(x / innerWidth, 0, 1), y: clamp(y / innerHeight, 0, 1) }) }, 240) })
 
   /** Until every page in sight has its picture, or long enough. */
   const drawn = async one => { for (let i = 0; i < 60 && !gone && ![...one.v._slots ?? []].every(([, t]) => t.renderedScale > 0); i++) await new Promise(r => setTimeout(r, 50)) }
-  const watch = one => scroller(one).addEventListener('scroll', () => { stir(); stopped = stirred; place(); if (pick.on) { moving('text'); marked() } rested() }, { passive: true })
+  const watch = one => scroller(one).addEventListener('scroll', () => { stir(); stopped = stirred; place(); if (pick.on) { moving('text'); marked() } inked(); rested() }, { passive: true })
   const take = one => { now = one; one.v.fitWidth(); one.fit = one.v.getScale(); watch(one) }
   const bytes = options.first ? Uint8Array.from(atob(options.first), c => c.charCodeAt(0)).buffer : null
   if (bytes) {
@@ -192,6 +214,17 @@ page(async options => {
     previous: async () => found(await now.v.findPrev()),
     reach: (end, x, y, done) => { last = [end, x * innerWidth, y * innerHeight]; const p = spot(last[1], last[2]); if (p) pick.reach(end, p.x, p.y, done, p.i); if (done) { last = null; cancelAnimationFrame(creep); creep = 0 } else if (!creep) creep = requestAnimationFrame(crawl) },
     all: () => { const p = spot(innerWidth / 2, innerHeight / 2); if (p) return pick.all(p.i) }, unpick: () => pick.drop(), taken: pick.taken,
+    /** The highlights there are, in place of the ones before. */
+    marks: list => { marks = list; drawn_++; inked() },
+    /** What is selected, as a highlight is kept, with the ones it lies on. */
+    marking: () => { const e = pick.ends; if (!e) return null; const [a, b] = e, x = now.read.get(a[0])?.done, y = now.read.get(b[0])?.done; if (!x || !y) return null
+      const p = body(x), q = body(y), from = inText(p, a.slice(1)), to = inText(q, b.slice(1)), over = []
+      for (let i = a[0]; i <= b[0]; i++) for (const k of lying(i)) if (!(i === b[0] && k.q[0] >= to || i === a[0] && k.q[1] <= from) && !over.includes(k.m.id)) over.push(k.m.id)
+      return { words: pick.taken(), before: around(p.l, from, from)[0], after: around(q.l, to, to)[1], item: a[0], share: share(now), over } },
+    /** To a highlight, looked for from the page it was made on outwards. */
+    see: async id => { const m = marks.find(m => m.id === id); if (!m) return; await complete; const n = now.v.pageCount
+      for (let d = 0; d < n && !gone; d++) for (const i of d ? [m.item + d, m.item - d] : [clamp(m.item, 0, n - 1)]) { if (i < 0 || i >= n) continue; const o = await get(now, i).catch(() => null), e = o && lying(i).find(e => e.m === m); if (!e) continue
+        const t = tops(now), s = scroller(now); s.scrollTop = t[i] + e.lines[0][1] * (t[i + 1] - t[i] - GAP) - innerHeight * .3; return } },
     close: () => { gone = true; drop(now); now = null },
     ...(options.check ? { check: async (word, n = 0) => { for (const [i, , b] of slots(now)) { const o = await get(now, i); for (const r of o.runs) for (let k = r.text.indexOf(word); k >= 0; k = r.text.indexOf(word, k + 1)) { const q = pick.box(o, r, k, k + word.length), y = b.top + (q[1] + q[3]) / 2 * b.height, x = b.left + (q[0] + q[2]) / 2 * b.width; if (y > 60 && y < innerHeight - 20 && x > 0 && x < innerWidth && n-- <= 0) return [x, y, r.text] } } return null } } : {}),
   }

@@ -11,6 +11,7 @@ html, body { margin: 0; height: 100%; overflow: hidden; background: var(--ground
 .slide i { position: absolute; background: rgba(255, 193, 7, .42) }
 .slide i.now { background: rgba(255, 120, 0, .6) }
 .slide u { position: absolute; background: rgba(127, 168, 184, .42) }
+.dark .slide, .dark #strip span { background: var(--page) }
 #notes { flex: none; margin: 0 8px; padding: 9px 4px; max-height: 34%; overflow: auto }
 #notes b { display: block; font-size: 10px; letter-spacing: .08em; font-weight: 600; color: var(--quiet) }
 #notes p { user-select: text; -webkit-user-select: text; margin: 6px 0 0; white-space: pre-wrap }
@@ -74,3 +75,10 @@ html, body { margin: 0; height: 100%; overflow: hidden; background: var(--ground
 #pages { user-select: none; -webkit-user-select: none }
 #pages .marks { position: absolute; inset: 0; pointer-events: none; opacity: .42; mix-blend-mode: multiply }
 #pages .marks i { position: absolute; background: rgb(127, 168, 184) }
+.dark#pages .marks { mix-blend-mode: screen; opacity: .5 }
+
+/* Highlights: a light colour lets black letters through, and on a dark page a deep one lets light letters through. */
+.inks { position: absolute; inset: 0; pointer-events: none; mix-blend-mode: multiply }
+.dark .inks { mix-blend-mode: screen }
+.inks em { position: absolute }
+.inks .said::after { content: ''; position: absolute; right: -4px; top: -3px; width: 4px; height: 4px; border-radius: 2px; background: var(--dot) }
