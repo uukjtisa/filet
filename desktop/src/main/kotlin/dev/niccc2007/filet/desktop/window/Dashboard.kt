@@ -1,13 +1,11 @@
 package dev.niccc2007.filet.desktop.window
 
-import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
@@ -36,19 +34,17 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.Path
-import androidx.compose.ui.graphics.drawscope.DrawScope
-import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.unit.dp
 import dev.niccc2007.filet.desktop.Endpoint
+import dev.niccc2007.filet.desktop.GraphLook
 import dev.niccc2007.filet.desktop.Share
+import dev.niccc2007.filet.desktop.core.Traffic
 import dev.niccc2007.filet.desktop.core.TrafficView
 import dev.niccc2007.filet.desktop.mount.MountResult
 import dev.niccc2007.filet.desktop.mount.Probe
+import dev.niccc2007.filet.desktop.mount.Space
 import dev.niccc2007.filet.desktop.mount.WebClientLimit
 import dev.niccc2007.filet.desktop.ui.Btn
 import dev.niccc2007.filet.desktop.ui.BtnKind
@@ -56,6 +52,7 @@ import dev.niccc2007.filet.desktop.ui.FolderMark
 import dev.niccc2007.filet.desktop.ui.Glyph
 import dev.niccc2007.filet.desktop.ui.GlyphButton
 import dev.niccc2007.filet.desktop.ui.GlyphIcon
+import dev.niccc2007.filet.desktop.ui.GrowColumn
 import dev.niccc2007.filet.desktop.ui.Ink
 import dev.niccc2007.filet.desktop.ui.MenuEntry
 import dev.niccc2007.filet.desktop.ui.MoreButton
@@ -72,12 +69,11 @@ import dev.niccc2007.filet.desktop.ui.TrayWords
 import dev.niccc2007.filet.desktop.ui.Txt
 import dev.niccc2007.filet.desktop.ui.browse
 import dev.niccc2007.filet.desktop.ui.copy
+import dev.niccc2007.filet.desktop.ui.grow
 import dev.niccc2007.filet.desktop.ui.rememberMenu
 import dev.niccc2007.filet.desktop.ui.rightClickMenu
 import dev.niccc2007.filet.desktop.usb.PluggedController
 
-private val SENT = Ink.accent
-private val RECEIVED = Ink.ok
 private val PANEL_EDGE = Color(0xFF31424A)
 private val PANEL_HEAD = Color(0xFF1A2428)
 
@@ -98,55 +94,83 @@ internal fun Dashboard(
 ) {
     val facts by tool.facts.collectAsState()
     var note by remember { mutableStateOf<String?>(null) }
-    // Read by the graphs while they draw: a new sample redraws them and rebuilds nothing.
+    // Read by the figures while they draw: a new reading redraws them and rebuilds nothing.
     val traffic = tool.traffic.collectAsState()
+    // Changed here at once and told to the tool after, which keeps it. Taken from the tool until the first change.
+    var changed by remember { mutableStateOf<GraphLook?>(null) }
+    val look = changed ?: facts.graph
+    val onLook = { l: GraphLook -> l.whole().let { changed = it; tool.graph(it) } }
+    val session = rememberSession(tool, look)
+    val places = remember { Places() }
+    val shares by tool.shares.collectAsState()
+    val folder = { path: String -> shares.firstOrNull { it.path == path }?.name }
+    val memory = look.memory && facts.showsMemory
 
     Column(Modifier.fillMaxSize()) {
         UpdateBar(tool)
-        ScrollPane(Modifier.fillMaxSize()) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Txt(facts.name, 15, bold = true, oneLine = true, modifier = Modifier.weight(1f))
-                GlyphButton(Glyph.GEAR, "Settings", size = 18.dp, onClick = onSettings)
-            }
-            note?.let { Txt(it, 13, Ink.warn) }
-            BoxWithConstraints {
-                val wide = maxWidth >= 780.dp
-                Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
-                    if (wide) Row(Modifier.height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(14.dp)) {
-                        SharingPanel(tool, facts.connected, traffic, Modifier.width(270.dp).fillMaxHeight()) { note = it }
-                        TrafficPanel(traffic, Modifier.weight(1f).fillMaxHeight())
+        BoxWithConstraints(Modifier.fillMaxSize()) {
+            // The page fills the window: what is left over goes to the graphs, never to an empty foot.
+            val tall = maxHeight - PAGE_EDGES
+            val wide = maxWidth >= 820.dp
+            val slim = maxWidth < 1_020.dp
+            ScrollPane(Modifier.fillMaxSize()) {
+                GrowColumn(Modifier.fillMaxWidth().heightIn(min = tall), gap = 14.dp) {
+                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Txt(facts.name, 15, bold = true, oneLine = true, modifier = Modifier.weight(1f))
+                            GlyphButton(Glyph.GEAR, "Settings", size = 18.dp, onClick = onSettings)
+                        }
+                        note?.let { Txt(it, 13, Ink.warn) }
+                    }
+                    val graphs: @Composable (Modifier) -> Unit = { m -> TrafficPanel(session, places, traffic, look, onLook, facts.showsMemory, slim, folder, m) }
+                    val shared: @Composable (Modifier) -> Unit = { m -> SharedPanel(tool, networks, traffic, session, look, m, { note = it }, onEditShare, pick) }
+                    if (wide) {
+                        Row(Modifier.fillMaxWidth().grow(1_000f, most = 480.dp), horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+                            GrowColumn(Modifier.width(270.dp).fillMaxHeight(), gap = 14.dp) {
+                                SharingPanel(tool, facts.connected, traffic, if (memory) Modifier else Modifier.grow()) { note = it }
+                                if (memory) MemoryPanel(session, places, look, Modifier.grow())
+                            }
+                            graphs(Modifier.weight(1f).fillMaxHeight())
+                        }
+                        Row(Modifier.fillMaxWidth().grow(), horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+                            shared(Modifier.weight(1f).fillMaxHeight())
+                            GrowColumn(Modifier.weight(1f).fillMaxHeight(), gap = 14.dp) {
+                                DevicesPanel(tool, rows, traffic, session, look, Modifier.grow(), open)
+                                PluggedPanel(tool)
+                            }
+                        }
                     } else {
                         SharingPanel(tool, facts.connected, traffic, Modifier) { note = it }
-                        TrafficPanel(traffic, Modifier)
+                        graphs(Modifier)
+                        if (memory) MemoryPanel(session, places, look, Modifier)
+                        shared(Modifier)
+                        DevicesPanel(tool, rows, traffic, session, look, Modifier, open)
+                        PluggedPanel(tool)
                     }
-                    val left: @Composable (Modifier) -> Unit = { m -> SharedPanel(tool, networks, traffic, m, { note = it }, onEditShare, pick) }
-                    val right: @Composable (Modifier) -> Unit = { m ->
-                        Column(m, verticalArrangement = Arrangement.spacedBy(14.dp)) {
-                            DevicesPanel(tool, rows, open)
-                            PluggedPanel(tool)
-                        }
-                    }
-                    if (wide) Row(horizontalArrangement = Arrangement.spacedBy(14.dp)) { left(Modifier.weight(1f)); right(Modifier.weight(1f)) }
-                    else { left(Modifier); right(Modifier) }
                 }
             }
         }
     }
 }
 
+/** What the page has around it above and below. */
+private val PAGE_EDGES = 32.dp
+
 // ── the panel every part is drawn in ────────────────────────────────────────────────────────
 
+/** [content]'s children lie one under another, and one marked [grow] takes the panel's spare height. [under] is a second line of its header. */
 @Composable
-private fun Section(
+internal fun Section(
     icon: Glyph,
     title: String,
     modifier: Modifier = Modifier,
     count: String = "",
     actions: @Composable RowScope.() -> Unit = {},
-    content: @Composable ColumnScope.() -> Unit,
+    under: (@Composable RowScope.() -> Unit)? = null,
+    content: @Composable () -> Unit,
 ) {
     val shape = RoundedCornerShape(12.dp)
-    Column(modifier.fillMaxWidth().clip(shape).background(Ink.panel).border(1.dp, PANEL_EDGE, shape)) {
+    GrowColumn(modifier.fillMaxWidth().clip(shape).background(Ink.panel).border(1.dp, PANEL_EDGE, shape)) {
         Row(
             Modifier.fillMaxWidth().background(PANEL_HEAD).heightIn(min = 42.dp).padding(start = 14.dp, end = 8.dp, top = 6.dp, bottom = 6.dp),
             verticalAlignment = Alignment.CenterVertically,
@@ -157,6 +181,10 @@ private fun Section(
             Txt(count, 12, Ink.muted, oneLine = true, modifier = Modifier.weight(1f))
             actions()
         }
+        if (under != null) Row(
+            Modifier.fillMaxWidth().background(PANEL_HEAD).padding(start = 14.dp, end = 8.dp, bottom = 7.dp),
+            verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(9.dp),
+        ) { under() }
         Rule(PANEL_EDGE)
         content()
     }
@@ -166,7 +194,7 @@ private fun Section(
 private fun Rule(color: Color = Ink.line) = Box(Modifier.fillMaxWidth().height(1.dp).background(color))
 
 @Composable
-private fun Empty(text: String) = Box(Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 22.dp), contentAlignment = Alignment.Center) {
+private fun Empty(text: String) = Box(Modifier.fillMaxWidth().grow().padding(horizontal = 14.dp, vertical = 22.dp), contentAlignment = Alignment.Center) {
     Txt(text, 13, Ink.muted)
 }
 
@@ -194,7 +222,7 @@ private fun CopyButton(text: String, name: String = "Copy") {
 
 private fun plural(n: Int, what: String) = "$n $what" + if (n == 1) "" else "s"
 
-// ── sharing and traffic ─────────────────────────────────────────────────────────────────────
+// ── sharing ─────────────────────────────────────────────────────────────────────
 
 @Composable
 private fun SharingPanel(tool: Tool, connected: Int, traffic: State<TrafficView>, modifier: Modifier, onNote: (String?) -> Unit) {
@@ -222,7 +250,7 @@ private fun SharingPanel(tool: Tool, connected: Int, traffic: State<TrafficView>
                 }
             }
         }
-        Spacer(Modifier.weight(1f))
+        Spacer(Modifier.fillMaxWidth().grow())
         Rule()
         val sent by remember { derivedStateOf { Probe.size(traffic.value.sentToday) } }
         val received by remember { derivedStateOf { Probe.size(traffic.value.receivedToday) } }
@@ -242,79 +270,11 @@ private fun RowScope.Figure(name: String, value: String) = Column(Modifier.weigh
     Txt(value, 14, bold = true, oneLine = true)
 }
 
-@Composable
-private fun TrafficPanel(traffic: State<TrafficView>, modifier: Modifier) {
-    Section(Glyph.PULSE, "Traffic", modifier, actions = { Legend("Sent", SENT); Legend("Received", RECEIVED); Spacer(Modifier.width(4.dp)) }) {
-        val top by remember { derivedStateOf { Graph.top(traffic.value.sent, traffic.value.received) } }
-        val speed by remember { derivedStateOf { traffic.value.let { if (it.moving == null) "Idle" else Graph.speed(it.sentSpeed + it.receivedSpeed) } } }
-        val moving by remember { derivedStateOf { traffic.value.moving.orEmpty() } }
-        Box(Modifier.fillMaxWidth().padding(start = 14.dp, end = 14.dp, top = 10.dp).height(112.dp)) {
-            Canvas(Modifier.fillMaxSize()) {
-                for (i in 1..2) drawLine(Ink.line, Offset(0f, size.height * i / 3), Offset(size.width, size.height * i / 3))
-                val v = traffic.value
-                drawLine(Ink.edge, Offset(0f, size.height), Offset(size.width, size.height))
-                graph(v.received, top, RECEIVED, fill = false)
-                // Last, so the two lying flat together show as one line and always the same one.
-                graph(v.sent, top, SENT, fill = true)
-            }
-            Txt(Graph.speed(top), 10.5, Ink.muted, modifier = Modifier.align(Alignment.TopEnd))
-        }
-        Row(
-            Modifier.fillMaxWidth().heightIn(min = 38.dp).padding(start = 14.dp, end = 14.dp, top = 8.dp, bottom = 10.dp),
-            verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp),
-        ) {
-            Txt(speed, 15, bold = true, oneLine = true)
-            Txt(moving, 12.5, Ink.muted, oneLine = true, modifier = Modifier.weight(1f))
-        }
-    }
-}
-
-@Composable
-private fun Legend(name: String, color: Color) = Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-    Box(Modifier.size(9.dp, 3.dp).background(color, RoundedCornerShape(2.dp)))
-    Txt(name, 12, Ink.dim)
-}
-
-/** The graphs' numbers, apart from their drawing. Samples are bytes in half a second. */
-internal object Graph {
-    /** The graph's top, in bytes a second: a round figure over the highest point, and never under 1 MB/s. */
-    fun top(vararg lines: List<Long>): Long {
-        val most = (lines.maxOfOrNull { l -> l.maxOrNull() ?: 0 } ?: 0) * 2
-        var unit = 1_000_000L
-        while (true) {
-            for (k in longArrayOf(1, 2, 5)) if (unit * k >= most) return unit * k
-            unit *= 10
-        }
-    }
-
-    fun speed(bytes: Long): String = when {
-        bytes >= 10_000_000 && bytes % 1_000_000 == 0L -> "${bytes / 1_000_000} MB/s"
-        bytes >= 1_000_000 -> "%.1f MB/s".format(java.util.Locale.ROOT, bytes / 1e6)
-        else -> "${bytes / 1000} KB/s"
-    }
-}
-
-/** One line of the graph. With nothing moving it lies flat along the bottom: a graph with no line reads as one that isn't working. */
-private fun DrawScope.graph(samples: List<Long>, top: Long, color: Color, fill: Boolean, width: Float = 1.6f) {
-    val line = if (samples.size < 2) listOf(0L, 0L) else samples
-    val step = size.width / (line.size - 1)
-    fun y(v: Long) = size.height - 1.dp.toPx() - (v * 2f / top) * (size.height - 6.dp.toPx())
-    val p = Path()
-    line.forEachIndexed { i, v -> if (i == 0) p.moveTo(0f, y(v)) else p.lineTo(i * step, y(v)) }
-    drawPath(p, color, style = Stroke(width.dp.toPx()))
-    if (fill) {
-        p.lineTo(size.width, size.height)
-        p.lineTo(0f, size.height)
-        p.close()
-        drawPath(p, color, alpha = 0.14f)
-    }
-}
-
 // ── what this PC offers ─────────────────────────────────────────────────────────────────────
 
 @Composable
 private fun SharedPanel(
-    tool: Tool, networks: List<NetCheck.Profile>?, traffic: State<TrafficView>, modifier: Modifier,
+    tool: Tool, networks: List<NetCheck.Profile>?, traffic: State<TrafficView>, session: Session, look: GraphLook, modifier: Modifier,
     onNote: (String?) -> Unit, onEdit: (String) -> Unit, pick: (PickRequest) -> Unit,
 ) {
     val shares by tool.shares.collectAsState()
@@ -345,7 +305,7 @@ private fun SharedPanel(
                 if (i > 0) Rule()
                 ShareRow(
                     tool, s, e = if (running) endpoints.firstOrNull { it.path == s.path } else null, gone = missing.any { it.path == s.path },
-                    traffic, qrOpen = qr == s.path, onQr = { qr = if (qr == s.path) null else s.path },
+                    traffic, session, look, qrOpen = qr == s.path, onQr = { qr = if (qr == s.path) null else s.path },
                     onNote = onNote, onEdit = { onNote(null); onEdit(s.path) }, pick = pick,
                 )
             }
@@ -355,7 +315,7 @@ private fun SharedPanel(
 
 @Composable
 private fun ShareRow(
-    tool: Tool, s: Share, e: Endpoint?, gone: Boolean, traffic: State<TrafficView>, qrOpen: Boolean, onQr: () -> Unit,
+    tool: Tool, s: Share, e: Endpoint?, gone: Boolean, traffic: State<TrafficView>, session: Session, look: GraphLook, qrOpen: Boolean, onQr: () -> Unit,
     onNote: (String?) -> Unit, onEdit: () -> Unit, pick: (PickRequest) -> Unit,
 ) {
     val facts by tool.facts.collectAsState()
@@ -384,8 +344,8 @@ private fun ShareRow(
         add(MenuEntry.Sep)
         add(MenuEntry.Item("Remove", danger = true) { tool.removeShare(s.path) })
     }
-    Box(Modifier.fillMaxWidth().rightClickMenu(menu)) {
-        Column(Modifier.padding(horizontal = 12.dp, vertical = 11.dp)) {
+    Box(Modifier.fillMaxWidth().then(if (e != null) Modifier.grow() else Modifier).rightClickMenu(menu)) {
+        GrowColumn(Modifier.fillMaxHeight().padding(horizontal = 12.dp, vertical = 11.dp)) {
             ItemHead(IconLook.LIVE, s.name, if (gone) "${s.path}  (folder not found)" else s.path, if (gone) Ink.warn else Ink.muted, mono = !gone) {
                 if (s.signIn) Pill("Sign-in", PillKind.IDLE)
                 Pill(if (s.writable) "Read+write" else "Read only", PillKind.IDLE)
@@ -402,16 +362,8 @@ private fun ShareRow(
                         if (i == 0 && link != null) GlyphButton(Glyph.QR, "QR code", on = qrOpen, onClick = onQr)
                     }
                 }
-                val today by remember(s.path) { derivedStateOf { Probe.size(traffic.value.folderToday[s.path] ?: 0) } }
-                Row(Modifier.padding(start = 46.dp, top = 6.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    Canvas(Modifier.size(74.dp, 24.dp)) {
-                        val v = traffic.value
-                        val line = v.folderGraph[s.path]
-                        if (line == null) drawLine(Ink.edge, Offset(0f, size.height - 2.dp.toPx()), Offset(size.width, size.height - 2.dp.toPx()), 1.4.dp.toPx())
-                        else graph(line, Graph.top(line), SENT, fill = false, width = 1.4f)
-                    }
-                    Txt("$today today", 12, Ink.muted)
-                }
+                val today by remember(s.path) { derivedStateOf { Probe.size(traffic.value.today[s.path] ?: 0) } }
+                Own(session, look, s.path, today, Modifier.grow())
             }
             if (qrOpen && link != null) Box(Modifier.padding(top = 12.dp)) { QrBlock(link) }
         }
@@ -419,10 +371,21 @@ private fun ShareRow(
     }
 }
 
+/** A folder's or a drive's own graph and today's figure, on one line that takes its row's spare height. */
+@Composable
+private fun Own(session: Session, look: GraphLook, source: String, today: String, modifier: Modifier, before: @Composable () -> Unit = {}) {
+    Row(modifier.fillMaxWidth().padding(start = 46.dp, top = 6.dp).heightIn(min = 24.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+        before()
+        SourceGraph(session, look, source, Modifier.weight(1f).fillMaxHeight().heightIn(min = 24.dp))
+        // As wide on every row, so the graphs above one another end on one line.
+        Box(Modifier.width(92.dp), contentAlignment = Alignment.CenterEnd) { Txt("$today today", 12, Ink.muted, oneLine = true) }
+    }
+}
+
 // ── phones and PCs ──────────────────────────────────────────────────────────────────────────
 
 @Composable
-private fun DevicesPanel(tool: Tool, rows: List<MountModel.PhoneRow>, open: (Sheet) -> Unit) {
+private fun DevicesPanel(tool: Tool, rows: List<MountModel.PhoneRow>, traffic: State<TrafficView>, session: Session, look: GraphLook, modifier: Modifier, open: (Sheet) -> Unit) {
     val facts by tool.facts.collectAsState()
     val mounts by tool.mounts.collectAsState()
     val problem by tool.problem.collectAsState()
@@ -434,7 +397,7 @@ private fun DevicesPanel(tool: Tool, rows: List<MountModel.PhoneRow>, open: (She
     val refused by tool.driverRefused.collectAsState()
     val looking = "refresh" in busy || "sweep" in busy
     Section(
-        Glyph.PHONE, "Phones and PCs",
+        Glyph.PHONE, "Phones and PCs", modifier,
         count = when {
             looking -> "Looking..."
             rows.isEmpty() -> ""
@@ -463,7 +426,7 @@ private fun DevicesPanel(tool: Tool, rows: List<MountModel.PhoneRow>, open: (She
             key(r.id) {
                 if (i > 0) Rule()
                 DeviceRow(
-                    tool, r, view = r.drive?.let { d -> mounts.firstOrNull { it.attached == d } }, letters = facts.usesLetters, problem = problem,
+                    tool, r, traffic, session, look, view = r.drive?.let { d -> mounts.firstOrNull { it.attached == d } }, letters = facts.usesLetters, problem = problem,
                     working = r.id in busy, addingDriver = "driver" in busy, error = errors[r.id], open = open,
                 )
             }
@@ -473,7 +436,7 @@ private fun DevicesPanel(tool: Tool, rows: List<MountModel.PhoneRow>, open: (She
 
 @Composable
 private fun DeviceRow(
-    tool: Tool, r: MountModel.PhoneRow, view: MountView?, letters: Boolean, problem: String?, working: Boolean, addingDriver: Boolean,
+    tool: Tool, r: MountModel.PhoneRow, traffic: State<TrafficView>, session: Session, look: GraphLook, view: MountView?, letters: Boolean, problem: String?, working: Boolean, addingDriver: Boolean,
     error: MountResult.Failed?, open: (Sheet) -> Unit,
 ) {
     val mounted = r.state == MountModel.State.MOUNTED
@@ -500,8 +463,11 @@ private fun DeviceRow(
             r.peer?.let { if (it.writable) "read+write" else "read only" },
         ).joinToString(" · ")
     }
-    Box(Modifier.fillMaxWidth().rightClickMenu(menu)) {
-        Column(Modifier.alpha(if (away) 0.62f else 1f).padding(horizontal = 12.dp, vertical = 11.dp)) {
+    // Only the tool's own drives are counted: what goes through Windows' own never passes here.
+    val space = view?.space
+    val counted = mounted && !dead && space != null && r.drive?.own == true
+    Box(Modifier.fillMaxWidth().then(if (counted) Modifier.grow() else Modifier).rightClickMenu(menu)) {
+        GrowColumn(Modifier.fillMaxHeight().alpha(if (away) 0.62f else 1f).padding(horizontal = 12.dp, vertical = 11.dp)) {
             ItemHead(when { dead -> IconLook.WARN; away -> IconLook.DIM; else -> IconLook.LIVE }, r.label, under) {
                 when {
                     dead -> Pill("Not answering", PillKind.WARN)
@@ -518,11 +484,17 @@ private fun DeviceRow(
                 }
                 if (entries.isNotEmpty()) MoreButton(menu, entries)
             }
+            if (counted) {
+                Box(Modifier.padding(start = 46.dp, top = 4.dp)) { Meter(if (space.totalBytes > 0) space.usedBytes.toFloat() / space.totalBytes else 0f) }
+                val where = r.drive!!.where
+                val source by remember(where) { derivedStateOf { session.changed; session.sources.lastOrNull { Traffic.isDrive(it) && Traffic.driveAt(it) == where } ?: "" } }
+                val today by remember(where) { derivedStateOf { Probe.size(traffic.value.today.filterKeys { Traffic.isDrive(it) && Traffic.driveAt(it) == where }.values.sum()) } }
+                Own(session, look, source, today, Modifier.grow()) { Txt(used(space), 12, Ink.muted, oneLine = true) }
+            }
             Column(Modifier.padding(start = 46.dp, top = 4.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
-                val space = view?.space
-                if (mounted && space != null && !dead) {
+                if (!counted && mounted && space != null && !dead) {
                     Meter(if (space.totalBytes > 0) space.usedBytes.toFloat() / space.totalBytes else 0f)
-                    Txt("${Probe.size(space.usedBytes)} used · ${Probe.size(space.availableBytes)} free", 12, Ink.muted)
+                    Txt(used(space), 12, Ink.muted)
                 }
                 r.phone?.moveTo?.takeIf { mounted }?.let { Txt("Moves to $it: when it answers", 12.5, Ink.accent) }
                 when {
@@ -543,6 +515,8 @@ private fun DeviceRow(
         PointerMenu(menu, entries)
     }
 }
+
+private fun used(space: Space) = "${Probe.size(space.usedBytes)} used · ${Probe.size(space.availableBytes)} free"
 
 /** Used against total, in the mark's two blues. */
 @Composable

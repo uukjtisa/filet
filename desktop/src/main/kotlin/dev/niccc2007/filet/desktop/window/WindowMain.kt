@@ -56,7 +56,7 @@ internal object WindowMain {
                 delay(30_000)
                 withContext(Dispatchers.IO) { CdsArchive.ensure()?.let { System.err.println("class archive: $it") } }
             }
-            val state = rememberWindowState(size = fitted(DpSize(1100.dp, 860.dp)), position = WindowPosition(Alignment.Center))
+            val state = rememberWindowState(size = fitted(DpSize(1100.dp, 900.dp)), position = WindowPosition(Alignment.Center))
             var asking by remember { mutableStateOf(false) }
             val close = {
                 when {

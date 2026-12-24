@@ -122,7 +122,7 @@ compose.desktop {
          * and the network are what it waits for.
          */
         jvmArgs += listOf(
-            "-XX:+UseSerialGC", "-Xms8m", "-Xmx128m", "-XX:MinHeapFreeRatio=10", "-XX:MaxHeapFreeRatio=25",
+            "-XX:+UseSerialGC", "-Xms8m", "-Xmx128m", "-XX:MinHeapFreeRatio=10", "-XX:MaxHeapFreeRatio=25", "-XX:-ShrinkHeapInSteps",
             "-Xss256k", "-XX:ReservedCodeCacheSize=32m", "-XX:TieredStopAtLevel=1", "-Dsun.java2d.d3d=false",
         )
 
@@ -258,10 +258,76 @@ tasks.matching { it.name == "createDistributable" }.configureEach {
         )
     }
 }
+
+/**
+ * jpackage's own installer template with one thing added: the registry key other programs find the
+ * tool by (`core/Announced`) goes with the tool when it is uninstalled, whichever way that is done.
+ *
+ * jpackage has no option for the registry, only a folder of files to use in place of its own. The
+ * template is taken from the JDK that makes the installer and added to, so a newer JDK's changes come
+ * along, and one that no longer has the two places this goes stops the build instead of leaving it out.
+ */
+val installerTemplate by tasks.registering {
+    val out = layout.buildDirectory.dir("installer-template")
+    val home = providers.provider { compose.desktop.application.javaHome }
+    inputs.property("javaHome", home)
+    outputs.dir(out)
+    doLast {
+        val jmod = File(home.get(), "jmods/jdk.jpackage.jmod")
+        val own = ZipFile(jmod).use { z ->
+            z.getInputStream(z.getEntry("classes/jdk/jpackage/internal/resources/main.wxs")).bufferedReader().readText()
+        }
+        val root = """<Directory Id="TARGETDIR" Name="SourceDir"/>"""
+        val files = """<ComponentGroupRef Id="Files"/>"""
+        check(root in own && files in own) { "jpackage's main.wxs in $jmod has changed; the uninstall of the registry key has nowhere to go" }
+        val key = """
+    <DirectoryRef Id="TARGETDIR">
+      <Component Id="FiletAnnounced" Guid="{5B1E8C39-7D0B-4C0E-9C63-2E6C1B7A40D5}">
+        <RegistryKey Root="HKCU" Key="Software\Filet\FDNT" ForceDeleteOnUninstall="yes">
+          <RegistryValue Name="Contract" Type="integer" Value="1" KeyPath="yes"/>
+        </RegistryKey>
+      </Component>
+    </DirectoryRef>"""
+        out.get().asFile.apply { mkdirs() }.resolve("main.wxs")
+            .writeText(own.replace(root, root + key).replace(files, files + """<ComponentRef Id="FiletAnnounced"/>"""))
+    }
+}
+
+interface Runs { @get:Inject val exec: ExecOperations }
+
+/**
+ * The two Windows installers, made by jpackage from the folder above with [installerTemplate]. The
+ * plugin's own call is replaced rather than followed: it empties the folder jpackage takes its files
+ * from right before it runs, and offers no option for another.
+ */
 tasks.withType<org.jetbrains.compose.desktop.application.tasks.AbstractJPackageTask>().matching { it.name == "packageMsi" || it.name == "packageExe" }.configureEach {
     if (System.getProperty("os.name").startsWith("Windows")) {
-        dependsOn("createDistributable")
+        dependsOn("createDistributable", installerTemplate)
         appImage.set(toolImage)
+        val template = installerTemplate.map { it.outputs.files.singleFile }
+        inputs.dir(template)
+        val runs = objects.newInstance<Runs>()
+        val type = if (name == "packageMsi") "msi" else "exe"
+        val licence = rootProject.file("LICENSE")
+        val version = toolVersion
+        actions = emptyList()
+        doLast {
+            val to = destinationDir.get().asFile
+            to.deleteRecursively()
+            to.mkdirs()
+            runs.exec.exec {
+                // WiX, which jpackage looks for on the path; the plugin has fetched it.
+                environment("PATH", wixToolsetDir.get().asFile.path + File.pathSeparator + System.getenv("PATH"))
+                commandLine(
+                    File(javaHome.get(), "bin/jpackage.exe").path, "--type", type, "--app-image", appImage.get().asFile.path,
+                    "--dest", to.path, "--resource-dir", template.get().path, "--license-file", licence.path,
+                    "--name", "Filet Desktop Network Tool", "--app-version", version, "--vendor", "Niccc2007",
+                    "--description", "Offer folders from this PC to Filet on your phone, and mount what the phone offers back.",
+                    "--win-per-user-install", "--win-shortcut", "--win-menu", "--win-menu-group", "Filet",
+                    "--win-upgrade-uuid", "8E3C4C2A-6A5E-4D13-9B0F-7A2D1C4E5F60",
+                )
+            }
+        }
     }
 }
 

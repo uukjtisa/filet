@@ -1,6 +1,7 @@
 package dev.niccc2007.filet.desktop.core
 
 import dev.niccc2007.filet.desktop.CloseTo
+import dev.niccc2007.filet.desktop.GraphLook
 
 /** Everything the window shows that is a plain setting or a fact about this PC, read again after every change. */
 data class Facts(
@@ -27,6 +28,9 @@ data class Facts(
     val choosesDrives: Boolean = false,
     val canInstall: Boolean = false,
     val canUninstall: Boolean = false,
+    val graph: GraphLook = GraphLook(),
+    /** Whether this system says how much memory the tool uses. */
+    val showsMemory: Boolean = true,
 ) : java.io.Serializable
 
 /** The names both ends of the link use, so neither can spell one its own way. */

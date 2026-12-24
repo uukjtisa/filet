@@ -147,4 +147,16 @@ class ConfigTest {
         assertEquals(c, store.load())
         assertFalse(Files.exists(dir.resolve("config.json.part")))
     }
+
+    @Test fun `how the graphs were left is kept, and a file without it gets the usual look`() {
+        val c = Config.fresh()
+        val left = GraphLook(range = GraphRange.TEN, keep = false, two = true, together = false, where = false, memory = false, half = false, received = false)
+        assertEquals(left, ConfigCodec.decode(ConfigCodec.encode(c.copy(graph = left))).config.graph)
+        val before = org.json.JSONObject(ConfigCodec.encode(c)).apply { remove("graph") }.toString()
+        assertEquals(GraphLook(), ConfigCodec.decode(before).config.graph)
+        // A range whose button is gone, and neither line: put right rather than drawn empty.
+        assertEquals(GraphRange.TWO, GraphLook(range = GraphRange.SESSION, keep = false).whole().range)
+        assertEquals(GraphRange.TWO, GraphLook(range = GraphRange.HALF, half = false).whole().range)
+        assertTrue(GraphLook(sent = false, received = false).whole().sent)
+    }
 }
