@@ -258,6 +258,9 @@ class HiveHub(
     /** Whether [id] is a Filet's, so that it has a list to show here. */
     fun isMember(id: String): Boolean = place(id) != null
 
+    /** The other Filet whose drive's top is [root], or null when that drive is something else. */
+    fun connectionAt(root: VPath): NetConnection? = if (root.scheme != SCHEME) null else filets().firstOrNull { rootOf(it) == root }
+
     /** The drives whose files the lists leave out, as [dev.niccc2007.filet.browser.DriveStanding] has them. */
     val hidden = MutableStateFlow<Set<VPath>>(emptySet())
 

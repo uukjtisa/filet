@@ -877,6 +877,7 @@ fun HomeOverview(vm: BrowserViewModel, pane: PaneController) {
                 DriveDialog.MENU -> DriveMenu(vm, v) { next -> driveFor = next?.let { path to it } }
                 DriveDialog.RENAME -> RenameDriveDialog(vm, v, close)
                 DriveDialog.DETAILS -> DriveDetailsDialog(v, close)
+                DriveDialog.LISTS -> vm.hive.connectionAt(path)?.let { dev.niccc2007.filet.hive.HiveSheet(vm, it, close) } ?: close()
             }
         }
     }

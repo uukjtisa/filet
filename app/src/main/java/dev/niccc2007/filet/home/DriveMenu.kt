@@ -25,7 +25,7 @@ import dev.niccc2007.filet.vfs.provider.RootProvider
 import dev.niccc2007.filet.vfs.provider.SafProvider
 
 /** Which of a drive's dialogues is up. One at a time, so one value. */
-internal enum class DriveDialog { MENU, RENAME, DETAILS }
+internal enum class DriveDialog { MENU, RENAME, DETAILS, LISTS }
 
 /**
  * What holding a storage tile on Home offers.
@@ -91,6 +91,10 @@ internal fun DriveMenu(
             DlgPick(FiletIcons.Plus, dev.niccc2007.filet.ui.Labels.OPEN_IN_NEW_TAB) {
                 close()
                 vm.addTab(at = v.node.path)
+            }
+            // Another Filet that keeps its list with this one: which of the lists here have its files.
+            if (vm.hive.connectionAt(v.node.path) != null) {
+                DlgPick(FiletIcons.Rows, "Its files in Filet's lists") { onPick(DriveDialog.LISTS) }
             }
             DlgPick(FiletIcons.Info, "Details") { onPick(DriveDialog.DETAILS) }
             // What takes the space on this drive, from its top. See storage/DiskMaps.kt.
