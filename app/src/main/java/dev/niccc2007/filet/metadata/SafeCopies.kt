@@ -2,6 +2,7 @@ package dev.niccc2007.filet.metadata
 
 import dev.niccc2007.filet.vfs.VPath
 import dev.niccc2007.filet.vfs.Vfs
+import dev.niccc2007.filet.vfs.useWhole
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
@@ -29,9 +30,9 @@ class SafeCopies(private val vfs: Vfs, private val dir: VPath) {
         val stem = "${System.currentTimeMillis()}-${System.nanoTime()}"
         val bytes = dir.child("$stem$BIN")
         val where = dir.child("$stem$PATH")
-        vfs.openWrite(bytes).use { it.write(original) }
+        vfs.openWrite(bytes).useWhole { it.write(original) }
         check((vfs.stat(bytes)?.size ?: -1L) == original.size.toLong()) { "the copy is short" }
-        vfs.openWrite(where).use { it.write(path.toString().toByteArray()) }
+        vfs.openWrite(where).useWhole { it.write(path.toString().toByteArray()) }
         Copy(bytes, where)
     }
 
@@ -69,7 +70,7 @@ class SafeCopies(private val vfs: Vfs, private val dir: VPath) {
             }
             val ok = runCatching {
                 val original = vfs.openRead(binPath).use { it.readBytes() }
-                vfs.openWrite(path, append = false).use { it.write(original) }
+                vfs.openWrite(path, append = false).useWhole { it.write(original) }
                 vfs.openRead(path).use { it.readBytes() }.contentEquals(original)
             }.getOrDefault(false)
             if (ok) {

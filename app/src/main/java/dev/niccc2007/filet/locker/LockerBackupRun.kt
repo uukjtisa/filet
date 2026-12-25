@@ -9,6 +9,7 @@ import dev.niccc2007.filet.pick.PickFilter
 import dev.niccc2007.filet.pick.PickResult
 import dev.niccc2007.filet.pick.PickSpec
 import dev.niccc2007.filet.vfs.VPath
+import dev.niccc2007.filet.vfs.useWhole
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.launch
@@ -97,7 +98,7 @@ fun BrowserViewModel.saveRecoveryKeyFile(vault: LockerVault, code: String) {
         viewModelScope.launch {
             val ok = withContext(Dispatchers.IO) {
                 // print this. no really, print it
-                runCatching { filetGraph.vfs.openWrite(target).use { it.write(recoveryFileText(code).toByteArray()) } }.isSuccess
+                runCatching { filetGraph.vfs.openWrite(target).useWhole { it.write(recoveryFileText(code).toByteArray()) } }.isSuccess
             }
             if (ok) {
                 filetGraph.wrote(listOf(target))
@@ -157,7 +158,7 @@ fun BrowserViewModel.exportLockerBackup(vault: LockerVault, target: VPath, passw
         val part = folder.child(".filet-saving-" + target.name)
         val result = withContext(Dispatchers.IO) {
             try {
-                vfs.openWrite(part).use { out ->
+                vfs.openWrite(part).useWhole { out ->
                     // Its name sealed inside, so it comes back under it when added as a Locker.
                     vault.exportBackup(out, password, name = lockers.nameOf(vault.id)) { done, all ->
                         ledger.progress(id, if (all > 0) done.toFloat() / all else null, doneItems = done)

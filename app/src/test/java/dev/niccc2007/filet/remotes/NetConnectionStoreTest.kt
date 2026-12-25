@@ -34,18 +34,14 @@ class NetConnectionStoreTest {
         assertEquals(JSONObject(newer).toString(), saved.last().toString())
     }
 
-    /** Reads the list as Filet does, noting what didn't open, then saves it with a key store of its own. */
+    /** Reads the list as Filet does, then saves it with a key store of its own. */
     private fun saved(
         raw: String,
         readWith: (String) -> String?,
         sealWith: (String) -> String,
         openWith: (String) -> String?,
         change: (NetConnection) -> NetConnection = { it },
-    ): List<JSONObject> {
-        val unopened = HashSet<String>()
-        val now = read(raw).mapNotNull { o -> NetConnectionJson.decode(o, readWith) { f, ok -> if (!ok) unopened += o.getString("id") + "/" + f } }
-        return read(NetConnectionJson.store(raw, now.map(change), sealWith, openWith) { id, f -> "$id/$f" in unopened })
-    }
+    ): List<JSONObject> = read(NetConnectionJson.store(raw, read(raw).mapNotNull { NetConnectionJson.decode(it, readWith) }.map(change), sealWith, openWith))
 
     @Test
     fun `no password is lost however the key store fails during a save`() {
@@ -56,6 +52,18 @@ class NetConnectionStoreTest {
             assertEquals(listOf("sealed:hush", "sealed:hush"), saved.map { it.getString("password") })
             assertEquals(5L, saved.first().getLong("lastUsedAt"))
         }
+    }
+
+    @Test
+    fun `a remote read while the key store failed keeps its password when it is saved later`() {
+        val raw = stored(remote("n1"), remote("n2"))
+        val held = NetConnectionJson.decode(read(raw).first(), keyStoreDown)!!
+        // By now everybody else reads it fine, as the save itself does.
+        val rest = read(raw).drop(1).mapNotNull { NetConnectionJson.decode(it, open) }
+        val saved = read(NetConnectionJson.store(raw, rest + held.copy(lastGood = "10.0.0.2"), seal, open))
+        assertEquals(listOf("sealed:hush", "sealed:hush"), saved.map { it.getString("password") })
+        val typed = read(NetConnectionJson.store(raw, rest + held.copy(password = "new"), seal, open))
+        assertEquals("sealed:new", typed.last().getString("password"))
     }
 
     @Test

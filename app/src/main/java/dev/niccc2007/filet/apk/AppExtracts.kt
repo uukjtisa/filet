@@ -6,6 +6,7 @@ import dev.niccc2007.filet.browser.humanSize
 import dev.niccc2007.filet.jobs.JobKind
 import dev.niccc2007.filet.log.FiletLog
 import dev.niccc2007.filet.vfs.VPath
+import dev.niccc2007.filet.vfs.useWhole
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
@@ -171,7 +172,7 @@ class AppExtracts(
                 }
             }
             if (type == "apk") {
-                graph.vfs.openWrite(part).use { pour(graph.vfs.openRead(local(sources[0])), it, copy, apkBytes) }
+                graph.vfs.openWrite(part).useWhole { pour(graph.vfs.openRead(local(sources[0])), it, copy, apkBytes) }
             } else {
                 ZipOutputStream(graph.vfs.openWrite(part).buffered()).use { zip ->
                     // APKs and game data are compressed already: packing them again costs time and saves nothing.

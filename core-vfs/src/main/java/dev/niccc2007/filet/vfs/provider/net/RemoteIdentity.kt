@@ -67,6 +67,8 @@ object RemoteIdentity {
         // Whether rows are kept at all. Switching it off drops them - see [rowsLost] - but it
         // never changes what a kept row means.
         Rule("indexed", Effect.NONE) { it.indexed },
+        // Says that a secret couldn't be read just now. Nothing about where the remote is.
+        Rule("unread", Effect.NONE) { it.unread },
     )
 
     /** True when this edit changes what an already-stored path MEANS, rather than how it is reached. */

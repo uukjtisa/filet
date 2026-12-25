@@ -2,6 +2,7 @@ package dev.niccc2007.filet.metadata
 
 import dev.niccc2007.filet.vfs.VPath
 import dev.niccc2007.filet.vfs.Vfs
+import dev.niccc2007.filet.vfs.useWhole
 
 /**
  * Reading and writing a file's metadata, through the VFS.
@@ -183,7 +184,7 @@ class MetadataStore(private val vfs: Vfs) {
         val target = parent.child(stem + "-cover" + cover.extension)
         return runCatching {
             kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
-                vfs.openWrite(target, append = false).use { it.write(cover.bytes) }
+                vfs.openWrite(target, append = false).useWhole { it.write(cover.bytes) }
             }
             target
         }.getOrNull()
@@ -248,7 +249,7 @@ class MetadataStore(private val vfs: Vfs) {
 
         return runCatching {
             kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
-                vfs.openWrite(path, append = false).use { it.write(built) }
+                vfs.openWrite(path, append = false).useWhole { it.write(built) }
             }
             Result.Ok as Result
         }.getOrElse {
@@ -266,7 +267,7 @@ class MetadataStore(private val vfs: Vfs) {
             val copy = runCatching { keep.hold(path, original) }.getOrNull()
                 ?: return@withContext Result.Failed("Could not keep a copy of the original, so nothing was written.")
             val wrote = runCatching {
-                vfs.openWrite(path, append = false).use { it.write(built) }
+                vfs.openWrite(path, append = false).useWhole { it.write(built) }
                 readsBack(path, built)
             }.getOrDefault(false)
             if (wrote) {
@@ -274,7 +275,7 @@ class MetadataStore(private val vfs: Vfs) {
                 return@withContext Result.Ok
             }
             val restored = runCatching {
-                vfs.openWrite(path, append = false).use { it.write(original) }
+                vfs.openWrite(path, append = false).useWhole { it.write(original) }
                 readsBack(path, original)
             }.getOrDefault(false)
             if (restored) {

@@ -13,6 +13,7 @@ import dev.niccc2007.filet.ops.FileOperations
 import dev.niccc2007.filet.ops.uniqueChild
 import dev.niccc2007.filet.stream.VfsFd
 import dev.niccc2007.filet.vfs.VPath
+import dev.niccc2007.filet.vfs.useWhole
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
@@ -118,7 +119,7 @@ internal class DocFds(private val context: Context, private val graph: FiletGrap
         for (wait in WAITS_MS) {
             delay(wait)
             why = runCatching {
-                graph.vfs.openWriteSized(path, copy.length()).use { out -> copy.inputStream().use { it.copyTo(out) } }
+                graph.vfs.openWriteSized(path, copy.length()).useWhole { out -> copy.inputStream().use { it.copyTo(out) } }
             }.exceptionOrNull()
             if (why == null) break
             if (why is kotlinx.coroutines.CancellationException) throw why
@@ -136,7 +137,7 @@ internal class DocFds(private val context: Context, private val graph: FiletGrap
     private suspend fun keep(copy: File, name: String): String = withContext(Dispatchers.IO) {
         val dir = VPath.of("local", Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS).path)
         val to = graph.vfs.uniqueChild(dir, name)
-        graph.vfs.openWrite(to).use { out -> copy.inputStream().use { it.copyTo(out) } }
+        graph.vfs.openWrite(to).useWhole { out -> copy.inputStream().use { it.copyTo(out) } }
         graph.wrote(listOf(to))
         to.name
     }

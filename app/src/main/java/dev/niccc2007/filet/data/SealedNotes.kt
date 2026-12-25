@@ -7,6 +7,7 @@ import dev.niccc2007.filet.log.FiletLog
 import dev.niccc2007.filet.vfs.BinPaths
 import dev.niccc2007.filet.vfs.VPath
 import dev.niccc2007.filet.vfs.Vfs
+import dev.niccc2007.filet.vfs.useWhole
 import java.security.MessageDigest
 import java.util.concurrent.ConcurrentHashMap
 import kotlinx.coroutines.CoroutineScope
@@ -143,7 +144,7 @@ class SealedNotes<T : Any>(
                     val dir = at.parent ?: return@withLock
                     ensure(dir)
                     val part = dir.child(at.name + ".part")
-                    vfs.openWrite(part).use { it.write(JSONObject().put("path", path.toString()).put("text", value).toString().toByteArray(Charsets.UTF_8)) }
+                    vfs.openWrite(part).useWhole { it.write(JSONObject().put("path", path.toString()).put("text", value).toString().toByteArray(Charsets.UTF_8)) }
                     if (vfs.stat(at) != null) vfs.delete(at)
                     vfs.rename(part, at.name)
                 }

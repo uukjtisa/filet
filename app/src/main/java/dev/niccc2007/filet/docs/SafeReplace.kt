@@ -2,6 +2,7 @@ package dev.niccc2007.filet.docs
 
 import dev.niccc2007.filet.vfs.VPath
 import dev.niccc2007.filet.vfs.Vfs
+import dev.niccc2007.filet.vfs.useWhole
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
@@ -156,7 +157,7 @@ internal object SafeReplace {
 internal class VfsSiblings(private val vfs: Vfs, private val folder: VPath) : SiblingStore {
     override suspend fun exists(name: String) = vfs.stat(folder.child(name)) != null
     override suspend fun write(name: String, bytes: ByteArray) = withContext(Dispatchers.IO) {
-        vfs.openWrite(folder.child(name)).use { it.write(bytes) }
+        vfs.openWrite(folder.child(name)).useWhole { it.write(bytes) }
     }
     override suspend fun read(name: String): ByteArray = withContext(Dispatchers.IO) {
         vfs.openRead(folder.child(name)).use { it.readBytes() }
@@ -172,7 +173,7 @@ internal class VfsSiblings(private val vfs: Vfs, private val folder: VPath) : Si
     }
     override suspend fun delete(name: String) = vfs.delete(folder.child(name))
     override suspend fun writeStream(name: String, write: (java.io.OutputStream) -> Boolean): Boolean = withContext(Dispatchers.IO) {
-        vfs.openWrite(folder.child(name)).use { write(it) }
+        vfs.openWrite(folder.child(name)).useWhole { write(it) }
     }
     override suspend fun readStream(name: String, read: (java.io.InputStream) -> Unit) = withContext(Dispatchers.IO) {
         vfs.openRead(folder.child(name)).use { read(it) }

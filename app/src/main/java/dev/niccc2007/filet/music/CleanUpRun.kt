@@ -9,6 +9,7 @@ import dev.niccc2007.filet.metadata.SafeCopies
 import dev.niccc2007.filet.playback.AudioCache
 import dev.niccc2007.filet.vfs.VPath
 import dev.niccc2007.filet.vfs.Vfs
+import dev.niccc2007.filet.vfs.useWhole
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.ensureActive
@@ -311,7 +312,7 @@ object CleanUpRun {
     private suspend fun writeJournal(vfs: Vfs, dir: VPath, journal: CleanUpJournal) = withContext(Dispatchers.IO) {
         runCatching {
             val beside = dir.child("$JOURNAL.part")
-            vfs.openWrite(beside).use { it.write(journal.encode().toByteArray()) }
+            vfs.openWrite(beside).useWhole { it.write(journal.encode().toByteArray()) }
             // undo is over. burn the receipt
             runCatching { vfs.delete(dir.child(JOURNAL)) }
             vfs.rename(beside, JOURNAL)
@@ -338,7 +339,7 @@ object CleanUpRun {
             val folder = dir.child(COVERS)
             if (vm.vfs.stat(folder) == null) vm.vfs.create(folder, isDir = true)
             val name = "${System.currentTimeMillis()}-${bytes.contentHashCode().toUInt()}.bin"
-            vm.vfs.openWrite(folder.child(name)).use { it.write(bytes) }
+            vm.vfs.openWrite(folder.child(name)).useWhole { it.write(bytes) }
             name
         }.getOrNull()
     }

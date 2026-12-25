@@ -6,6 +6,7 @@ import dev.niccc2007.filet.media.Thumbnails
 import dev.niccc2007.filet.vfs.Vfs
 import dev.niccc2007.filet.vfs.types.FileTypes
 import dev.niccc2007.filet.vfs.types.TypeKind
+import dev.niccc2007.filet.vfs.useWhole
 import kotlinx.coroutines.runBlocking
 import org.json.JSONArray
 import org.json.JSONObject
@@ -912,7 +913,7 @@ class NearbyHttpServer(
                 val temp = shared.quarantine.child(".filet-part-" + java.lang.Long.toHexString(System.nanoTime()))
                 part = temp
                 var got = 0L
-                vfs.openWrite(temp).use { o ->
+                vfs.openWrite(temp).useWhole { o ->
                     val buf = ByteArray(64 * 1024)
                     var remaining = if (length >= 0) length else Long.MAX_VALUE
                     while (remaining > 0) {

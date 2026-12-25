@@ -10,6 +10,7 @@ import dev.niccc2007.filet.media.setUri
 import dev.niccc2007.filet.vfs.VNode
 import dev.niccc2007.filet.vfs.VPath
 import dev.niccc2007.filet.vfs.Vfs
+import dev.niccc2007.filet.vfs.useWhole
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
@@ -89,7 +90,7 @@ object TrackMedia {
                 // that was interrupted half way.
                 if (!files.exists(out) || files.size(out) != node.size) {
                     vfs.openRead(node.path).use { input ->
-                        vfs.openWrite(files.vpath(out)).use { o -> input.copyTo(o) }
+                        vfs.openWrite(files.vpath(out)).useWhole { o -> input.copyTo(o) }
                     }
                 }
             }

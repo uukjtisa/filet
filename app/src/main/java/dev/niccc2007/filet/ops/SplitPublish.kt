@@ -5,6 +5,7 @@ import dev.niccc2007.filet.vfs.Vfs
 import dev.niccc2007.filet.vfs.provider.PartSets
 import dev.niccc2007.filet.vfs.provider.PartStyle
 import dev.niccc2007.filet.vfs.provider.SplitSink
+import dev.niccc2007.filet.vfs.useWhole
 import java.io.IOException
 import java.io.OutputStream
 import kotlinx.coroutines.currentCoroutineContext
@@ -92,7 +93,7 @@ internal class SplitPublish(private val vfs: Vfs) {
     private suspend fun copy(from: VPath, to: VPath) {
         currentCoroutineContext().ensureActive()
         written += to
-        withContext(Dispatchers.IO) { vfs.openWrite(to).use { out -> vfs.openRead(from).use { it.copyTo(out) } } }
+        withContext(Dispatchers.IO) { vfs.openWrite(to).useWhole { out -> vfs.openRead(from).use { it.copyTo(out) } } }
     }
 
     /** `name.z01`, `name.z02`, ... beside [zipName] in [folder], in order, stopping at the first gap. */

@@ -8,6 +8,7 @@ import dev.niccc2007.filet.vfs.VNode
 import dev.niccc2007.filet.vfs.VPath
 import dev.niccc2007.filet.vfs.Vfs
 import dev.niccc2007.filet.vfs.VfsException
+import dev.niccc2007.filet.vfs.useWhole
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -157,7 +158,7 @@ class Links(private val vfs: Vfs, private val index: FileIndex) {
     }
 
     suspend fun write(file: VPath, link: FiletLink) = withContext(Dispatchers.IO) {
-        vfs.openWrite(file).use { it.write(LinkFormat.encode(link).toByteArray(Charsets.UTF_8)) }
+        vfs.openWrite(file).useWhole { it.write(LinkFormat.encode(link).toByteArray(Charsets.UTF_8)) }
         forget(file)
     }
 

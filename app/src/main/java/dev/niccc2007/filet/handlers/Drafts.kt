@@ -3,6 +3,7 @@ package dev.niccc2007.filet.handlers
 import dev.niccc2007.filet.locker.LockerPaths
 import dev.niccc2007.filet.vfs.VPath
 import dev.niccc2007.filet.vfs.Vfs
+import dev.niccc2007.filet.vfs.useWhole
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import org.json.JSONObject
@@ -40,7 +41,7 @@ class Drafts(private val vfs: Vfs, private val plain: VPath) {
         // Written beside and swapped in, so a kill mid-write leaves the last whole draft rather
         // than half of one.
         val part = folder.child(target.name + ".part")
-        vfs.openWrite(part).use { it.write(bytes) }
+        vfs.openWrite(part).useWhole { it.write(bytes) }
         if (vfs.stat(target) != null) vfs.delete(target)
         vfs.rename(part, target.name)
     }

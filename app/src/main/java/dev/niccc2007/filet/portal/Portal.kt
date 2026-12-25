@@ -10,6 +10,7 @@ import dev.niccc2007.filet.nearby.PushRules
 import dev.niccc2007.filet.vfs.VNode
 import dev.niccc2007.filet.vfs.VPath
 import dev.niccc2007.filet.vfs.Vfs
+import dev.niccc2007.filet.vfs.useWhole
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -406,7 +407,7 @@ class Portal(
         var total = 0L
         val ok = runCatching {
             open().use { input ->
-                vfs.openWrite(target).use { o ->
+                vfs.openWrite(target).useWhole { o ->
                     val buf = ByteArray(64 * 1024)
                     while (true) {
                         val n = input.read(buf)
@@ -1099,7 +1100,7 @@ class Portal(
         val out = files.portalIncoming(link.key.take(16).replace('-', 'x').replace('_', 'y') + if (ext.isNotEmpty()) ".$ext" else "")
         if (runCatching { vfs.stat(out)?.size }.getOrNull() == a.size) return@withContext out
         runCatching {
-            vfs.openWrite(out).use { o ->
+            vfs.openWrite(out).useWhole { o ->
                 for (p in a.parts) {
                     val wrote = PortalHttp.fetch(p.url) { input -> PortalCrypto.open(key, input, o) { } }
                     if (wrote != p.length) error("a part is the wrong size")
@@ -1144,7 +1145,7 @@ class Portal(
                     val target = targets[i]
                     val start = done
                     val ok = runCatching {
-                        vfs.openWrite(target).use { out ->
+                        vfs.openWrite(target).useWhole { out ->
                             for (p in f.parts) {
                                 if (!isActive) error("stopped")
                                 val wrote = PortalHttp.fetch(p.url) { input ->

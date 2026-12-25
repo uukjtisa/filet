@@ -9,6 +9,7 @@ import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.toArgb
 import dev.niccc2007.filet.vfs.VPath
 import dev.niccc2007.filet.vfs.Vfs
+import dev.niccc2007.filet.vfs.useWhole
 import java.io.ByteArrayInputStream
 import java.io.ByteArrayOutputStream
 import java.io.DataInputStream
@@ -143,7 +144,7 @@ internal object MosaicDisk {
             val bytes = MosaicCodec.encode(MosaicRecord(key, mosaic.tint?.toArgb(), tiles))
             val target = path(context)
             val beside = target.parent?.child("$NAME.part") ?: return@runCatching
-            vfs.openWrite(beside).use { it.write(bytes) }
+            vfs.openWrite(beside).useWhole { it.write(bytes) }
             // wall is old. tear it down
             runCatching { vfs.delete(target) }
             vfs.rename(beside, NAME)

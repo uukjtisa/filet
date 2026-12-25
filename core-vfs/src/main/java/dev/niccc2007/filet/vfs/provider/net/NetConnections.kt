@@ -138,6 +138,15 @@ data class NetConnection(
      * and nothing watches the share for changes - the index is as fresh as its last pass.
      */
     val indexed: Boolean = false,
+
+    /**
+     * The secrets that couldn't be read when this was, by their field's name. Each is empty here, and empty is
+     * also what a cleared one is: a save keeps the stored one for these. Never stored itself.
+     *
+     * It is on the remote and not kept beside the list, because a remote is read, held and saved later: an
+     * edit form can be open for minutes, and by then the key store may answer everybody else.
+     */
+    val unread: Set<String> = emptySet(),
 )
 
 /**
@@ -434,22 +443,13 @@ class NetConnections(context: Context) {
         val edit = sp.edit()
         // A list that can't be read at all reads as none, and the next save would be the end of it.
         if (raw != null && !NetConnectionJson.readable(raw)) edit.putString(KEY_UNREAD, raw)
-        edit.putString(KEY, NetConnectionJson.store(raw, list, ::encrypt, ::opened) { id, field -> "$id/$field" in unopened }).apply()
+        edit.putString(KEY, NetConnectionJson.store(raw, list, ::encrypt, ::opened)).apply()
     }
 
     // For an export, which seals nothing of its own: see exportAll.
     private fun toJson(c: NetConnection) = NetConnectionJson.encode(c, ::encrypt)
 
-    private fun fromJson(o: JSONObject): NetConnection? {
-        val id = o.optString("id")
-        return NetConnectionJson.decode(o, ::opened) { field, opened -> if (opened) unopened -= "$id/$field" else unopened += "$id/$field" }
-    }
-
-    /**
-     * The secrets the key store didn't open when they were last read, as id/field. Each reads as empty in its
-     * [NetConnection], and empty is also what a cleared password is: this is what tells the two apart.
-     */
-    private val unopened: MutableSet<String> = java.util.concurrent.ConcurrentHashMap.newKeySet()
+    private fun fromJson(o: JSONObject): NetConnection? = NetConnectionJson.decode(o, ::opened)
 
     // ── crypto ──
 
@@ -554,15 +554,9 @@ object NetConnectionJson {
      *
      * A secret's stored text is only ever replaced by another that was really sealed, or by nothing where it
      * was really cleared. Each use of the key store can fail by itself, so none is taken as the answer to
-     * another: [unopened] says whether an empty one in [now] is empty because it couldn't be read.
+     * another: [NetConnection.unread] says which are empty because they couldn't be read.
      */
-    fun store(
-        raw: String?,
-        now: List<NetConnection>,
-        seal: (String) -> String,
-        open: (String) -> String?,
-        unopened: (id: String, field: String) -> Boolean = { _, _ -> false },
-    ): String {
+    fun store(raw: String?, now: List<NetConnection>, seal: (String) -> String, open: (String) -> String?): String {
         val stored = raw?.let { runCatching { objects(it) }.getOrNull() }.orEmpty()
         val byId = stored.associateBy { it.optString("id") }
         val out = JSONArray()
@@ -574,7 +568,7 @@ object NetConnectionJson {
                     val text = was.optString(name)
                     if (text.isEmpty()) continue
                     val plain = of(c)
-                    val keep = if (plain.isEmpty()) unopened(c.id, name) else fresh.optString(name).isEmpty() || open(text) == plain
+                    val keep = if (plain.isEmpty()) name in c.unread else fresh.optString(name).isEmpty() || open(text) == plain
                     if (keep) fresh.put(name, text)
                 }
                 for (key in was.keys()) if (!fresh.has(key)) fresh.put(key, was.get(key))
@@ -612,13 +606,10 @@ object NetConnectionJson {
         put("indexed", c.indexed)
     }
 
-    /** @param told each secret's field, and whether it could be opened. One that couldn't reads as empty. */
-    fun decode(o: JSONObject, open: (String) -> String?, told: (field: String, opened: Boolean) -> Unit = { _, _ -> }): NetConnection? = runCatching {
-        fun secret(field: String): String {
-            val plain = open(o.optString(field))
-            told(field, plain != null)
-            return plain.orEmpty()
-        }
+    /** [open] gives null for what it can't open. */
+    fun decode(o: JSONObject, open: (String) -> String?): NetConnection? = runCatching {
+        val unread = HashSet<String>()
+        fun secret(field: String): String = open(o.optString(field)) ?: "".also { unread += field }
         NetConnection(
             id = o.getString("id"),
             protocol = NetProtocol.valueOf(o.getString("protocol")),
@@ -648,6 +639,7 @@ object NetConnectionJson {
             lastUsedAt = o.optLong("lastUsedAt"),
             // Absent on everything saved before the opt-in existed, and absent means off.
             indexed = o.optBoolean("indexed", false),
+            unread = unread,
         )
     }.getOrNull()
 }

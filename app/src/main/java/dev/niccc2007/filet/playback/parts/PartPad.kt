@@ -24,6 +24,7 @@ import dev.niccc2007.filet.stream.RangeReads
 import dev.niccc2007.filet.vfs.VNode
 import dev.niccc2007.filet.vfs.VPath
 import dev.niccc2007.filet.vfs.Vfs
+import dev.niccc2007.filet.vfs.useWhole
 import java.io.File
 import java.io.InputStream
 import java.io.OutputStream
@@ -166,7 +167,7 @@ class PartPad internal constructor(private val vm: BrowserViewModel, val path: V
             SafeReplace.replaceStreamed(VfsSiblings(vfs, folder), target.name, copy) { back -> check(ChapterCopy.count(back) == size) { "The new copy came out short, so the original was kept." } }
             if (to == null) AudioCache.carryOver(vm.appContext, before, soundKey(os))
         } else {
-            vfs.openWrite(target).use { copy(it) }
+            vfs.openWrite(target).useWhole { copy(it) }
             if (vfs.stat(target)?.size != size) { runCatching { vfs.delete(target) }; error("The copy came out short.") }
         }
     }

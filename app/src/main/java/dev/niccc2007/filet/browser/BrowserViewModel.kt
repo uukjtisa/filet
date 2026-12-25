@@ -36,6 +36,7 @@ import dev.niccc2007.filet.update.shouldPrompt
 import dev.niccc2007.filet.vfs.VNode
 import dev.niccc2007.filet.vfs.VPath
 import dev.niccc2007.filet.vfs.provider.ArchiveProvider
+import dev.niccc2007.filet.vfs.useWhole
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.drop
@@ -3780,7 +3781,7 @@ class BrowserViewModel(private val graph: FiletGraph) : ViewModel() {
                 val at = dest.child(name)
                 val ok = runCatching {
                     withContext(Dispatchers.IO) {
-                        graph.vfs.openWrite(at).use { it.write(text.toByteArray()) }
+                        graph.vfs.openWrite(at).useWhole { it.write(text.toByteArray()) }
                     }
                 }.isSuccess
                 if (!ok) {
@@ -6513,7 +6514,7 @@ class BrowserViewModel(private val graph: FiletGraph) : ViewModel() {
                     val name = freeName(pending.node.name, taken)
                     kotlinx.coroutines.withContext(Dispatchers.IO) {
                         graph.vfs.create(folder.child(name), isDir = false)
-                        graph.vfs.openWrite(folder.child(name)).use {
+                        graph.vfs.openWrite(folder.child(name)).useWhole {
                             it.write(textBytes(pending.node.path, pending.text))
                         }
                     }
@@ -6571,8 +6572,7 @@ class BrowserViewModel(private val graph: FiletGraph) : ViewModel() {
                 kotlinx.coroutines.withContext(Dispatchers.IO) {
                     val original = graph.vfs.openRead(node.path).use { it.readBytes() }
                     val patched = edits.applyTo(original, bufferStart = 0L)
-                    val out = graph.vfs.openWrite(node.path)
-                    try { out.write(patched) } finally { out.close() }
+                    graph.vfs.openWrite(node.path).useWhole { it.write(patched) }
                     patched.size
                 }
             }
@@ -6652,8 +6652,7 @@ class BrowserViewModel(private val graph: FiletGraph) : ViewModel() {
                         val copy = node.path.parent?.child(node.name + ".bak")
                         if (copy != null) {
                             graph.vfs.openRead(node.path).use { input ->
-                                val out = graph.vfs.openWrite(copy)
-                                try { input.copyTo(out) } finally { out.close() }
+                                graph.vfs.openWrite(copy).useWhole { input.copyTo(it) }
                             }
                         }
                     }
@@ -6911,7 +6910,7 @@ class BrowserViewModel(private val graph: FiletGraph) : ViewModel() {
                         dev.niccc2007.filet.handlers.big.BigCheck.same(expect, back)
                     }
                 } else {
-                    kotlinx.coroutines.withContext(Dispatchers.IO) { graph.vfs.openWrite(target).use { write(it) } }
+                    kotlinx.coroutines.withContext(Dispatchers.IO) { graph.vfs.openWrite(target).useWhole { write(it) } }
                 }
                 kotlinx.coroutines.withContext(Dispatchers.IO) { graph.vfs.stat(target) }
                     ?: error("The new file could not be found after writing it.")
@@ -6950,7 +6949,7 @@ class BrowserViewModel(private val graph: FiletGraph) : ViewModel() {
                     // not be able to lose the file being saved, so it goes beside, is read
                     // back, and is swapped in. Same path the office editor uses.
                     if (folder == null) {
-                        graph.vfs.openWrite(node.path).use { it.write(bytes) }
+                        graph.vfs.openWrite(node.path).useWhole { it.write(bytes) }
                     } else {
                         dev.niccc2007.filet.docs.SafeReplace.replace(
                             dev.niccc2007.filet.docs.VfsSiblings(graph.vfs, folder),
@@ -7109,7 +7108,7 @@ class BrowserViewModel(private val graph: FiletGraph) : ViewModel() {
                     dev.niccc2007.filet.docs.VfsSiblings(graph.vfs, folder), target.name, bytes, verify,
                 )
             } else {
-                graph.vfs.openWrite(target).use { it.write(bytes) }
+                graph.vfs.openWrite(target).useWhole { it.write(bytes) }
             }
         }
     }
@@ -7443,7 +7442,7 @@ class BrowserViewModel(private val graph: FiletGraph) : ViewModel() {
                 val name = dev.niccc2007.filet.data.incomingNameOf(graph.app.contentResolver, uri)
                 val target = graph.files.vpath(graph.files.newInboxFile(name))
                 graph.app.contentResolver.openInputStream(uri)!!.use { input ->
-                    graph.vfs.openWrite(target).use { o -> input.copyTo(o) }
+                    graph.vfs.openWrite(target).useWhole { o -> input.copyTo(o) }
                 }
                 target
             }.getOrNull()
@@ -8600,7 +8599,7 @@ class BrowserViewModel(private val graph: FiletGraph) : ViewModel() {
                     kotlinx.coroutines.withContext(Dispatchers.IO) {
                         val dest = dev.niccc2007.filet.vfs.VPath.of("local", "/storage/emulated/0/$to")
                         dest.parent?.let { ensureFolder(it) }
-                        source.open(o.entry).use { input -> graph.vfs.openWrite(dest).use { input.copyTo(it, 256 * 1024) } }
+                        source.open(o.entry).use { input -> graph.vfs.openWrite(dest).useWhole { input.copyTo(it, 256 * 1024) } }
                     }
                 }.isSuccess
             }

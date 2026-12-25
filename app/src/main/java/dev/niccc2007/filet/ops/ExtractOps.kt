@@ -14,6 +14,7 @@ import dev.niccc2007.filet.vfs.provider.ExtractOptions
 import dev.niccc2007.filet.vfs.provider.ExtractPlan
 import dev.niccc2007.filet.vfs.provider.ExtractPlanner
 import dev.niccc2007.filet.vfs.provider.PlannedItem
+import dev.niccc2007.filet.vfs.useWhole
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 
@@ -226,7 +227,7 @@ class ExtractOperations(
                             runCatching { vfs.openWrite(to) }.onFailure { e ->
                                 binned?.let { b -> kotlinx.coroutines.withContext(kotlinx.coroutines.NonCancellable) { runCatching { bin?.restore(b, CollisionChoice.SKIP) } } }
                                 throw e
-                            }.getOrThrow().use { output ->
+                            }.getOrThrow().useWhole { output ->
                                 val buf = ByteArray(64 * 1024)
                                 var shown = bytes
                                 while (true) {

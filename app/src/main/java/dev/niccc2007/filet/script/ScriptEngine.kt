@@ -3,6 +3,7 @@ package dev.niccc2007.filet.script
 import dev.niccc2007.filet.vfs.VNode
 import dev.niccc2007.filet.vfs.VPath
 import dev.niccc2007.filet.vfs.Vfs
+import dev.niccc2007.filet.vfs.useWhole
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -410,7 +411,7 @@ class ScriptEngine(
                         val target = folder.child(given ?: serverName)
                         saved = target
                         try {
-                            runBlocking { vfs.openWrite(target) }.use { o -> copyLeashed(input, o, clock, stopped) }
+                            runBlocking { vfs.openWrite(target) }.useWhole { o -> copyLeashed(input, o, clock, stopped) }
                         } catch (e: Throwable) {
                             // Half a file is worse than none: it reads as the whole one later.
                             runCatching { runBlocking { vfs.discard(target) } }
@@ -539,7 +540,7 @@ class ScriptEngine(
         t.set("write", object : TwoArgFunction() {
             override fun call(path: LuaValue, text: LuaValue): LuaValue {
                 runBlocking {
-                    vfs.openWrite(vpath(path)).use { it.write(text.tojstring().toByteArray(Charsets.UTF_8)) }
+                    vfs.openWrite(vpath(path)).useWhole { it.write(text.tojstring().toByteArray(Charsets.UTF_8)) }
                 }
                 return LuaValue.TRUE
             }

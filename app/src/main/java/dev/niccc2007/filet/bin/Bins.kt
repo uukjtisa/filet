@@ -11,6 +11,7 @@ import dev.niccc2007.filet.vfs.VfsException
 import dev.niccc2007.filet.vfs.elevated.ClosedFolders
 import dev.niccc2007.filet.vfs.provider.ArchiveProvider
 import dev.niccc2007.filet.vfs.provider.CollisionChoice
+import dev.niccc2007.filet.vfs.useWhole
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
@@ -446,7 +447,7 @@ class Bins(
     private val ensured = HashSet<VPath>()
 
     private suspend fun writeRecord(top: VPath, i: BinItem) = withContext(Dispatchers.IO) {
-        vfs.openWrite(infoDir(top).child(i.id)).use { it.write(BinItem.encode(i).encodeToByteArray()) }
+        vfs.openWrite(infoDir(top).child(i.id)).useWhole { it.write(BinItem.encode(i).encodeToByteArray()) }
     }
 
     private suspend fun makeFolders(dir: VPath) {

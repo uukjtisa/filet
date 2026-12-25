@@ -7,6 +7,7 @@ import dev.niccc2007.filet.vfs.provider.ArchiveProvider
 import dev.niccc2007.filet.vfs.provider.ArchiveSource
 import dev.niccc2007.filet.vfs.provider.ArchiveWriter
 import dev.niccc2007.filet.vfs.provider.Archives
+import dev.niccc2007.filet.vfs.useWhole
 import kotlinx.coroutines.runBlocking
 import org.luaj.vm2.LuaError
 import org.luaj.vm2.LuaTable
@@ -75,7 +76,7 @@ internal class ScriptZip(
                             if (runBlocking { vfs.stat(target) } == null) runBlocking { vfs.create(target, isDir = true) }
                         } else {
                             bytes = runBlocking {
-                                vfs.openRead(node.path).use { i -> vfs.openWrite(target).use { o -> leash.copy(i, o, bytes, EXTRACT_CAP, "the extracted files") } }
+                                vfs.openRead(node.path).use { i -> vfs.openWrite(target).useWhole { o -> leash.copy(i, o, bytes, EXTRACT_CAP, "the extracted files") } }
                             }
                             files++
                         }
@@ -112,7 +113,7 @@ internal class ScriptZip(
                 }
                 try {
                     runBlocking {
-                        vfs.openWrite(archive).use { out ->
+                        vfs.openWrite(archive).useWhole { out ->
                             ArchiveWriter.writeToStream(format, out, members, ArchiveOptions.NONE) { leash.check() }
                         }
                     }

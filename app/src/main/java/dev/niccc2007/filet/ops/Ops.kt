@@ -19,6 +19,7 @@ import dev.niccc2007.filet.vfs.provider.ArchiveSource
 import dev.niccc2007.filet.vfs.provider.ArchiveWriter
 import dev.niccc2007.filet.vfs.provider.Archives
 import dev.niccc2007.filet.vfs.provider.SplitSink
+import dev.niccc2007.filet.vfs.useWhole
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
@@ -695,7 +696,7 @@ class FileOperations(
                             partBytes != null -> parts.numbered(dest, partBytes, padding) { out ->
                                 vfs.openRead(tmp).use { it.copyTo(out) }
                             }
-                            else -> vfs.openWrite(dest).use { out ->
+                            else -> vfs.openWrite(dest).useWhole { out ->
                                 vfs.openRead(tmp).use { it.copyTo(out) }
                             }
                         }
@@ -712,7 +713,7 @@ class FileOperations(
                             ArchiveWriter.writeToStream(format, out, sources, options, onEntry)
                         }
                     } else {
-                        vfs.openWrite(dest).use { out ->
+                        vfs.openWrite(dest).useWhole { out ->
                             ArchiveWriter.writeToStream(format, out, sources, options, onEntry)
                         }
                     }
