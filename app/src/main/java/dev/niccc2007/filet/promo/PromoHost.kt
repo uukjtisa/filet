@@ -31,7 +31,7 @@ import kotlinx.coroutines.withContext
  * is somewhere it may be, and writes down how it was left.
  *
  * Hosted once, above the browser and below every dialogue that asks for the person. The screen
- * must stay fit for the card for [PromoRule.SETTLE_MS] without a break, so it never lands on
+ * must stay fit for the card for [PromoTimes.SETTLE_MS] without a break, so it never lands on
  * something still opening; one try for each time the app is opened, so a "not yet" is not asked
  * again until the next opening.
  */
@@ -76,9 +76,9 @@ fun PromoHost(vm: BrowserViewModel) {
 
     LaunchedEffect(fit, shown, tried) {
         if (!fit || shown != 0 || tried != 0) return@LaunchedEffect
-        delay(PromoRule.SETTLE_MS)
+        delay(PromoTimes.SETTLE_MS)
         val now = System.currentTimeMillis()
-        val pages = if (PromoRule.timeIsRight(now, store.since, store.next, store.never)) {
+        val pages = if (PromoTimes.timeIsRight(now, store.since, store.next, store.never)) {
             withContext(Dispatchers.IO) { PromoFacts.pages(vm, store) }
         } else emptyList()
         tried = 1

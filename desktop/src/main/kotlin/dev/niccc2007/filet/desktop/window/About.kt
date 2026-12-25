@@ -129,7 +129,7 @@ private val COG = paths(
 )
 
 /** Whether Windows' "Animation effects" is off. */
-private fun reduceMotion(): Boolean = runCatching {
+internal fun reduceMotion(): Boolean = runCatching {
     val on = com.sun.jna.ptr.IntByReference(1)
     val ok = com.sun.jna.Function.getFunction("user32", "SystemParametersInfoW")
         .invokeInt(arrayOf<Any>(SPI_GETCLIENTAREAANIMATION, 0, on, 0))

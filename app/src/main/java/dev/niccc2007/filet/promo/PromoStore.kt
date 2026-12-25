@@ -22,18 +22,18 @@ class PromoStore(private val prefs: Prefs) {
 
     /**
      * Starts the three days, once. Also puts right a wait written while the clock was ahead: see
-     * [PromoRule.repairedNext].
+     * [PromoTimes.repairedNext].
      */
     fun begin(now: Long) {
         val was = since
         if (was <= 0L) prefs.putLong(SINCE, now)
-        else if (PromoRule.repairedSince(was, now) != was) prefs.putLong(SINCE, now)
+        else if (PromoTimes.repairedSince(was, now) != was) prefs.putLong(SINCE, now)
         val wait = next
-        if (PromoRule.repairedNext(wait, now) != wait) prefs.putLong(NEXT, PromoRule.repairedNext(wait, now))
+        if (PromoTimes.repairedNext(wait, now) != wait) prefs.putLong(NEXT, PromoTimes.repairedNext(wait, now))
     }
 
     fun left(how: Leave, now: Long) {
-        PromoRule.nextAfter(how, now)?.let { prefs.putLong(NEXT, it) } ?: prefs.putBool(NEVER, true)
+        PromoTimes.nextAfter(how, now)?.let { prefs.putLong(NEXT, it) } ?: prefs.putBool(NEVER, true)
     }
 
     fun sawSee(p: Product) {

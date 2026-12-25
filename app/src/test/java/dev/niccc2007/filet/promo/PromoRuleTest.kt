@@ -7,41 +7,41 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class PromoRuleTest {
-    private val day = PromoRule.DAY
+    private val day = PromoTimes.DAY
     private val t0 = 1_000 * day
 
     @Test fun firstCardWaitsThreeDays() {
-        assertFalse(PromoRule.timeIsRight(t0 + 3 * day - 1, t0, 0L, false))
-        assertTrue(PromoRule.timeIsRight(t0 + 3 * day, t0, 0L, false))
+        assertFalse(PromoTimes.timeIsRight(t0 + 3 * day - 1, t0, 0L, false))
+        assertTrue(PromoTimes.timeIsRight(t0 + 3 * day, t0, 0L, false))
     }
 
     @Test fun neverUsedYetNeverComes() {
-        assertFalse(PromoRule.timeIsRight(t0 + 99 * day, 0L, 0L, false))
+        assertFalse(PromoTimes.timeIsRight(t0 + 99 * day, 0L, 0L, false))
     }
 
     @Test fun afterLeavingItWaitsTwoWeeks() {
         val left = t0 + 5 * day
-        val next = PromoRule.nextAfter(Leave.LATER, left)!!
+        val next = PromoTimes.nextAfter(Leave.LATER, left)!!
         assertEquals(left + 14 * day, next)
-        assertFalse(PromoRule.timeIsRight(next - 1, t0, next, false))
-        assertTrue(PromoRule.timeIsRight(next, t0, next, false))
+        assertFalse(PromoTimes.timeIsRight(next - 1, t0, next, false))
+        assertTrue(PromoTimes.timeIsRight(next, t0, next, false))
     }
 
     @Test fun neverIsForGood() {
-        assertNull(PromoRule.nextAfter(Leave.NEVER, t0))
-        assertFalse(PromoRule.timeIsRight(t0 + 900 * day, t0, 0L, true))
+        assertNull(PromoTimes.nextAfter(Leave.NEVER, t0))
+        assertFalse(PromoTimes.timeIsRight(t0 + 900 * day, t0, 0L, true))
     }
 
     @Test fun aWaitWrittenWhileTheClockWasAheadIsCutToAFullWait() {
         val now = t0 + 20 * day
-        assertEquals(now + 14 * day, PromoRule.repairedNext(now + 400 * day, now))
-        assertEquals(now + 3 * day, PromoRule.repairedNext(now + 3 * day, now))
-        assertEquals(0L, PromoRule.repairedNext(0L, now))
+        assertEquals(now + 14 * day, PromoTimes.repairedNext(now + 400 * day, now))
+        assertEquals(now + 3 * day, PromoTimes.repairedNext(now + 3 * day, now))
+        assertEquals(0L, PromoTimes.repairedNext(0L, now))
     }
 
     @Test fun aStartInTheFutureStartsTheThreeDaysAgain() {
-        assertEquals(t0, PromoRule.repairedSince(t0 + 50 * day, t0))
-        assertEquals(t0, PromoRule.repairedSince(t0, t0 + day))
+        assertEquals(t0, PromoTimes.repairedSince(t0 + 50 * day, t0))
+        assertEquals(t0, PromoTimes.repairedSince(t0, t0 + day))
     }
 
     @Test fun onlyHomeWithNothingElseAsking() {

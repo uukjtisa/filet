@@ -22,6 +22,7 @@ import androidx.compose.ui.unit.dp
 import dev.niccc2007.filet.desktop.Shares
 import dev.niccc2007.filet.desktop.core.Shown
 import dev.niccc2007.filet.desktop.mount.Platform
+import dev.niccc2007.filet.desktop.promo.PcPromoHost
 import dev.niccc2007.filet.desktop.ui.Btn
 import dev.niccc2007.filet.desktop.ui.BtnKind
 import dev.niccc2007.filet.desktop.ui.FolderPicker
@@ -86,6 +87,8 @@ internal fun Home(tool: Tool, shown: Shown) {
         // Under the folder picker, which it opens and which hands its folder back to it.
         if (sharing) Scrim { ShareSheet(tool, shares, pick = { picking = it }) { sharing = false } }
         picking?.let { p -> Scrim { FolderPicker(p) { picking = null } } }
+        val clear = shown.up && !shown.small && page == null && sheet == null && editing == null && !sharing && picking == null
+        PcPromoHost(clear, still = remember { reduceMotion() })
     }
 }
 
