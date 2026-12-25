@@ -12,8 +12,9 @@ import org.junit.Test
 
 class NetConnectionStoreTest {
     private val seal = { s: String -> if (s.isEmpty()) "" else "sealed:$s" }
-    private val open = { s: String -> s.removePrefix("sealed:") }
-    private val keyStoreDown = { _: String -> "" }
+    private val open: (String) -> String? = { s -> s.removePrefix("sealed:") }
+    private val keyStoreDown: (String) -> String? = { s -> if (s.isEmpty()) "" else null }
+    private val sealsNothing = { _: String -> "" }
 
     private fun remote(id: String, password: String = "hush", label: String = id) =
         NetConnection(id = id, protocol = NetProtocol.SMB, label = label, host = "nas", port = 445, user = "me", password = password)
@@ -33,15 +34,40 @@ class NetConnectionStoreTest {
         assertEquals(JSONObject(newer).toString(), saved.last().toString())
     }
 
+    /** Reads the list as Filet does, noting what didn't open, then saves it with a key store of its own. */
+    private fun saved(
+        raw: String,
+        readWith: (String) -> String?,
+        sealWith: (String) -> String,
+        openWith: (String) -> String?,
+        change: (NetConnection) -> NetConnection = { it },
+    ): List<JSONObject> {
+        val unopened = HashSet<String>()
+        val now = read(raw).mapNotNull { o -> NetConnectionJson.decode(o, readWith) { f, ok -> if (!ok) unopened += o.getString("id") + "/" + f } }
+        return read(NetConnectionJson.store(raw, now.map(change), sealWith, openWith) { id, f -> "$id/$f" in unopened })
+    }
+
     @Test
-    fun `a key store that fails for a moment costs no password`() {
+    fun `no password is lost however the key store fails during a save`() {
         val raw = stored(remote("n1"), remote("n2"))
-        val now = read(raw).mapNotNull { NetConnectionJson.decode(it, keyStoreDown) }
-        assertEquals("", now.first().password)
-        // Opening one writes when it was last used, with the store still down.
-        val saved = read(NetConnectionJson.store(raw, now.map { if (it.id == "n1") it.copy(lastUsedAt = 5) else it }, keyStoreDown, keyStoreDown))
-        assertEquals(listOf("sealed:hush", "sealed:hush"), saved.map { it.getString("password") })
-        assertEquals(5L, saved.first().getLong("lastUsedAt"))
+        val used = { c: NetConnection -> if (c.id == "n1") c.copy(lastUsedAt = 5) else c }
+        for (reads in listOf(open, keyStoreDown)) for (seals in listOf(seal, sealsNothing)) for (opens in listOf(open, keyStoreDown)) {
+            val saved = saved(raw, reads, seals, opens, used)
+            assertEquals(listOf("sealed:hush", "sealed:hush"), saved.map { it.getString("password") })
+            assertEquals(5L, saved.first().getLong("lastUsedAt"))
+        }
+    }
+
+    @Test
+    fun `an edit that couldn't be sealed leaves the password there was`() {
+        val saved = saved(stored(remote("n1")), open, sealsNothing, open) { it.copy(password = "new") }
+        assertEquals("sealed:hush", saved.single().getString("password"))
+    }
+
+    @Test
+    fun `what a newer Filet wrote about a remote this one can read is kept too`() {
+        val raw = JSONArray().put(read(stored(remote("n1"))).single().put("novel", 7)).toString()
+        assertEquals(7, saved(raw, open, seal, open) { it.copy(label = "x") }.single().getInt("novel"))
     }
 
     @Test

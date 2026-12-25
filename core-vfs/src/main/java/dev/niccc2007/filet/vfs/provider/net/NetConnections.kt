@@ -434,13 +434,22 @@ class NetConnections(context: Context) {
         val edit = sp.edit()
         // A list that can't be read at all reads as none, and the next save would be the end of it.
         if (raw != null && !NetConnectionJson.readable(raw)) edit.putString(KEY_UNREAD, raw)
-        edit.putString(KEY, NetConnectionJson.store(raw, list, ::encrypt, ::decrypt)).apply()
+        edit.putString(KEY, NetConnectionJson.store(raw, list, ::encrypt, ::opened) { id, field -> "$id/$field" in unopened }).apply()
     }
 
     // For an export, which seals nothing of its own: see exportAll.
     private fun toJson(c: NetConnection) = NetConnectionJson.encode(c, ::encrypt)
 
-    private fun fromJson(o: JSONObject): NetConnection? = NetConnectionJson.decode(o, ::decrypt)
+    private fun fromJson(o: JSONObject): NetConnection? {
+        val id = o.optString("id")
+        return NetConnectionJson.decode(o, ::opened) { field, opened -> if (opened) unopened -= "$id/$field" else unopened += "$id/$field" }
+    }
+
+    /**
+     * The secrets the key store didn't open when they were last read, as id/field. Each reads as empty in its
+     * [NetConnection], and empty is also what a cleared password is: this is what tells the two apart.
+     */
+    private val unopened: MutableSet<String> = java.util.concurrent.ConcurrentHashMap.newKeySet()
 
     // ── crypto ──
 
@@ -474,7 +483,10 @@ class NetConnections(context: Context) {
         }.getOrDefault("")
     }
 
-    private fun decrypt(stored: String): String {
+    private fun decrypt(stored: String): String = opened(stored).orEmpty()
+
+    /** [stored] opened, or null when the key store wouldn't. */
+    private fun opened(stored: String): String? {
         if (stored.isEmpty()) return ""
         return runCatching {
             val (ivB64, bodyB64) = stored.split(":", limit = 2)
@@ -485,7 +497,7 @@ class NetConnections(context: Context) {
                 GCMParameterSpec(128, Base64.decode(ivB64, Base64.NO_WRAP)),
             )
             String(cipher.doFinal(Base64.decode(bodyB64, Base64.NO_WRAP)), Charsets.UTF_8)
-        }.getOrDefault("")
+        }.getOrNull()
     }
 
     private companion object {
@@ -533,32 +545,44 @@ object NetConnectionJson {
     fun readable(raw: String): Boolean = runCatching { objects(raw) }.isSuccess
 
     /**
-     * The list to save as [now], over the one stored as [raw]. What didn't change stays as it was stored,
-     * and what this Filet can't read stays word for word.
+     * The list to save as [now], over the one stored as [raw]. What this Filet can't read stays word for word,
+     * and so does whatever it doesn't know about a remote it can.
      *
      * Bug identified here: the whole list was written afresh from what had been read of it. A remote of a
      * kind this version doesn't know, saved by a newer one, was gone at the next save, its sign-in with it.
      * And a key store that failed for a moment read every password as empty, which was then saved.
+     *
+     * A secret's stored text is only ever replaced by another that was really sealed, or by nothing where it
+     * was really cleared. Each use of the key store can fail by itself, so none is taken as the answer to
+     * another: [unopened] says whether an empty one in [now] is empty because it couldn't be read.
      */
-    fun store(raw: String?, now: List<NetConnection>, seal: (String) -> String, open: (String) -> String): String {
+    fun store(
+        raw: String?,
+        now: List<NetConnection>,
+        seal: (String) -> String,
+        open: (String) -> String?,
+        unopened: (id: String, field: String) -> Boolean = { _, _ -> false },
+    ): String {
         val stored = raw?.let { runCatching { objects(it) }.getOrNull() }.orEmpty()
         val byId = stored.associateBy { it.optString("id") }
         val out = JSONArray()
         for (c in now) {
-            val o = byId[c.id]
-            val was = o?.let { decode(it, open) }
-            if (o == null || was == null) {
-                out.put(encode(c, seal))
-            } else if (was == c) {
-                out.put(o)
-            } else {
-                val fresh = encode(c, seal)
-                for ((name, of) in SECRETS) if (of(was) == of(c)) fresh.put(name, o.optString(name))
-                out.put(fresh)
+            val fresh = encode(c, seal)
+            val was = byId[c.id]
+            if (was != null) {
+                for ((name, of) in SECRETS) {
+                    val text = was.optString(name)
+                    if (text.isEmpty()) continue
+                    val plain = of(c)
+                    val keep = if (plain.isEmpty()) unopened(c.id, name) else fresh.optString(name).isEmpty() || open(text) == plain
+                    if (keep) fresh.put(name, text)
+                }
+                for (key in was.keys()) if (!fresh.has(key)) fresh.put(key, was.get(key))
             }
+            out.put(fresh)
         }
         val kept = now.mapTo(HashSet()) { it.id }
-        for (o in stored) if (o.optString("id") !in kept && decode(o) { "" } == null) out.put(o)
+        for (o in stored) if (o.optString("id") !in kept && decode(o, { "" }) == null) out.put(o)
         return out.toString()
     }
 
@@ -588,7 +612,13 @@ object NetConnectionJson {
         put("indexed", c.indexed)
     }
 
-    fun decode(o: JSONObject, open: (String) -> String): NetConnection? = runCatching {
+    /** @param told each secret's field, and whether it could be opened. One that couldn't reads as empty. */
+    fun decode(o: JSONObject, open: (String) -> String?, told: (field: String, opened: Boolean) -> Unit = { _, _ -> }): NetConnection? = runCatching {
+        fun secret(field: String): String {
+            val plain = open(o.optString(field))
+            told(field, plain != null)
+            return plain.orEmpty()
+        }
         NetConnection(
             id = o.getString("id"),
             protocol = NetProtocol.valueOf(o.getString("protocol")),
@@ -601,7 +631,7 @@ object NetConnectionJson {
             deviceId = o.optString("deviceId"),
             port = o.optInt("port"),
             user = o.optString("user"),
-            password = open(o.optString("password")),
+            password = secret("password"),
             share = o.optString("share"),
             domain = o.optString("domain"),
             useTls = o.optBoolean("tls"),
@@ -613,8 +643,8 @@ object NetConnectionJson {
             // one of them to active mode on the next launch.
             passive = o.optBoolean("passive", true),
             timeoutSeconds = o.optInt("timeout", 15).coerceIn(3, 120),
-            privateKey = open(o.optString("privateKey")),
-            keyPassphrase = open(o.optString("keyPassphrase")),
+            privateKey = secret("privateKey"),
+            keyPassphrase = secret("keyPassphrase"),
             lastUsedAt = o.optLong("lastUsedAt"),
             // Absent on everything saved before the opt-in existed, and absent means off.
             indexed = o.optBoolean("indexed", false),
