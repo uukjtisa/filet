@@ -430,11 +430,14 @@ class NetConnections(context: Context) {
     }
 
     private fun write(list: List<NetConnection>) {
-        val arr = JSONArray()
-        for (c in list) arr.put(toJson(c))
-        sp.edit().putString(KEY, arr.toString()).apply()
+        val raw = sp.getString(KEY, null)
+        val edit = sp.edit()
+        // A list that can't be read at all reads as none, and the next save would be the end of it.
+        if (raw != null && !NetConnectionJson.readable(raw)) edit.putString(KEY_UNREAD, raw)
+        edit.putString(KEY, NetConnectionJson.store(raw, list, ::encrypt, ::decrypt)).apply()
     }
 
+    // For an export, which seals nothing of its own: see exportAll.
     private fun toJson(c: NetConnection) = NetConnectionJson.encode(c, ::encrypt)
 
     private fun fromJson(o: JSONObject): NetConnection? = NetConnectionJson.decode(o, ::decrypt)
@@ -487,6 +490,7 @@ class NetConnections(context: Context) {
 
     private companion object {
         const val KEY = "connections"
+        const val KEY_UNREAD = "connections.unread"
         const val SHARE_IDS_PREFIX = "shareId."
         const val ANDROID_KEYSTORE = "AndroidKeyStore"
         const val KEY_ALIAS = "filet-net-secrets"
@@ -520,6 +524,44 @@ internal fun netPath(scheme: String, id: String, remote: String): dev.niccc2007.
  * on the next launch.
  */
 object NetConnectionJson {
+    private val SECRETS = listOf<Pair<String, (NetConnection) -> String>>(
+        "password" to { it.password }, "privateKey" to { it.privateKey }, "keyPassphrase" to { it.keyPassphrase },
+    )
+
+    private fun objects(raw: String): List<JSONObject> = JSONArray(raw).let { a -> (0 until a.length()).mapNotNull { a.optJSONObject(it) } }
+
+    fun readable(raw: String): Boolean = runCatching { objects(raw) }.isSuccess
+
+    /**
+     * The list to save as [now], over the one stored as [raw]. What didn't change stays as it was stored,
+     * and what this Filet can't read stays word for word.
+     *
+     * Bug identified here: the whole list was written afresh from what had been read of it. A remote of a
+     * kind this version doesn't know, saved by a newer one, was gone at the next save, its sign-in with it.
+     * And a key store that failed for a moment read every password as empty, which was then saved.
+     */
+    fun store(raw: String?, now: List<NetConnection>, seal: (String) -> String, open: (String) -> String): String {
+        val stored = raw?.let { runCatching { objects(it) }.getOrNull() }.orEmpty()
+        val byId = stored.associateBy { it.optString("id") }
+        val out = JSONArray()
+        for (c in now) {
+            val o = byId[c.id]
+            val was = o?.let { decode(it, open) }
+            if (o == null || was == null) {
+                out.put(encode(c, seal))
+            } else if (was == c) {
+                out.put(o)
+            } else {
+                val fresh = encode(c, seal)
+                for ((name, of) in SECRETS) if (of(was) == of(c)) fresh.put(name, o.optString(name))
+                out.put(fresh)
+            }
+        }
+        val kept = now.mapTo(HashSet()) { it.id }
+        for (o in stored) if (o.optString("id") !in kept && decode(o) { "" } == null) out.put(o)
+        return out.toString()
+    }
+
     fun encode(c: NetConnection, seal: (String) -> String): JSONObject = JSONObject().apply {
         put("id", c.id)
         put("protocol", c.protocol.name)
