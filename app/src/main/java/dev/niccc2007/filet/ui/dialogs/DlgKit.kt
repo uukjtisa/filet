@@ -1082,6 +1082,8 @@ fun DlgPick(
     ours: Boolean = false,
     selected: Boolean = false,
     copied: Boolean? = null,
+    /** An x at its end, for a row of a list that is being made: what it takes off is the row. */
+    onRemove: (() -> Unit)? = null,
     onClick: () -> Unit,
 ) {
     val colors = Filet.colors
@@ -1142,6 +1144,12 @@ fun DlgPick(
                     .background(if (ours) colors.accent.copy(alpha = 0.18f) else colors.sunken)
                     .padding(horizontal = 7.dp, vertical = 3.dp),
             )
+        }
+        if (onRemove != null) {
+            Box(
+                Modifier.padding(start = 4.dp).size(40.dp).clip(CircleShape).clickable(onClick = onRemove),
+                contentAlignment = Alignment.Center,
+            ) { Icon(FiletIcons.Close, "Remove $label", tint = colors.fg3, modifier = Modifier.size(12.dp)) }
         }
     }
 }

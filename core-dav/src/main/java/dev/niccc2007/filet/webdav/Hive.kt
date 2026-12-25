@@ -104,16 +104,19 @@ object Hive {
      * Lines, not one object: a first copy is thousands of rows, and each is read and dropped by itself.
      * A row is `[size, mtime, added, "path"]` and one that is gone `["path"]`.
      */
-    fun write(p: Page, root: VPath): String = buildString {
+    fun write(p: Page, root: VPath): String = write(p) { shown(root, it) }
+
+    /** [shown]: a path as the share has it, or null for one that isn't told. */
+    fun write(p: Page, shown: (String) -> String?): String = buildString {
         append(JSONObject().put("v", VERSION).put("epoch", p.epoch).put("cursor", p.cursor).put("full", p.full).put("more", p.more).put("complete", p.complete))
-        for (g in p.gone) shown(root, g)?.let { append('\n').append(JSONArray().put(it)) }
-        for (r in p.rows) shown(root, r.path)?.let { append('\n').append(line(r, it)) }
+        for (g in p.gone) shown(g)?.let { append('\n').append(JSONArray().put(it)) }
+        for (r in p.rows) shown(r.path)?.let { append('\n').append(line(r, it)) }
         append('\n')
     }
 
-    fun writeFound(rows: List<Row>, root: VPath): String = buildString {
+    fun writeFound(rows: List<Row>, shown: (String) -> String?): String = buildString {
         append(JSONObject().put("v", VERSION))
-        for (r in rows) shown(root, r.path)?.let { append('\n').append(line(r, it)) }
+        for (r in rows) shown(r.path)?.let { append('\n').append(line(r, it)) }
         append('\n')
     }
 

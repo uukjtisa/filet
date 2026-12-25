@@ -247,7 +247,8 @@ the tag by hand.
    second, so "to the bin?" is always on screen.
 2. **`DlgBody { }`**, which scrolls. `scroll = false` only when the body is itself a list. Inside
    it:
-   - `DlgField`, `DlgTick`, `DlgPick`, `DlgAction`, `DlgKv`. A `DlgField` can carry a
+   - `DlgField`, `DlgTick`, `DlgPick`, `DlgAction`, `DlgKv`. A list being made is `DlgPick` rows with
+     `onRemove` and a `DlgAction` to add one. A `DlgField` can carry a
      `suffix` after a seam (an extension, a unit), typed into when `onSuffix` is given, or a
      faint suggestion with a ▾ that opens a `PopMenu` of choices when `onSuffixTap` is given
      (New file's ending: a dot typed into the name puts it aside), or the next step of choices

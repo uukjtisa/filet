@@ -9198,12 +9198,13 @@ class BrowserViewModel(private val graph: FiletGraph) : ViewModel() {
     }
 
     /**
-     * Pick the folder for a share being edited. Opens on Home, as every pick does.
+     * Pick a folder for a share being edited: one more, or another in the place of [replacing]. Opens on Home,
+     * as every pick does.
      *
      * Nothing is saved: the folder joins the draft, and Save in the editor stores it with the
      * rest. A cancelled pick reopens the editor unchanged.
      */
-    fun pickShareFolder(draft: dev.niccc2007.filet.webdav.DavShare) {
+    fun pickShareFolder(draft: dev.niccc2007.filet.webdav.DavShare, replacing: String? = null) {
         pick(
             dev.niccc2007.filet.pick.PickSpec(
                 "Share this folder",
@@ -9213,7 +9214,11 @@ class BrowserViewModel(private val graph: FiletGraph) : ViewModel() {
             ),
         ) { r ->
             val dest = (r as? dev.niccc2007.filet.pick.PickResult.Picked)?.first
-            _shareDraft.value = if (dest == null) draft else draft.copy(customRoot = dest.toString())
+            _shareDraft.value = when {
+                dest == null -> draft
+                replacing != null -> draft.withFolders(draft.folders.map { if (it == replacing) dest.toString() else it })
+                else -> draft.withFolders(draft.folders + dest.toString())
+            }
         }
     }
 

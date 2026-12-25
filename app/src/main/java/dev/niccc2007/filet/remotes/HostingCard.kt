@@ -52,6 +52,7 @@ import dev.niccc2007.filet.ui.dialogs.DlgKv
 import dev.niccc2007.filet.ui.dialogs.DlgPick
 import dev.niccc2007.filet.ui.dialogs.BtnKind
 import dev.niccc2007.filet.ui.dialogs.Dlg
+import dev.niccc2007.filet.ui.dialogs.DlgAction
 import dev.niccc2007.filet.ui.dialogs.DlgBody
 import dev.niccc2007.filet.ui.dialogs.DlgBtn
 import dev.niccc2007.filet.ui.dialogs.CopiedCheck
@@ -205,7 +206,7 @@ fun HostingCard(vm: BrowserViewModel) {
             share = share,
             existing = dav.shares.map { it.share },
             running = dav.shares.firstOrNull { it.id == share.id }?.running == true,
-            onPickFolder = { draft -> vm.pickShareFolder(draft); editing = null },
+            onPickFolder = { draft, replacing -> vm.pickShareFolder(draft, replacing); editing = null },
             onDelete = { vm.deleteShare(share.id); editing = null },
             onSave = { vm.saveShare(it); editing = null },
             onDismiss = { editing = null },
@@ -450,7 +451,7 @@ private fun ShareDialog(
     share: DavShare,
     existing: List<DavShare>,
     running: Boolean,
-    onPickFolder: (DavShare) -> Unit,
+    onPickFolder: (DavShare, replacing: String?) -> Unit,
     onDelete: () -> Unit,
     onSave: (DavShare) -> Unit,
     onDismiss: () -> Unit,
@@ -471,7 +472,7 @@ private fun ShareDialog(
     var more by remember(share.id) { mutableStateOf(false) }
     // What leaves for the picker is everything typed so far, the code included, so the editor
     // that comes back is this one with a folder in it.
-    val pickFolder = { onPickFolder(draft.copy(code = code.trim().takeIf { it.isNotEmpty() })) }
+    val pickFolder = { replacing: String? -> onPickFolder(draft.copy(code = code.trim().takeIf { it.isNotEmpty() }), replacing) }
 
     Dlg(onDismiss = onDismiss) {
         DlgHeader(
@@ -485,15 +486,24 @@ private fun ShareDialog(
 
             DlgSection("What is in it")
             val whole = draft.customRoot == null && draft.scope == DavScope.WHOLE_PHONE
-            DlgPick(FiletIcons.Storage, DavScope.WHOLE_PHONE.label, selected = whole) { draft = draft.copy(scope = DavScope.WHOLE_PHONE, customRoot = null) }
+            DlgPick(FiletIcons.Storage, DavScope.WHOLE_PHONE.label, selected = whole) { draft = draft.copy(scope = DavScope.WHOLE_PHONE).withFolders(emptyList()) }
             // Only for a share made that way: a new one is the whole phone or a folder of one's choosing.
             if (share.customRoot == null && share.scope == DavScope.SHARED_FOLDER) {
                 DlgPick(FiletIcons.Folder, DavScope.SHARED_FOLDER.label, selected = draft.customRoot == null && draft.scope == DavScope.SHARED_FOLDER) {
-                    draft = draft.copy(scope = DavScope.SHARED_FOLDER, customRoot = null)
+                    draft = draft.copy(scope = DavScope.SHARED_FOLDER).withFolders(emptyList())
                 }
             }
             if (more || draft.customRoot != null) {
-                DlgPick(FiletIcons.Folder, "Only one folder", detail = draft.customRoot?.let(::folderShown), selected = draft.customRoot != null, onClick = pickFolder)
+                DlgPick(FiletIcons.Folder, "Only some folders", selected = draft.customRoot != null) { if (draft.customRoot == null) pickFolder(null) }
+                if (draft.customRoot != null) Column(Modifier.padding(start = 18.dp)) {
+                    for (f in draft.folders) DlgPick(
+                        FiletIcons.Folder,
+                        folderShown(f).trimEnd('/').substringAfterLast('/').ifEmpty { "/" },
+                        detail = folderShown(f),
+                        onRemove = if (draft.folders.size > 1) ({ draft = draft.withFolders(draft.folders - f) }) else null,
+                    ) { pickFolder(f) }
+                    DlgAction(FiletIcons.Plus, "Add a folder") { pickFolder(null) }
+                }
             } else {
                 Spacer(Modifier.height(6.dp))
                 SmallBtn("More options") { more = true }

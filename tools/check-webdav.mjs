@@ -63,7 +63,8 @@ export function problems(src) {
 
   // ── the protocol Explorer actually requires ──────────────────────────────────────────
   for (const verb of VERBS) {
-    if (!new RegExp(`"${verb}"`).test(server)) {
+    // Its own branch, not a mention: a verb is named in the write gates too.
+    if (!new RegExp(`"${verb}" ->|if \\(method == "${verb}"\\) return`).test(server)) {
       found.push(`the server never handles ${verb}, which Explorer sends`);
     }
     if (!new RegExp(`Allow:[^\\n]*${verb}`).test(server)) {

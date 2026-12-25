@@ -49,12 +49,19 @@ data class DavShare(
      */
     val user: String? = null,
     val ha1: String? = null,
+    /** The folders shared beside [customRoot], where several are. See [DavTop]. */
+    val others: List<String> = emptyList(),
 ) {
     /** Whether a request must also sign in (HTTP Digest) after naming this share's code. */
     val signIn: Boolean get() = !user.isNullOrBlank() && !ha1.isNullOrBlank()
 
+    /** Every hand-picked folder; empty while [scope] says what is shared. */
+    val folders: List<String> get() = listOfNotNull(customRoot) + others
+
+    fun withFolders(all: List<String>): DavShare = all.distinct().let { copy(customRoot = it.firstOrNull(), others = it.drop(1)) }
+
     /** What the row says it is showing, without giving the code away. */
-    val rootLabel: String get() = customRoot?.substringAfterLast('/')?.ifBlank { customRoot } ?: scope.label
+    val rootLabel: String get() = if (folders.size > 1) "${folders.size} folders" else customRoot?.substringAfterLast('/')?.ifBlank { customRoot } ?: scope.label
 
     /** True when this share holds the socket open for as long as the app runs. */
     val neverIdles: Boolean get() = idleMinutes <= 0
@@ -145,7 +152,7 @@ object DavShares {
      */
     fun needsRestart(old: DavShare, new: DavShare): Boolean =
         old.scope != new.scope ||
-            old.customRoot != new.customRoot ||
+            old.folders != new.folders ||
             old.code != new.code
 
     /** The address a desktop mounts. The one string that has to stay put between launches. */
@@ -214,6 +221,8 @@ object DavShares {
                     put("label", s.label)
                     put("scope", s.scope.name)
                     s.customRoot?.let { put("root", it) }
+                    // Beside "root" and not in its place: a Filet from before knows the one, and shares that.
+                    if (s.folders.size > 1) put("others", JSONArray(s.others))
                     s.code?.let { put("code", it) }
                     put("writable", s.writable)
                     put("views", s.views)
@@ -250,6 +259,7 @@ object DavShares {
             scope = DavScope.entries.firstOrNull { it.name == o.optString("scope") }
                 ?: DavScope.SHARED_FOLDER,
             customRoot = o.optString("root").takeIf { it.isNotBlank() },
+            others = o.optJSONArray("others")?.let { a -> (0 until a.length()).map { a.optString(it) }.filter { it.isNotBlank() } }.orEmpty(),
             code = o.optString("code").takeIf { it.isNotBlank() },
             // Writing now PERSISTS, and the reasoning it replaces is worth keeping.
             //

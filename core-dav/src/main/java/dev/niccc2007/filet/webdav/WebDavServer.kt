@@ -2,6 +2,7 @@ package dev.niccc2007.filet.webdav
 
 import dev.niccc2007.filet.vfs.HttpDigest
 import dev.niccc2007.filet.vfs.DrivePicture
+import dev.niccc2007.filet.vfs.VNode
 import dev.niccc2007.filet.vfs.VPath
 import dev.niccc2007.filet.vfs.Vfs
 import java.io.BufferedOutputStream
@@ -344,12 +345,12 @@ class WebDavServer(
          * The settings this share is running on.
          *
          * A var, so a policy change reaches a running share instead of waiting for a restart -
-         * but [root] and [code] below are captured at start and are NOT re-read from it. Those two
+         * but [top] and [code] below are captured at start and are NOT re-read from it. Those two
          * are the endpoint a desktop has mounted; moving them under a live mount leaves it holding
          * paths that no longer resolve. See `DavShares.needsRestart`.
          */
         @Volatile var share: DavShare,
-        val root: VPath,
+        val top: DavTop,
         /** The code this share answers on, which may be pinned or freshly minted. */
         val code: String,
     ) {
@@ -394,9 +395,11 @@ class WebDavServer(
     fun start(id: Long): DavState {
         val share = shares.firstOrNull { it.id == id } ?: return state()
         if (live.containsKey(id)) return state()
-        val base = share.customRoot?.let { runCatching { VPath.parse(it) }.getOrNull() }
-            ?: rootFor(share.scope)
-            ?: return state()
+        // The scope only where no folder was ever picked. One that can't be read shares nothing: falling back
+        // to the scope would share the whole phone in its place.
+        val roots = if (share.folders.isEmpty()) listOfNotNull(rootFor(share.scope))
+            else share.folders.mapNotNull { runCatching { VPath.parse(it) }.getOrNull() }
+        val top = DavTop.of(roots) ?: return state()
         if (!openSocket()) return state()
 
         // Short and unambiguous: it is typed into an address bar by hand, sometimes read off a
@@ -410,7 +413,7 @@ class WebDavServer(
             wanted != null && wanted !in taken -> wanted
             else -> generateSequence { mint() }.first { it !in taken }
         }
-        live[id] = LiveShare(share, base, code)
+        live[id] = LiveShare(share, top, code)
         announce(live.getValue(id))
         onEvent(state())
         return state()
@@ -690,7 +693,6 @@ class WebDavServer(
                 sh.lastActivity.set(System.currentTimeMillis())
                 touch(sh, address, headers["user-agent"].orEmpty())
 
-                val base = sh.root
                 val needsWrite = method in WRITE_METHODS
                 // The write gate is unchanged and still comes before anything touches the file.
                 // What changed is that a refusal now clears the body off the connection, instead
@@ -705,7 +707,14 @@ class WebDavServer(
                     return serveView(sh, method, out, r.rel, headers, body)
                 }
 
-                val path = childOf(base, r.rel)
+                val path = sh.top.at(r.rel)
+                // Which folders are shared is not another device's to change. See [DavTop].
+                if (path != null && method in TAKES_AWAY && sh.top.guards(path)) return refuse(out, input, headers, 403, "Forbidden")
+                if (path == null) {
+                    if (needsWrite || method == "LOCK") return refuse(out, input, headers, 403, "Forbidden")
+                    if (r.rel.isNotEmpty()) return status(out, 404, "Not Found")
+                    return if (method == "PROPFIND") propfind(sh, out, null, r.rel, headers, body) else status(out, 403, "Forbidden")
+                }
                 // A client asking about its own cut upload's part gets the part as it is once the
                 // old connection is done writing it, never midway (see [uploads]).
                 DavResume.keyOf(DavPath.nameOf(r.rel))?.let { settle(it) }
@@ -794,12 +803,13 @@ class WebDavServer(
     private fun propfind(
         sh: LiveShare,
         out: OutputStream,
-        path: VPath,
+        /** Null for the level several shared folders stand on. */
+        path: VPath?,
         rel: String,
         headers: Map<String, String>,
         body: String,
     ) {
-        val node = runCatching { runBlocking { vfs.stat(path) } }.getOrNull()
+        val node = (if (path == null) VNode(sh.top.key, isDir = true, size = 0, mtime = System.currentTimeMillis()) else runCatching { runBlocking { vfs.stat(path) } }.getOrNull())
             ?: return status(out, 404, "Not Found")
         // Depth "infinity" is answered as 1. A recursive PROPFIND over a phone's whole storage
         // is a denial of service that the protocol invites politely, and every client that
@@ -810,7 +820,7 @@ class WebDavServer(
             DavXml.Entry(
                 DavPath.href(sh.code, rel, node.isDir), node.isDir, node.size, node.mtime,
                 if (rel.isEmpty()) sh.share.label else DavPath.nameOf(rel),
-                quota = if (node.isDir) quotaFor(sh) else null,
+                quota = if (node.isDir) quotaFor(if (path == null) sh.top.parts.first() else sh.top.partOf(path)) else null,
             )
         )
         if (node.isDir && depth != "0") {
@@ -825,12 +835,17 @@ class WebDavServer(
                     )
                 )
             }
-            val kids = runCatching { runBlocking { vfs.list(path) } }.getOrDefault(emptyList())
-            for (k in kids) {
-                val childRel = if (rel.isEmpty()) k.name else "$rel/${k.name}"
+            val kids = if (path != null) {
+                runCatching { runBlocking { vfs.list(path) } }.getOrDefault(emptyList()).map { it.name to it }
+            } else {
+                // One on a card that is out isn't there, and comes back with the card.
+                sh.top.parts.mapNotNull { p -> runCatching { runBlocking { vfs.stat(p.root) } }.getOrNull()?.let { p.name to it } }
+            }
+            for ((name, k) in kids) {
+                val childRel = if (rel.isEmpty()) name else "$rel/$name"
                 entries.add(
                     DavXml.Entry(
-                        DavPath.href(sh.code, childRel, k.isDir), k.isDir, k.size, k.mtime, k.name,
+                        DavPath.href(sh.code, childRel, k.isDir), k.isDir, k.size, k.mtime, name,
                     )
                 )
             }
@@ -984,13 +999,13 @@ class WebDavServer(
      * for it on every folder it opens, and reading free space is a syscall each time. Per share,
      * because two shares on two volumes have two answers; see [QuotaCache].
      */
-    private fun quotaFor(sh: LiveShare): DavQuota.Report? =
-        quotas.get(sh.root.toString(), System.currentTimeMillis()) {
+    private fun quotaFor(of: DavTop.Part): DavQuota.Report? =
+        quotas.get(of.root.toString(), System.currentTimeMillis()) {
             runCatching {
                 runBlocking {
                     DavQuota.of(
-                        totalBytes = vfs.totalSpace(sh.root),
-                        usableBytes = vfs.freeSpace(sh.root),
+                        totalBytes = vfs.totalSpace(of.root),
+                        usableBytes = vfs.freeSpace(of.root),
                     )
                 }
             }.getOrNull()
@@ -1229,8 +1244,8 @@ class WebDavServer(
         // a header, which is exactly the hole this resolver exists to close.
         val r = DavPath.resolve(destPath, sh.code)
         if (r !is DavPath.Resolved.Ok) return status(out, 403, "Forbidden")
-        val base = sh.root
-        val target = childOf(base, r.rel)
+        val target = sh.top.at(r.rel)
+        if (target == null || sh.top.guards(target)) return status(out, 403, "Forbidden")
         if (runCatching { runBlocking { vfs.stat(from) } }.getOrNull() == null) {
             return status(out, 404, "Not Found")
         }
@@ -1238,7 +1253,9 @@ class WebDavServer(
         if (existed && headers["overwrite"]?.uppercase() == "F") {
             return status(out, 412, "Precondition Failed")
         }
-        val parent = targetParent(base, r.rel) ?: return status(out, 409, "Conflict")
+        val parent = DavPath.parentOf(r.rel)?.let(sh.top::at) ?: return status(out, 409, "Conflict")
+        // Bug identified here: onto a folder the source is in, the source went with the folder it was to replace.
+        if (existed && !from.path.equals(target.path, ignoreCase = true) && DavTop.within(target, from)) return status(out, 409, "Conflict")
         // Bug identified here: a MOVE or COPY onto an existing item with Overwrite T (the default) went
         // straight to the move, which on a name already taken renamed nothing or made a second copy, and
         // still answered 204. A program saving by writing a new file and renaming it over the old one
@@ -1336,7 +1353,10 @@ class WebDavServer(
         val q = Hive.query(target)
         val since = q["since"]?.toLongOrNull() ?: 0L
         val limit = q["limit"]?.toIntOrNull()
-        val epoch = Hive.epochIn(sh.root, q["epoch"])
+        val top = sh.top
+        // A device has one list, whatever part of it a share shows: any of the folders asks for it.
+        val any = top.parts.first().root
+        val epoch = Hive.epochIn(top.key, q["epoch"])
         if (ask == Hive.Ask.WAIT) {
             val ms = (q["ms"]?.toLongOrNull() ?: Hive.MOST_WAIT_MS).coerceIn(0, Hive.MOST_WAIT_MS)
             // A few at a time: each holds a connection, and the drives need theirs.
@@ -1345,18 +1365,19 @@ class WebDavServer(
         }
         val text = runCatching {
             when (ask) {
-                Hive.Ask.INDEX -> source.since(sh.root, epoch, since, (limit ?: Hive.MOST).coerceIn(1, Hive.MOST)).let { Hive.write(it.copy(epoch = Hive.epochFor(sh.root, it.epoch)), sh.root) }
+                Hive.Ask.INDEX -> source.since(any, epoch, since, (limit ?: Hive.MOST).coerceIn(1, Hive.MOST)).let { Hive.write(it.copy(epoch = Hive.epochFor(top.key, it.epoch)), top::shown) }
                 // What changed is asked for next, from the list itself: a wait only says that it is worth asking.
                 // So it answers with the cursor it was given. The page's own is past the row it leaves out,
                 // and whoever went on from there would never hear of that file.
-                Hive.Ask.WAIT -> source.since(sh.root, epoch, since, 1).let { p ->
+                Hive.Ask.WAIT -> source.since(any, epoch, since, 1).let { p ->
                     val news = p.full || p.more || p.rows.isNotEmpty() || p.gone.isNotEmpty()
-                    Hive.write(p.copy(epoch = Hive.epochFor(sh.root, p.epoch), cursor = since, full = false, more = news, rows = emptyList(), gone = emptyList()), sh.root)
+                    Hive.write(p.copy(epoch = Hive.epochFor(top.key, p.epoch), cursor = since, full = false, more = news, rows = emptyList(), gone = emptyList()), top::shown)
                 }
                 Hive.Ask.FIND -> {
                     val words = q["q"].orEmpty().trim().split(Regex("\\s+")).filter { it.isNotEmpty() }.take(8)
                     if (words.isEmpty()) return status(out, 400, "Bad Request")
-                    Hive.writeFound(source.find(sh.root, words, (limit ?: Hive.MOST_FOUND).coerceIn(1, Hive.MOST_FOUND)), sh.root)
+                    val most = (limit ?: Hive.MOST_FOUND).coerceIn(1, Hive.MOST_FOUND)
+                    Hive.writeFound(top.parts.flatMap { source.find(it.root, words, most) }.distinctBy { it.path }.take(most), top::shown)
                 }
             }
         }.getOrNull() ?: return status(out, 503, "Service Unavailable")
@@ -1412,7 +1433,7 @@ class WebDavServer(
         }
 
         val kind = DavViews.viewOf(rel) ?: return status(out, 404, "Not Found")
-        val built = DavViews.build(kind, DavViews.within(sh.root, runCatching { source(sh.root) }.getOrDefault(emptyList())))
+        val built = DavViews.build(kind, sh.top.parts.flatMap { p -> DavViews.within(p.root, runCatching { source(p.root) }.getOrDefault(emptyList())) }.distinctBy { it.path })
         val file = DavViews.fileIn(rel)
 
         if (file == null) {
@@ -1463,12 +1484,6 @@ class WebDavServer(
     }
 
     // ── plumbing ────────────────────────────────────────────────────────────────────────
-
-    private fun childOf(base: VPath, rel: String): VPath =
-        rel.split('/').filter { it.isNotEmpty() }.fold(base) { acc, seg -> acc.child(seg) }
-
-    private fun targetParent(base: VPath, rel: String): VPath? =
-        DavPath.parentOf(rel)?.let { childOf(base, it) }
 
     private fun touch(sh: LiveShare, address: String, agent: String) {
         val now = System.currentTimeMillis()
@@ -1581,6 +1596,9 @@ class WebDavServer(
         /** Bodies above this are drained rather than held: only PUT streams, and it streams. */
         private const val MAX_BODY_READ = 256 * 1024
     }
+
+    /** What would remove or replace the item it names. */
+    private val TAKES_AWAY = setOf("PUT", "DELETE", "MOVE")
 
     private val WRITE_METHODS = setOf("PUT", "DELETE", "MKCOL", "MOVE", "COPY", "PROPPATCH")
 }
