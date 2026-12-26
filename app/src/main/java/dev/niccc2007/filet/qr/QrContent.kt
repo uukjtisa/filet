@@ -400,7 +400,7 @@ object QrParse {
     private val COINS = mapOf(
         "bitcoin" to "Bitcoin", "lightning" to "Bitcoin Lightning", "bitcoincash" to "Bitcoin Cash",
         "litecoin" to "Litecoin", "dogecoin" to "Dogecoin", "ethereum" to "Ethereum",
-        "monero" to "Monero", "solana" to "Solana",
+        "monero" to "Monero", "solana" to "Solana", "nano" to "Nano",
     )
 
     private fun crypto(t: String, scheme: String): QrContent? {
@@ -413,7 +413,9 @@ object QrParse {
         val address = target.substringBefore('@').trim()
         if (address.isEmpty() || address.any { it.isWhitespace() }) return null
         val q = query(rest.substringAfter('?', ""))
-        val amount = q["amount"] ?: q["tx_amount"] ?: q["value"]?.let(::fromWei)
+        // Nano's amount is in raw, the coin's smallest unit: 1 XNO is 10^30 raw.
+        val amount = (if (scheme == "nano") q["amount"]?.let(::fromRaw) else q["amount"])
+            ?: q["tx_amount"] ?: q["value"]?.let(::fromWei)
             ?: (if (scheme == "lightning") invoiceAmount(address) else null)
         return QrContent.Crypto(
             t,
@@ -428,6 +430,11 @@ object QrParse {
     /** EIP-681's value is in wei, sometimes in scientific notation. */
     private fun fromWei(v: String): String? = runCatching {
         java.math.BigDecimal(v.trim()).movePointLeft(18).stripTrailingZeros().toPlainString()
+    }.getOrNull()
+
+    /** A Nano amount is a whole number of raw; 1 XNO = 10^30 raw. */
+    private fun fromRaw(v: String): String? = runCatching {
+        java.math.BigInteger(v.trim()).toBigDecimal().movePointLeft(30).stripTrailingZeros().toPlainString()
     }.getOrNull()
 
     /**

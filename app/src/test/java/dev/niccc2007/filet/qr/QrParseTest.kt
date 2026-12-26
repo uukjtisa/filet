@@ -151,6 +151,19 @@ class QrParseTest {
     }
 
     @Test
+    fun `a nano request reads its amount in raw, where one XNO is ten to the thirtieth`() {
+        val n = parsed<QrContent.Crypto>("nano:nano_3wm37qz19zhei7nzscjcopbrbnnachs4p1gnwo5oroi3qonw6inwgoeuufdp?amount=1500000000000000000000000000000&label=Developers%20Fund&message=Donate%20Now")
+        assertEquals("Nano", n.coin)
+        assertEquals("nano_3wm37qz19zhei7nzscjcopbrbnnachs4p1gnwo5oroi3qonw6inwgoeuufdp", n.address)
+        assertEquals("1.5", n.amount)
+        assertEquals("Developers Fund", n.label)
+        assertEquals("Donate Now", n.message)
+        assertEquals("0.00000000000000000000000000001", parsed<QrContent.Crypto>("nano:nano_3wm37qz19zhei7nzscjcopbrbnnachs4p1gnwo5oroi3qonw6inwgoeuufdp?amount=10").amount)
+        assertEquals("", parsed<QrContent.Crypto>("nano:nano_3wm37qz19zhei7nzscjcopbrbnnachs4p1gnwo5oroi3qonw6inwgoeuufdp").amount)
+        assertEquals("", parsed<QrContent.Crypto>("nano:nano_3wm37qz19zhei7nzscjcopbrbnnachs4p1gnwo5oroi3qonw6inwgoeuufdp?amount=1.5").amount)
+    }
+
+    @Test
     fun `a token contract call is not read as a payment with the wrong figures`() {
         parsed<QrContent.Text>("ethereum:0x89205a3a3b2a69de6dbf7f01ed13b2108b2c43e7/transfer?address=0x8e23ee67d1332ad560396262c48ffbb01f93d052&uint256=1")
     }
