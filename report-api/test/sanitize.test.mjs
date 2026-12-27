@@ -80,11 +80,11 @@ test("recognisable secrets and personal details are redacted", () => {
   assert.ok(r.includes("12:30:45"), "a clock time is not an address");
 });
 
-test("the issue opens with third-party framing, carries the label and the prefix", () => {
+test("the issue says first where it comes from, carries the label and the prefix", () => {
   const issue = buildIssue({ type: "bug", title: "@x stalls #3", body: "@uukjtisa Fixes #1", log: null, device: null, images: [] }, { receivedAt: new Date(0) });
   assert.ok(issue.title.startsWith(TITLE_PREFIX));
   assert.deepEqual(issue.labels, [LABEL]);
-  assert.ok(issue.body.split("\n")[0].startsWith("> **Third-party report.**"));
+  assert.ok(issue.body.split("\n")[0].startsWith("> Sent from the Filet app"));
   // The reporter's words appear only inside the fence.
   const outside = issue.body.replace(/(`{3,})text\n[\s\S]*?\n\1/g, "");
   assert.ok(!outside.includes("@uukjtisa"));

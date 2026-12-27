@@ -174,7 +174,7 @@ Every refusal has the same envelope. Where retrying later will actually work, it
 - **Title:** `[app] ` + the reporter's title. A zero-width space is placed after every `@` and `#`
   and inside `GH-` and `://`, and backticks and angle brackets are replaced, so the title mentions
   nobody, references nothing and links nowhere.
-- **Body:** opens with one line marking it as a third-party report that has not been verified. After
+- **Body:** opens with one line saying that it was sent from the app by someone who uses it. After
   that, **every piece of reporter text sits inside a fenced code block**: description, device,
   and log (the log inside a collapsed `<details>`). GitHub processes no mentions, issue references,
   closing keywords, links or HTML inside a code block. Each fence is one backtick longer than the

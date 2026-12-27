@@ -5,19 +5,16 @@ import { defuseInline, fence, keepHead } from "./sanitize.mjs";
  * The issue as it is filed: title, body and labels from a validated report.
  *
  * Layout: one line of framing, then each reporter-supplied part fenced. The framing line comes
- * first and is the only prose in the body not inside a fence, so nobody reading the issue later
- * mistakes a reporter's words for the maintainer's - on a repository where most issues are the
- * maintainer's own notes, that confusion is the default without it.
+ * first and is the only prose in the body not inside a fence. It is short because the bot's name
+ * already says that nobody on the project wrote the report, and it stays because a report filed
+ * with the personal token, the way back, carries the name of the token's owner.
  *
  * Screenshot links are built here from URLs this server received from its own storage, never from
  * request input, and are checked to be https before they are written.
  */
 export function buildIssue(report, { images = [], dropped = [], receivedAt = new Date() } = {}) {
   const parts = [];
-  parts.push(
-    "> **Third-party report.** Filed anonymously from the Filet app through the reporting service. " +
-      "Everything below this line was written by the reporter, not by the maintainer, and has not been verified.",
-  );
+  parts.push("> Sent from the Filet app by someone who uses it.");
   parts.push(`**Type:** ${C.TYPES[report.type]} · **Received:** ${receivedAt.toISOString().slice(0, 16).replace("T", " ")} UTC`);
 
   parts.push("### Description", fence(report.body));
