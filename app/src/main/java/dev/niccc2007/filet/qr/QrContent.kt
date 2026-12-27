@@ -438,7 +438,8 @@ object QrParse {
 
     /**
      * [units] of a coin's smallest unit in whole coins, [places] being how far the two are apart. Null for less than
-     * nothing, and for a number no coin has: a code can say `1e999999999`, and written out that is a billion digits.
+     * nothing, and for a number no coin has: a code can say `1e300000000`, and writing out that
+     * many digits takes minutes.
      */
     private fun inCoins(units: java.math.BigDecimal, places: Int): String? {
         if (units.signum() < 0 || units.precision() > MOST_DIGITS || units.scale() !in -MOST_DIGITS..MOST_DIGITS) return null

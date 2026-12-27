@@ -168,7 +168,7 @@ class QrParseTest {
         for (bad in listOf("1.5", "-1", "1e30", "", "ten", "9".repeat(5_000))) parsed<QrContent.Text>("$to?amount=$bad")
         assertEquals("another coin's parameter means nothing here", "", parsed<QrContent.Crypto>("$to?value=5000000000000000000").amount)
         val eth = "ethereum:0x89205a3a3b2a69de6dbf7f01ed13b2108b2c43e7"
-        for (bad in listOf("1e999999999", "1e-999999999", "-1", "some")) parsed<QrContent.Text>("$eth?value=$bad")
+        for (bad in listOf("1e300000000", "1e-300000000", "1e999999999", "-1", "some")) parsed<QrContent.Text>("$eth?value=$bad")
         assertEquals("2.014", parsed<QrContent.Crypto>("$eth?value=2.014e18").amount)
     }
 
