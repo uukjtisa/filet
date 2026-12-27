@@ -412,11 +412,17 @@ object QrParse {
         if ('/' in target) return null
         val address = target.substringBefore('@').trim()
         if (address.isEmpty() || address.any { it.isWhitespace() }) return null
+        if (scheme == "nano" && !NANO_ADDRESS.matches(address)) return null
         val q = query(rest.substringAfter('?', ""))
-        // Nano's amount is in raw, the coin's smallest unit: 1 XNO is 10^30 raw.
-        val amount = (if (scheme == "nano") q["amount"]?.let(::fromRaw) else q["amount"])
-            ?: q["tx_amount"] ?: q["value"]?.let(::fromWei)
-            ?: (if (scheme == "lightning") invoiceAmount(address) else null)
+        // Each coin by its own parameter and unit, never by another's. An amount that is there and can't be read
+        // makes the code text, as above: shown as a payment without one it would say that the payer picks it.
+        val amount = when (scheme) {
+            // In raw, the coin's smallest unit: 1 XNO is 10^30 raw.
+            "nano" -> q["amount"]?.let { fromRaw(it) ?: return null }
+            "ethereum" -> q["amount"] ?: q["value"]?.let { fromWei(it) ?: return null }
+            "lightning" -> q["amount"] ?: invoiceAmount(address)
+            else -> q["amount"] ?: q["tx_amount"]
+        }
         return QrContent.Crypto(
             t,
             coin = COINS.getValue(scheme),
@@ -428,14 +434,26 @@ object QrParse {
     }
 
     /** EIP-681's value is in wei, sometimes in scientific notation. */
-    private fun fromWei(v: String): String? = runCatching {
-        java.math.BigDecimal(v.trim()).movePointLeft(18).stripTrailingZeros().toPlainString()
-    }.getOrNull()
+    private fun fromWei(v: String): String? = runCatching { java.math.BigDecimal(v.trim()) }.getOrNull()?.let { inCoins(it, 18) }
+
+    /**
+     * [units] of a coin's smallest unit in whole coins, [places] being how far the two are apart. Null for less than
+     * nothing, and for a number no coin has: a code can say `1e999999999`, and written out that is a billion digits.
+     */
+    private fun inCoins(units: java.math.BigDecimal, places: Int): String? {
+        if (units.signum() < 0 || units.precision() > MOST_DIGITS || units.scale() !in -MOST_DIGITS..MOST_DIGITS) return null
+        return units.movePointLeft(places).stripTrailingZeros().toPlainString()
+    }
+
+    /** More than any coin's whole supply in its smallest unit has: a uint256 is 78 digits. */
+    private const val MOST_DIGITS = 78
+
+    /** `nano_`, or `xrb_` from before the coin was renamed, and 60 letters and digits of its own alphabet. */
+    private val NANO_ADDRESS = Regex("(?:nano|xrb)_[13][13-9a-km-uw-z]{59}", RegexOption.IGNORE_CASE)
 
     /** A Nano amount is a whole number of raw; 1 XNO = 10^30 raw. */
-    private fun fromRaw(v: String): String? = runCatching {
-        java.math.BigInteger(v.trim()).toBigDecimal().movePointLeft(30).stripTrailingZeros().toPlainString()
-    }.getOrNull()
+    private fun fromRaw(v: String): String? =
+        v.trim().takeIf { s -> s.length <= MOST_DIGITS && s.isNotEmpty() && s.all { it in '0'..'9' } }?.let { inCoins(java.math.BigDecimal(it), 30) }
 
     /**
      * A Lightning invoice carries its amount in its prefix: `lnbc2500u1...` is 2500 micro-bitcoin.
