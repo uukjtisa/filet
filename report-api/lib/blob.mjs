@@ -29,6 +29,14 @@ export function blobFromEnv(env) {
       const r = await put(name, bytes, { access: "public", contentType: mime, token, addRandomSuffix: false });
       return r.url;
     },
+    async putFile(name, bytes, type) {
+      const { put } = await import("@vercel/blob");
+      return (await put(name, bytes, { access: "public", contentType: type, token, addRandomSuffix: false })).url;
+    },
+    async remove(urls) {
+      const { del } = await import("@vercel/blob");
+      await del(urls, { token });
+    },
   };
 }
 

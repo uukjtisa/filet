@@ -1,0 +1,180 @@
+{
+ "note": "Made by the browser's side of the same keys. Test data: the seed is not anybody's.",
+ "seed": "AwoRGB8mLTQ7QklQV15lbA",
+ "id": "MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAER_54s7Ti7HeXWgcA_EVgiUqSkHIsY7kh3vxNgrzBfWjWh4WLXHUt8cIkueo1O-SwAGdzUKpjzgQHd2kjr3cKMw",
+ "box": "MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAEUsDHPCcaUFfCZ5LnA0rbwFmvN6yNyB-Ozl-CGoCGEu_SpwHU7bLuMKuCRKH8qn5m9l35NtIjYCwwl51t0atIcQ",
+ "devId": "MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAENODa86ptyo4TgWpVuhslaKXWa-2T6OCj-TRMv1hGKwN_QfDpj5el10jXE2_fFr5MUrPwRAE1LhuSuRo-BHa-pg",
+ "devBox": "MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAE2iiKkUZrfZ5QCP9qEaMOQ85xWqJAaP83lblsxsdLhEJCZwE6l1UHzNb-uFrigNgLimm5rZ9VbdPAJ3M_cMgzQA",
+ "devHalf": "tMAYGyQwPXbNLbnnTHL4yL078B817G_1fQmldC1TcYU",
+ "words": "Only for you: ünï 🎧",
+ "sealed": "AQIEPGGPU_zmbEN2KcDBTyatPX9Ag3aLHoQqna8tTAEx88HShadretgJu2rnQhv9F3erI1v_91JSz389vEerbeTkRgp7Qb9rLeTRr23vudpHiBra-Mxpt2kHLjPcnkIgD7dEO-GEWNRqKUmCxydUJZI0tgQ9f2t7F7LA8xvaG4uqCCyNtpT4Vl_UGO5XUNpdapLaBl2GKWAy5DqwxLFvs69Uk1xvTdDpjV3PP6s7T-2BmIgSjHOwudQm0K_wmFRwWHde3NC1Ki3T6Rh1830kFLC7WTbdGDf9dCg5bMlXJDQoUdtt6xdxJotjg8JLNT-DlBjkHKPfu4oY8lO90MLp6DkEGX3C90OOFFUq44BkaL1cAGmSDM9wuA",
+ "file": "filet-developer 1\n2000\nDfFSARHy4WZup4p3ERO0zg\n4Et39ItEeF-FTb0T\n6DttFoeP_ZnJaQj0wZTKF5FPIknUM_cd1qPc3sPzElo\n",
+ "faces": [
+  {
+   "n": "Red Finch",
+   "hue": 295,
+   "cells": [
+    [
+     0,
+     0
+    ],
+    [
+     4,
+     0
+    ],
+    [
+     1,
+     0
+    ],
+    [
+     3,
+     0
+    ],
+    [
+     2,
+     0
+    ],
+    [
+     0,
+     2
+    ],
+    [
+     4,
+     2
+    ],
+    [
+     1,
+     2
+    ],
+    [
+     3,
+     2
+    ],
+    [
+     2,
+     2
+    ],
+    [
+     1,
+     3
+    ],
+    [
+     3,
+     3
+    ],
+    [
+     2,
+     3
+    ]
+   ]
+  },
+  {
+   "n": "Green Heron",
+   "hue": 169,
+   "cells": [
+    [
+     2,
+     0
+    ],
+    [
+     0,
+     1
+    ],
+    [
+     4,
+     1
+    ],
+    [
+     0,
+     2
+    ],
+    [
+     4,
+     2
+    ],
+    [
+     2,
+     2
+    ],
+    [
+     0,
+     3
+    ],
+    [
+     4,
+     3
+    ],
+    [
+     2,
+     3
+    ],
+    [
+     0,
+     4
+    ],
+    [
+     4,
+     4
+    ],
+    [
+     2,
+     4
+    ]
+   ]
+  },
+  {
+   "n": "Zebra Ä",
+   "hue": 24,
+   "cells": [
+    [
+     2,
+     0
+    ],
+    [
+     1,
+     1
+    ],
+    [
+     3,
+     1
+    ],
+    [
+     2,
+     1
+    ],
+    [
+     0,
+     2
+    ],
+    [
+     4,
+     2
+    ],
+    [
+     1,
+     2
+    ],
+    [
+     3,
+     2
+    ],
+    [
+     0,
+     3
+    ],
+    [
+     4,
+     3
+    ],
+    [
+     1,
+     4
+    ],
+    [
+     3,
+     4
+    ]
+   ]
+  }
+ ]
+}

@@ -1,7 +1,12 @@
 {
+  "outputDirectory": "public",
   "functions": {
-    "api/report.mjs": {
-      "maxDuration": 20
-    }
-  }
+    "api/report.mjs": { "maxDuration": 20 },
+    "api/talk.mjs": { "maxDuration": 30 }
+  },
+  "rewrites": [
+    { "source": "/api/talk/:op", "destination": "/api/talk?op=:op" },
+    { "source": "/api/:page(face|card|reviews|tidy)", "destination": "/api/talk?page=:page" }
+  ],
+  "crons": [{ "path": "/api/tidy", "schedule": "17 3 * * *" }]
 }

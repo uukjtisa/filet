@@ -36,6 +36,12 @@ must never be.
 GitHub shows whoever the key belongs to as the author of an issue. With a personal token that is its
 owner, on reports the owner never wrote. A GitHub App has a name and a picture of its own.
 
+**The short way:** `node dev/make-app.mjs`, and open the address it prints. GitHub's form comes filled in, the
+App ID and the key are there to copy, and *Check it* says whether the bot can file reports. The key is kept in
+memory until the program ends, never in a file. Steps 3 to 5 stay the same.
+
+**By hand:**
+
 1. GitHub → Settings → Developer settings → **GitHub Apps** → New GitHub App.
    - **Name:** what the reports are signed with, e.g. `filet-reports`. GitHub adds `[bot]`.
    - **Homepage URL:** the repository's address. **Webhook:** untick *Active*.
@@ -208,3 +214,46 @@ curl -i -X POST http://127.0.0.1:3000/api/report -H 'content-type: application/j
 ```
 
 In PowerShell, set the variables with `$env:NAME = "value"` first, then run `node dev/server.mjs`.
+
+## Conversations, reviews and the developer's side
+
+`api/talk.mjs` is a second function beside `api/report.mjs`, which keeps serving older versions of Filet as it always
+did. It lives in `lib/talk/`:
+
+| File | What it owns |
+|---|---|
+| `service.mjs` | The one door: checks a request, finds its operation, words every refusal the same |
+| `keys.mjs` | Who sent it: a P-256 key made on the phone signs operation, time, a one-time word and the body |
+| `talk.mjs` | Reports, answers, private reports, and what happens to files |
+| `review.mjs` | One review for each phone, the averages, the README's card |
+| `dev.mjs` | What only the developer's phones may do |
+| `guard.mjs` | Up, wait or stop: six signs, of which one alone never holds anything |
+| `names.mjs` | The names people get, no two alike in one conversation, and their drawn faces |
+| `post.mjs` | How a message stands on GitHub, and how it is read back |
+| `files.mjs` | What may come with a message, told by its bytes, and the brake before the storage is full |
+| `proof.mjs` | The certificate a phone's security chip can give. It only ever helps |
+| `link.mjs` | A GitHub account for name and picture, by device flow. Its token is used once and kept nowhere |
+
+A public conversation is an issue on GitHub and nothing else: only who wrote which message is kept here, under a
+salted mark of the phone's key. A private one is sealed on the phone for its writer and the developer. The server
+keeps the box and can't open it.
+
+Every request is `POST /api/talk/<operation>` with `x-filet-key`, `-time`, `-nonce` and `-sig`. Whatever is wrong with
+it, and for every operation somebody may not use, the answer is the same 404. Without a key there are only
+`GET /api/face`, `/api/card` and `/api/reviews`.
+
+### Settings
+
+| Name | For |
+|---|---|
+| `REPORT_APP_CLIENT` | The GitHub App's client id. Device flow has to be on in its settings |
+| `REPORT_DEV_KEY`, `REPORT_DEV_BOX` | The developer's two public keys |
+| `REPORT_GUARD` | The guard's numbers as JSON (`burst`, `perDay`, `alike`, `spamNet`, `net`). Kept out of this repository on purpose |
+| `CRON_SECRET` | Lets Vercel's daily tidy in, and nobody else |
+
+### Trying it out
+
+```
+npm test                       # the whole service with a made-up GitHub, storage and clock
+node dev/talk-server.mjs       # the same on http://127.0.0.1:3010, with a few people in it
+```
