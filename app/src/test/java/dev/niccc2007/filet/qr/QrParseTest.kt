@@ -151,6 +151,34 @@ class QrParseTest {
     }
 
     @Test
+    fun `a nano request reads its amount in raw, where one XNO is ten to the thirtieth`() {
+        val n = parsed<QrContent.Crypto>("nano:nano_3wm37qz19zhei7nzscjcopbrbnnachs4p1gnwo5oroi3qonw6inwgoeuufdp?amount=1500000000000000000000000000000&label=Developers%20Fund&message=Donate%20Now")
+        assertEquals("Nano", n.coin)
+        assertEquals("nano_3wm37qz19zhei7nzscjcopbrbnnachs4p1gnwo5oroi3qonw6inwgoeuufdp", n.address)
+        assertEquals("1.5", n.amount)
+        assertEquals("Developers Fund", n.label)
+        assertEquals("Donate Now", n.message)
+        assertEquals("0.00000000000000000000000000001", parsed<QrContent.Crypto>("nano:nano_3wm37qz19zhei7nzscjcopbrbnnachs4p1gnwo5oroi3qonw6inwgoeuufdp?amount=10").amount)
+        assertEquals("", parsed<QrContent.Crypto>("nano:nano_3wm37qz19zhei7nzscjcopbrbnnachs4p1gnwo5oroi3qonw6inwgoeuufdp").amount)
+    }
+
+    @Test
+    fun `an amount that can't be read is never shown as one the payer picks`() {
+        val to = "nano:nano_3wm37qz19zhei7nzscjcopbrbnnachs4p1gnwo5oroi3qonw6inwgoeuufdp"
+        for (bad in listOf("1.5", "-1", "1e30", "", "ten", "9".repeat(5_000))) parsed<QrContent.Text>("$to?amount=$bad")
+        assertEquals("another coin's parameter means nothing here", "", parsed<QrContent.Crypto>("$to?value=5000000000000000000").amount)
+        val eth = "ethereum:0x89205a3a3b2a69de6dbf7f01ed13b2108b2c43e7"
+        for (bad in listOf("1e300000000", "1e-300000000", "1e999999999", "-1", "some")) parsed<QrContent.Text>("$eth?value=$bad")
+        assertEquals("2.014", parsed<QrContent.Crypto>("$eth?value=2.014e18").amount)
+    }
+
+    @Test
+    fun `what begins with nano and has no address of it is text`() {
+        for (t in listOf("nano:readme.txt", "nano:nano_3wm37", "nano:nano_2wm37qz19zhei7nzscjcopbrbnnachs4p1gnwo5oroi3qonw6inwgoeuufdp", "nano:bc1qw508d6qejxtdg4y5r3zarvary0c5xw7kv8f3t4")) parsed<QrContent.Text>(t)
+        assertEquals("the coin's older prefix", "Nano", parsed<QrContent.Crypto>("nano:xrb_3wm37qz19zhei7nzscjcopbrbnnachs4p1gnwo5oroi3qonw6inwgoeuufdp").coin)
+    }
+
+    @Test
     fun `a token contract call is not read as a payment with the wrong figures`() {
         parsed<QrContent.Text>("ethereum:0x89205a3a3b2a69de6dbf7f01ed13b2108b2c43e7/transfer?address=0x8e23ee67d1332ad560396262c48ffbb01f93d052&uint256=1")
     }
